@@ -25,6 +25,11 @@ data/*.parquet
 # Large offline-training dataset
 dataset/ball_by_ball_data.csv
 
+# Raw Cricsheet downloads for the Dream XI data build (python -m src.build_dream_data --download)
+dataset/cricsheet/
+ipl_json/
+ipl_json.zip
+
 # Node and Vite
 frontend/node_modules/
 frontend/dist/

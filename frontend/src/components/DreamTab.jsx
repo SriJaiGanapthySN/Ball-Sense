@@ -1,0 +1,132 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BarChart3, CheckCircle2, Crown, Dices, Trophy, Users } from "lucide-react";
+import { COMPETITIONS, loadModel } from "../lib/dreamData.js";
+import { draftCards, draftRules, emptyDraft } from "../lib/dreamDraft.js";
+import { validateXI } from "../lib/dreamRules.js";
+import { createDreamClient } from "../lib/dreamClient.js";
+import { Loading } from "./DreamPrimitives.jsx";
+import DreamCaptain from "./DreamCaptain.jsx";
+import DreamDraft from "./DreamDraft.jsx";
+import DreamPlayers from "./DreamPlayers.jsx";
+import DreamSeason from "./DreamSeason.jsx";
+import DreamStats from "./DreamStats.jsx";
+import "./Dream.css";
+import "./DreamPlayers.css";
+import "./DreamSeason.css";
+
+const PLAY = [
+  { id: "draft", label: "Draft", icon: Dices },
+  { id: "captain", label: "Captain", icon: Crown },
+  { id: "season", label: "Season", icon: Trophy },
+];
+const EXPLORE = [
+  { id: "players", label: "Players", icon: Users },
+  { id: "stats", label: "Stats", icon: BarChart3 },
+];
+
+export default function DreamTab() {
+  const [competition, setCompetition] = useState("ipl");
+  const [models, setModels] = useState({});
+  const [loadError, setLoadError] = useState(null);
+  const [section, setSection] = useState("draft");
+  const [visited, setVisited] = useState(["draft"]);
+  const [drafts, setDrafts] = useState({});
+  const clientRef = useRef(null);
+  if (!clientRef.current) clientRef.current = createDreamClient();
+  const client = clientRef.current;
+  useEffect(() => () => client.terminate(), [client]);
+
+  useEffect(() => {
+    if (models[competition]) return undefined;
+    let current = true;
+    setLoadError(null);
+    loadModel(competition)
+      .then((model) => { if (current) setModels((previous) => ({ ...previous, [competition]: model })); })
+      .catch((error) => { if (current) setLoadError(error.message || "The data could not be loaded."); });
+    return () => { current = false; };
+  }, [competition, models]);
+
+  const model = models[competition];
+  const rules = useMemo(() => (model ? draftRules(model) : null), [model]);
+  const draft = drafts[competition] || emptyDraft();
+  const xi = useMemo(() => (model ? draftCards(model, draft) : []), [model, draft]);
+  const verdict = useMemo(() => (model ? validateXI(xi, rules) : null), [model, xi, rules]);
+  const captain = xi.some((card) => card.pid === draft.captain) ? draft.captain : null;
+  const played = !!draft.run;
+
+  const setDraft = useCallback((update) => setDrafts((previous) => ({ ...previous, [competition]: update(previous[competition] || emptyDraft()) })), [competition]);
+
+  function go(next) {
+    setSection(next);
+    setVisited((previous) => (previous.includes(next) ? previous : [...previous, next]));
+  }
+  // The play steps belong to one competition's draft, so a switch starts again at its draft; Explore stays put.
+  function choose(id) {
+    setCompetition(id);
+    if (PLAY.some((item) => item.id === section)) go("draft");
+  }
+  // A team plays one season: the next draft starts from scratch (the team's name is the one thing kept), and the screens keyed by `game` start with it.
+  function newDraft() {
+    setDraft((current) => emptyDraft(current.game + 1, current.name));
+    go("draft");
+  }
+  const meta = COMPETITIONS.find((item) => item.id === competition);
+  const hint = {
+    draft: model && (played ? "Played" : `${xi.length}/11 drafted`),
+    captain: model && (captain ? model.players[captain].name : xi.length === 11 ? "Choose one" : "After the draft"),
+    season: model && (played ? "Finished" : captain ? "Simulate" : "After the captain"),
+  };
+  const done = { draft: xi.length === 11, captain: !!captain, season: played };
+
+  return (
+    <section className="dr-page" aria-labelledby="dr-title">
+      <header className="dr-hero">
+        <div className="dr-hero-main">
+          <span className="game-label amber"><Trophy size={15} />DREAM XI SEASON SIM</span>
+          <h2 id="dr-title" className="dr-title">Spin. Draft. Win the season.</h2>
+        </div>
+        <span className="simulation-tag">SIMULATION / NOT A FORECAST</span>
+      </header>
+
+      <div className="dr-competitions" role="radiogroup" aria-label="Competition">
+        {COMPETITIONS.map((item) => (
+          <button key={item.id} role="radio" aria-checked={competition === item.id} className={`dr-comp ${competition === item.id ? "active" : ""}`} onClick={() => choose(item.id)}>
+            <strong>{item.short}</strong><span>{item.format}{item.gender === "female" ? " · Women" : " · Men"}</span>
+          </button>
+        ))}
+      </div>
+
+      <nav className="dr-steps" aria-label="Dream XI sections">
+        {PLAY.map((item, index) => {
+          const Icon = item.icon;
+          return (
+            <button key={item.id} className={`dr-step ${section === item.id ? "active" : ""}${done[item.id] ? " done" : ""}`} onClick={() => go(item.id)} aria-current={section === item.id ? "step" : undefined}>
+              <span className="dr-step-no">{done[item.id] ? <CheckCircle2 size={15} aria-label="done" /> : index + 1}</span>
+              <span className="dr-step-text"><strong><Icon size={14} />{item.label}</strong><small>{hint[item.id]}</small></span>
+            </button>
+          );
+        })}
+        <div className="dr-explore" role="group" aria-label="Explore the data">
+          <span>Explore</span>
+          {EXPLORE.map((item) => {
+            const Icon = item.icon;
+            return <button key={item.id} className={section === item.id ? "active" : ""} onClick={() => go(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon size={14} />{item.label}</button>;
+          })}
+        </div>
+      </nav>
+
+      {loadError && <div className="error-banner" role="alert">{loadError} <button className="text-button" onClick={() => { setLoadError(null); setModels((previous) => ({ ...previous })); }}>Try again</button></div>}
+      {!model && !loadError && <Loading label={`Loading ${meta.short} data`} />}
+      {model && (
+        <div className="dr-sections" key={competition}>
+          <div hidden={section !== "draft"}><DreamDraft key={draft.game} model={model} rules={rules} draft={draft} setDraft={setDraft} xi={xi} verdict={verdict} active={section === "draft"} onNext={() => go("captain")} onSeason={() => go("season")} onNew={newDraft} /></div>
+          <div hidden={section !== "captain"}>{visited.includes("captain") && <DreamCaptain key={draft.game} model={model} xi={xi} draft={draft} setDraft={setDraft} played={played} onNext={() => go("season")} onBack={() => go("draft")} onNew={newDraft} />}</div>
+          <div hidden={section !== "season"}>{visited.includes("season") && <DreamSeason key={draft.game} model={model} xi={xi} verdict={verdict} client={client} captain={captain} name={draft.name} onName={(name) => setDraft((current) => ({ ...current, name }))} run={draft.run} onRun={(result) => setDraft((current) => ({ ...current, run: result }))} onBuild={() => go("draft")} onCaptain={() => go("captain")} onNew={newDraft} />}</div>
+          <div hidden={section !== "players"}>{visited.includes("players") && <DreamPlayers model={model} />}</div>
+          <div hidden={section !== "stats"}>{visited.includes("stats") && <DreamStats model={model} />}</div>
+        </div>
+      )}
+      <p className="data-footnote">{meta.label}. {meta.blurb}{model ? ` / ${model.data.source.matches.toLocaleString()} matches to ${model.data.source.to.slice(0, 4)} (Cricsheet).` : ""} Ratings are computed from ball-by-ball data (Cricsheet, ODC-BY licence). Opponents are the real sides of the season you pick, each using its most-used XI. Matches abandoned without a ball bowled are not in the data, and Afghanistan's matches are withheld by Cricsheet. Simulations are model-based, not predictions.</p>
+    </section>
+  );
+}

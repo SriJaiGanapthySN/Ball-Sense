@@ -1785,6 +1785,7 @@ label {
 .pavilion-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 178px; border-radius: 7px; padding: 26px; text-align: left; cursor: pointer; border: 1px solid #395445; color: #c3e2d0; background: repeating-linear-gradient(120deg, transparent, transparent 30px, rgba(155, 203, 172, .025) 30px, rgba(155, 203, 172, .025) 31px), #20342a; }
 .pavilion-item.whatif { background-color: #302e28; border-color: #514b3e; color: #decdac; }
 .pavilion-item.book { background-color: #2e2930; border-color: #5b454f; color: #e4c1c9; }
+.pavilion-item.dream { grid-column: 1 / -1; min-height: 140px; background-color: #1e2d33; border-color: #3f5a66; color: #b9d8e6; }
 .pavilion-item:hover { border-color: currentColor; }
 .pavilion-item .eyebrow { color: inherit; font-size: 9px; opacity: .75; }
 .pavilion-item h3 { font-size: 36px; margin: 10px 0 16px; font-weight: 500; color: var(--text); }

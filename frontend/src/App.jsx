@@ -13,6 +13,7 @@ const PlayerComparisonTab = lazy(() => import("./components/PlayerComparisonTab.
 const HandCricketTab = lazy(() => import("./components/HandCricketTab.jsx"));
 const BookCricketTab = lazy(() => import("./components/BookCricketTab.jsx"));
 const WhatIfTab = lazy(() => import("./components/WhatIfTab.jsx"));
+const DreamTab = lazy(() => import("./components/DreamTab.jsx"));
 
 const PAGES = {
   home: { title: "Match Centre", category: "Your cricket workspace" },
@@ -24,7 +25,10 @@ const PAGES = {
   handcricket: { title: "Hand Cricket", category: "The Pavilion" },
   bookcricket: { title: "Book Cricket", category: "The Pavilion" },
   whatif: { title: "What If Lab", category: "The Pavilion" },
+  dream: { title: "Dream XI Season Sim", category: "The Pavilion" },
 };
+
+const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream"];
 
 function ComingSoon({ icon: Icon, title, description }) {
   return (
@@ -47,7 +51,7 @@ export default function App() {
   function setTab(next) {
     if (!PAGES[next]) return;
     updateTab(next);
-    if (next === "handcricket" || next === "bookcricket" || next === "whatif") {
+    if (GAME_TABS.includes(next)) {
       setOpenedGames((previous) => previous.includes(next) ? previous : [...previous, next]);
     }
     window.scrollTo({ top: 0, left: 0 });
@@ -80,7 +84,7 @@ export default function App() {
           <Suspense fallback={<div className="content"><div className="skeleton-block" role="status" aria-label="Loading section" /></div>}>
           {tab === "home" ? (
             <LandingPage status={status} onNavigate={setTab} live={live} />
-          ) : tab !== "handcricket" && tab !== "bookcricket" && tab !== "whatif" ? (
+          ) : !GAME_TABS.includes(tab) ? (
             <div className="content" key={tab}>
               {tab === "chat" && <ComingSoon icon={MessageCircle} title="Cricket Assistant" description="The analyst's desk is being prepared for its next innings." />}
               {tab === "predict" && <PredictorTab />}
@@ -92,6 +96,7 @@ export default function App() {
           <div key="handcricket" className="content" hidden={tab !== "handcricket"}>{openedGames.includes("handcricket") && <HandCricketTab active={tab === "handcricket"} />}</div>
           <div key="bookcricket" className="content" hidden={tab !== "bookcricket"}>{openedGames.includes("bookcricket") && <BookCricketTab active={tab === "bookcricket"} />}</div>
           <div key="whatif" className="content" hidden={tab !== "whatif"}>{openedGames.includes("whatif") && <WhatIfTab importedScenario={importedScenario} active={tab === "whatif"} />}</div>
+          <div key="dream" className="content" hidden={tab !== "dream"}>{openedGames.includes("dream") && <DreamTab />}</div>
           </Suspense>
         </main>
       </div>

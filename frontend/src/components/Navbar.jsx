@@ -1,4 +1,4 @@
-import { MessageCircle, BarChart3, Radio, LayoutDashboard, Home, ArrowUpRight, Hand, BookOpen, FlaskConical } from "lucide-react";
+import { MessageCircle, BarChart3, Radio, LayoutDashboard, Home, ArrowUpRight, Hand, BookOpen, FlaskConical, Trophy } from "lucide-react";
 import Wordmark from "./Wordmark.jsx";
 
 export default function Navbar({ tab, setTab }) {
@@ -11,6 +11,7 @@ export default function Navbar({ tab, setTab }) {
     { id: "handcricket", label: "Hand Cricket", icon: Hand, group: "The pavilion" },
     { id: "bookcricket", label: "Book Cricket", icon: BookOpen, group: "The pavilion" },
     { id: "whatif", label: "What If Lab", icon: FlaskConical, group: "The pavilion" },
+    { id: "dream", label: "Dream XI Sim", icon: Trophy, group: "The pavilion" },
   ];
 
   return (

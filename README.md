@@ -39,6 +39,15 @@ Ballsense goes beyond static stat tables by combining data science, generative A
 ### 5. Local-First Matchup Notebook
 * **In-Browser Comparison Storage**: Saves head-to-head player comparison snapshots locally using `localStorage`. Re-opening a saved snapshot restores instant stats and cached AI insights without burning extra API quota.
 
+### 6. Dream XI Season Sim (IPL, WPL, T20I, ODI and Test)
+* **Every player, every stat**: Browse the IPL (2008-2026), the Women's Premier League (2023-2026) and men's T20I, ODI and Test cricket (2003 onwards) with 1-99 BAT, BOWL and OVR ratings, traits, season-by-season and career batting, bowling and fielding lines, and phase splits.
+* **Spin and draft**: The draft spins by itself: a reel of team-seasons slides past and stops on a random team and year, then deals out that side's 15 most-used players with their ratings for that season (and how the real side finished). Take one and the next spin starts on its own; after eleven you have an XI. A pick is final. Picks that would leave you without a keeper, six batters or enough bowling overs (or over the overseas limit in the leagues) are locked, so every draft can be completed. You can reorder the batting order before the season.
+* **One team, one season**: A team plays a single season. Once it has, the XI is frozen and the only way on is a fresh draft from scratch (there is no replaying or saving the same XI). Name your team from the Your XI panel or the season setup before the season (a blank name plays as "My XI"); the name is the one thing kept for your next draft.
+* **Pick your captain**: See each player's rating and how many matches they have captained (from Wikipedia's captain lists), with the most experienced captain suggested. The captain is named on every scorecard and in the season story; results come from the ratings, not from who leads.
+* **Ball-by-ball season engine**: A Web Worker plays every delivery (extras, run-outs, per-phase bowling plans). Tests have follow-ons, declarations, new-ball and fourth-innings effects, and draws. Each season's engine is calibrated so the real sides replay that season's run rates and wicket rates.
+* **Seasons with the full trimmings**: Fixtures, real playoff formats (IPL Qualifier/Eliminator, WPL eliminator, international semi-finals, a Test final), full scorecards with fall of wickets, awards, records and your players' season lines. Run up to 1,000 seasons for title odds with 95% Wilson intervals.
+* **Everything is optional**: Pick any competition, or just explore the stats without ever drafting an XI. Data comes from [Cricsheet](https://cricsheet.org) ball-by-ball files (ODC-BY licence), built offline into compact JSON; captaincy records come from Wikipedia's captain lists (CC BY-SA).
+
 ---
 
 ## Key Features
@@ -53,6 +62,7 @@ Ballsense goes beyond static stat tables by combining data science, generative A
 | **Player Comparison** | **Head-to-Head Comparison** | Side-by-side batting/bowling career metrics with visual Recharts cards and in-browser Notebook storage. |
 | **What If Lab** | **Monte Carlo Chase Lab** | 10,000 matched simulations, interactive scenario controls, user prediction challenges, and score progression charts. |
 | **Hand Cricket** | **3D Nightfall Arena** | XState rules engine, 3D stadium graphics, adaptive opponent, camera modes, cheer squads, and ceremony cutscenes. |
+| **Dream XI Sim** | **Spin, Draft, Win** | Ratings and full stats for every IPL, WPL, T20I, ODI and Test player, a spin-the-team-and-year draft with a captain pick, and ball-by-ball season simulations with scorecards, awards and title odds. |
 
 ---
 
@@ -100,9 +110,11 @@ Cricket/
 │   └── series_model.joblib     # Trained Series Predictor model
 ├── src/                        # Python business logic & ML scripts
 │   ├── ballbyball_stats.py     # Streaming CSV aggregator & Parquet cache builder
+│   ├── build_dream_data.py     # Cricsheet JSON -> compact Dream XI data for 5 competitions
 │   ├── chat_assistant.py       # Gemini SQL tool-calling engine
 │   ├── cricapi_client.py       # Live score API client with TTL caching & retry logic
 │   ├── db.py                   # SQLite database connection & schema helpers
+│   ├── dream_captains.py       # Wikipedia captain lists -> matches captained per player (Dream XI)
 │   ├── player_stats.py         # Player search, profile canonicalization & stats merging
 │   ├── series_predictor.py     # Series Predictor feature engineering & training
 │   ├── train_chase_model.py    # Empirical What-If Chase Model trainer
@@ -116,12 +128,19 @@ Cricket/
 │       ├── components/         # React UI components & 3D Arena wrappers
 │       │   ├── HandCricketTab.jsx # 3D Stadium & Game Controls
 │       │   ├── WhatIfTab.jsx   # Monte Carlo Chase Simulator UI & Guide
+│       │   ├── DreamTab.jsx    # Dream XI Season Sim shell (Dream*.jsx: draft, captain, season, players, stats)
 │       │   ├── Wordmark.jsx    # Shared Ballsense branding component
 │       │   └── ...
 │       └── lib/                # Core frontend business logic & Web Workers
 │           ├── chaseModel.json # Trained empirical delivery distribution artifact
 │           ├── cricketGames.js # XState machine & chase simulation engine
-│           └── cricketWorker.js# Parallel Web Worker for 10,000 chase trials
+│           ├── cricketWorker.js# Parallel Web Worker for 10,000 chase trials
+│           ├── dream/          # Generated Dream XI data, one JSON per competition
+│           ├── dreamModel.js   # Outcome counts -> shrunk ratings and traits
+│           ├── dreamDraft.js   # Spin draft: random team-season, 15-player squads, pick locks, captain ranking
+│           ├── dreamMatch.js   # Ball-by-ball match engine (T20/ODI and Test) + calibration
+│           ├── dreamSeason.js  # Fixtures, playoffs, tables, awards and title odds
+│           └── dreamWorker.js  # Runs seasons and odds off the UI thread
 └── tests/                      # Python backend unit tests
 ```
 
@@ -283,9 +302,24 @@ python -m src.series_predictor
 
 ---
 
+### 4. Rebuild the Dream XI Data
+Turns [Cricsheet](https://cricsheet.org) ball-by-ball JSON into per-competition outcome counts, exact stats, real standings and ratings inputs:
+```powershell
+# IPL needs ipl_json.zip (or an extracted ipl_json/) in the repo root; --download fetches everything else
+python -m src.build_dream_data --download
+
+# Rebuild only some competitions (ipl, wpl, t20i, odi, test), skipping the optional CSV player metadata
+python -m src.build_dream_data ipl wpl --no-meta
+```
+*Output*: Generates `frontend/src/lib/dream/{ipl,wpl,t20i,odi,test}.json` (about 5 MB in total). Raw downloads land in `dataset/cricsheet/` (git-ignored). Cricsheet data is licensed ODC-BY.
+
+Captain records are not in Cricsheet. `--download` also fetches Wikipedia's captain lists (CC BY-SA; the IPL list and each Full Member's Test, ODI and T20I captains), cached in `dataset/cricsheet/_captains.json`, and `src/dream_captains.py` matches them to players by name (an ambiguous name is left unmatched, never guessed). The Women's Premier League has no such list, so its 2023-26 season captains are a small table in that file. Counts can include matches from before the data begins.
+
+---
+
 ## Testing & Verification
 
-Ballsense includes 48+ Node unit tests covering deterministic simulation reproducibility, XState game state transitions, 20,000 seeded presentation cases, and storage fallback behavior, alongside Python unit tests for live data and ML logic.
+Ballsense includes 48+ Node unit tests covering deterministic simulation reproducibility, XState game state transitions, 20,000 seeded presentation cases, and storage fallback behavior, plus ball-by-ball engine, calibration, season and rules tests for the Dream XI Sim (`frontend/src/lib/dream*.test.js`), alongside Python unit tests for live data, ML logic and the Dream XI data pipeline (`tests/test_dream_data.py`).
 
 ```powershell
 # Run frontend unit tests
@@ -334,6 +368,10 @@ Delete either file to force a rebuild after changing the CSVs.
 
 ## Notes / limitations
 
+- The Dream XI Sim covers men's IPL, the Women's Premier League and men's T20I/ODI/Test cricket between
+  the 11 ICC Full Members (Afghanistan's matches are withheld by Cricsheet; women's internationals are
+  not included). Matches abandoned without a ball bowled are not in the data. Ratings, prices and
+  simulated results are model outputs, not predictions.
 - The leaderboard CSVs contain only *top all-time* career rows, not the full player pool.
 - The series predictor only trains on rows it can confidently parse into two competing teams
   (bilateral series or two-team neutral-venue matches); multi-team tournaments (tri-series,

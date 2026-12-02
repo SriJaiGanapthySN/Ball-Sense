@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  // The Dream XI worker lazy-loads one JSON file per competition, which needs code-splitting (not possible in iife workers).
+  worker: { format: "es" },
   server: {
     port: 5173,
     watch: { usePolling: true, interval: 750 },
