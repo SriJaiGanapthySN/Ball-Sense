@@ -53,6 +53,12 @@ class PlayerIdentityTests(unittest.TestCase):
         labels = player_comparison.search(q="buttler", limit=5)["labels"]
         self.assertEqual(labels["JC Buttler (ENG)"], "Jos Buttler")
 
+    def test_active_search_hides_retired_players(self):
+        self.assertIn("MS Dhoni (INDIA)", player_stats.search_players("dhoni"))
+        self.assertEqual(player_stats.search_players("dhoni", active_only=True), [])
+        self.assertIn("JC Buttler (ENG)", player_stats.search_players("buttler", active_only=True))
+        self.assertEqual(player_comparison.search(q="dhoni", limit=5, active=True)["players"], [])
+
     def test_route_rejects_same_player_via_alias(self):
         with self.assertRaises(HTTPException) as error:
             player_comparison.compare(player_comparison.ComparePlayersRequest(

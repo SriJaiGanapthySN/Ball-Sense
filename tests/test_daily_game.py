@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from fastapi import HTTPException
 
 from backend.routes import games
-from src import daily_game
+from src import daily_game, player_stats
 
 
 class GuessThePlayerTests(unittest.TestCase):
@@ -66,6 +66,14 @@ class GuessThePlayerTests(unittest.TestCase):
     def test_age_clue_is_present(self):
         labels = [clue["label"] for clue in daily_game.public_puzzle(self.DAY)["clues"]]
         self.assertIn("Age", labels)
+
+    def test_only_current_internationals_are_answers(self):
+        pool = daily_game._pool()
+        self.assertTrue(pool)
+        self.assertTrue(all(player_stats.is_active(entry["player"]) for entry in pool))
+        self.assertNotIn("EJG Morgan (ENG)", {entry["player"] for entry in pool})
+        for offset in range(30):
+            self.assertTrue(player_stats.is_active(daily_game.puzzle_for(self.DAY + timedelta(days=offset))["entry"]["player"]))
 
     def test_route_rejects_old_puzzles(self):
         with self.assertRaises(HTTPException) as error:

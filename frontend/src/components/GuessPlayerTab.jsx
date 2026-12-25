@@ -150,7 +150,7 @@ export default function GuessPlayerTab() {
 
           {!game?.finished && puzzle && (
             <form className="guess-form" onSubmit={handleGuess}>
-              <PlayerSearchSelect label={`Your guess / ${puzzle.max_guesses - guesses.length} left`} value={guess} onChange={setGuess} />
+              <PlayerSearchSelect label={`Your guess / ${puzzle.max_guesses - guesses.length} left`} value={guess} onChange={setGuess} activeOnly />
               <button className="pill-button primary" type="submit" disabled={!guess || busy}>{busy ? <Loader2 size={15} className="spin" /> : null}Bowl it</button>
             </form>
           )}
@@ -212,7 +212,7 @@ export default function GuessPlayerTab() {
           <section className="how-card">
             <h3><HelpCircle size={16} />How it works</h3>
             <ul>
-              <li>Search any international and bowl your guess. Eight balls, one over.</li>
+              <li>Every answer is a current international, so only active players are suggested. Eight balls, one over.</li>
               <li>Each miss scores your player against the mystery one: green matches, arrows point to the answer.</li>
               <li>A new player at 00:00 UTC, the same for everyone. Figures cover ODIs and T20Is, 2003 to 2024.</li>
             </ul>

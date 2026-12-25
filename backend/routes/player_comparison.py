@@ -25,8 +25,8 @@ class ComparePlayersResponse(BaseModel):
 
 
 @router.get("/search")
-def search(q: str = "", limit: int = Query(15, ge=1, le=50)):
-    players = player_stats.search_players(q, limit=limit)
+def search(q: str = "", limit: int = Query(15, ge=1, le=50), active: bool = False):
+    players = player_stats.search_players(q, limit=limit, active_only=active)
     return {"players": players, "labels": {player: player_stats.display_name(player) for player in players}}
 
 

@@ -6,7 +6,7 @@ const countryTag = (key) => key.match(/\(([^)]*)\)\s*$/)?.[1] || "";
 
 /** Reusable searchable player dropdown: debounced query against /api/players/search.
  * Shows everyday names ("Jos Buttler") while `value`/`onChange` keep the canonical key ("JC Buttler (ENG)"). */
-export default function PlayerSearchSelect({ label, value, onChange, excludePlayer }) {
+export default function PlayerSearchSelect({ label, value, onChange, excludePlayer, activeOnly = false }) {
   const [labels, setLabels] = useState({});
   const [query, setQuery] = useState(value || "");
   const [options, setOptions] = useState([]);
@@ -23,7 +23,7 @@ export default function PlayerSearchSelect({ label, value, onChange, excludePlay
     // While the box shows a chosen player's name, search by that player's key so the list stays relevant.
     const term = value && query === nameOf(value) ? "" : query;
     const handle = setTimeout(() => {
-      searchPlayers(term, 12)
+      searchPlayers(term, 12, activeOnly)
         .then((res) => {
           if (cancelled) return;
           setLabels((previous) => ({ ...previous, ...(res.labels || {}) }));
@@ -35,7 +35,7 @@ export default function PlayerSearchSelect({ label, value, onChange, excludePlay
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [query, excludePlayer]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [query, excludePlayer, activeOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     function handleClickOutside(e) {

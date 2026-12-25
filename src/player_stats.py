@@ -155,11 +155,13 @@ def _prominence_scores() -> dict[str, float]:
     return scores
 
 
-def search_players(query: str, limit: int = 15) -> list[str]:
+def search_players(query: str, limit: int = 15, active_only: bool = False) -> list[str]:
     """Case-insensitive substring search over short names, aliases and everyday names ("jos" finds JC Buttler),
-    ranked by prominence (see _prominence_scores)."""
+    ranked by prominence (see _prominence_scores). `active_only` keeps current internationals only."""
     q = query.strip().lower()
     players = _all_players()
+    if active_only:
+        players = [p for p in players if is_active(p)]
     if q:
         matches = {canonical for alias, canonical in _player_aliases().items() if q in alias.lower()}
         matches |= {key for key, bio in player_bios().items() if q in bio.get("name", "").lower()}
@@ -167,6 +169,32 @@ def search_players(query: str, limit: int = 15) -> list[str]:
     scores = _prominence_scores()
     players = sorted(players, key=lambda p: (-scores.get(p, 0), p))
     return players[:limit]
+
+
+# "Active" means an international in the latest season the data covers, worked out from the data so it never goes stale.
+# The Dream XI data (last_intl in the bios) runs to the current season; players outside it (associate nations) fall back
+# to the ball-by-ball stats, which end a season or two earlier, so they count if they played in its last two seasons.
+
+
+@lru_cache(maxsize=1)
+def _stats_last_year() -> dict[str, int]:
+    frame = _fresh_batting()
+    return {player: int(year) for player, year in frame.groupby("player")["last_year"].max().items()}
+
+
+@lru_cache(maxsize=1)
+def _active_since() -> tuple[int, int]:
+    latest_intl = max((bio.get("last_intl", 0) for bio in player_bios().values()), default=0)
+    latest_stats = max(_stats_last_year().values(), default=0)
+    return latest_intl, latest_stats - 1
+
+
+def is_active(player: str) -> bool:
+    bio = player_bios().get(player) or {}
+    intl_since, stats_since = _active_since()
+    if bio.get("last_intl"):
+        return bio["last_intl"] >= intl_since
+    return _stats_last_year().get(player, 0) >= stats_since
 
 
 BIOS_PATH = Path(__file__).resolve().parent.parent / "data" / "player_bios.json"

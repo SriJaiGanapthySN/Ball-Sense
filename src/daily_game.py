@@ -68,10 +68,11 @@ def age_on(entry: dict, day: date) -> int | None:
 
 @lru_cache(maxsize=1)
 def _pool() -> list[dict]:
-    """Recognisable players: long careers, a photo, and a notable aggregate."""
+    """Recognisable current players: still playing internationals, long careers, a photo and a notable aggregate."""
     pool = [entry for entry in _profiles().values()
             if not pd.isna(entry["image_url"]) and isinstance(entry["country"], str) and entry["first"] is not None
-            and entry["matches"] >= 80 and (entry["runs"] >= 3000 or entry["wickets"] >= 120)]
+            and entry["matches"] >= 80 and (entry["runs"] >= 3000 or entry["wickets"] >= 120)
+            and player_stats.is_active(entry["player"])]
     return sorted(pool, key=lambda item: item["player"])
 
 

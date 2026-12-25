@@ -36,8 +36,8 @@ export const getLiveMatches = () => request("/live-matches");
 export const getMatchDetail = (leagueId, eventId) =>
   request(`/live-matches/${encodeURIComponent(leagueId)}/${encodeURIComponent(eventId)}`);
 
-export const searchPlayers = (q, limit = 15) =>
-  request(`/players/search?q=${encodeURIComponent(q)}&limit=${limit}`);
+export const searchPlayers = (q, limit = 15, activeOnly = false) =>
+  request(`/players/search?q=${encodeURIComponent(q)}&limit=${limit}${activeOnly ? "&active=true" : ""}`);
 
 export const comparePlayers = (payload) =>
   request("/players/compare", { method: "POST", body: JSON.stringify(payload) });

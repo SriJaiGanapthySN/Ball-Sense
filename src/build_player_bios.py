@@ -42,21 +42,30 @@ def _name_key(name: str) -> str:
     return re.sub(r"[^a-z]", "", re.sub(r"\s*\([^)]*\)\s*$", "", str(name)).lower())
 
 
-def _dream_players() -> tuple[dict, dict, dict]:
-    """Cricsheet id -> player, plus lookups by photo and by (short name, country)."""
-    by_id, by_image, by_name = {}, {}, {}
+INTERNATIONAL = ("odi", "t20i", "test")
+
+
+def _dream_players() -> tuple[dict, dict, dict, dict]:
+    """Cricsheet id -> player, lookups by photo and by (short name, country), and each player's last international year."""
+    by_id, by_image, by_name, last_intl = {}, {}, {}, {}
     for comp in DREAM_ORDER:
         path = DREAM_DIR / f"{comp}.json"
         if not path.exists():
             continue
-        for pid, player in json.loads(path.read_text(encoding="utf-8"))["players"].items():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if comp in INTERNATIONAL:
+            for card_key in (data["cards"] if isinstance(data["cards"], dict) else dict(data["cards"])):
+                pid, _, year = card_key.partition(":")
+                if year.isdigit():
+                    last_intl[pid] = max(last_intl.get(pid, 0), int(year))
+        for pid, player in data["players"].items():
             if pid in by_id:
                 continue
             by_id[pid] = player
             if _image_key(player.get("img")):
                 by_image.setdefault(_image_key(player.get("img")), pid)
             by_name.setdefault((_name_key(player["n"]), str(player.get("c", "")).lower()), pid)
-    return by_id, by_image, by_name
+    return by_id, by_image, by_name, last_intl
 
 
 def _register() -> tuple[dict[str, str], dict[str, list[str]]]:
@@ -74,10 +83,11 @@ def _wikidata(cricinfo_ids: list[str]) -> dict[str, dict]:
     found: dict[str, dict] = {}
     for start in range(0, len(cricinfo_ids), 400):
         batch = " ".join(f'"{cid}"' for cid in cricinfo_ids[start:start + 400])
-        query = f"""SELECT ?cid ?label ?dob WHERE {{
+        query = f"""SELECT ?cid ?label ?alt ?dob WHERE {{
           VALUES ?cid {{ {batch} }}
           ?p wdt:P2697 ?cid .
           OPTIONAL {{ ?p rdfs:label ?label FILTER(LANG(?label) = "en") }}
+          OPTIONAL {{ ?p skos:altLabel ?alt FILTER(LANG(?alt) = "en") }}
           OPTIONAL {{ ?p wdt:P569 ?dob }}
         }}"""
         payload = json.loads(_fetch(f"{WIKIDATA_URL}?{urllib.parse.urlencode({'query': query, 'format': 'json'})}"))
@@ -85,14 +95,31 @@ def _wikidata(cricinfo_ids: list[str]) -> dict[str, dict]:
             entry = found.setdefault(row["cid"]["value"], {})
             if "label" in row:
                 entry.setdefault("name", row["label"]["value"])
+            if "alt" in row:
+                entry.setdefault("aliases", set()).add(row["alt"]["value"])
             if "dob" in row:
                 entry.setdefault("dob", row["dob"]["value"][:10])
         time.sleep(1)  # be polite to the public endpoint
     return found
 
 
+def _everyday_name(extra: dict, key: str) -> str | None:
+    """The name fans use. Wikidata's label is sometimes the formal one ("Mohammad Babar Azam") with the familiar one
+    as an alias ("Babar Azam"), so take the shortest candidate of two or more words that still ends with the
+    scorecard surname. Requiring the surname keeps nicknames out."""
+    if not extra.get("name"):
+        return None
+    clean = lambda text: re.sub(r"\s*\(.*\)$", "", text).strip()
+    label = clean(extra["name"])
+    surname = re.sub(r"[^a-z]", "", re.sub(r"\s*\([^)]*\)$", "", key).split()[-1].lower())
+    candidates = [label] + [clean(alias) for alias in sorted(extra.get("aliases", ()))]
+    fits = [name for name in candidates
+            if len(name.split()) >= 2 and re.sub(r"[^a-z]", "", name.split()[-1].lower()) == surname]
+    return min(fits, key=lambda name: (len(name.split()), name != label)) if fits else label
+
+
 def build() -> dict:
-    by_id, by_image, by_name = _dream_players()
+    by_id, by_image, by_name, last_intl = _dream_players()
     register, register_names = _register()
     links: dict[str, str] = {}  # stats player key -> cricsheet id
     for frame in (player_stats._fresh_batting(), player_stats._fresh_bowling()):
@@ -110,10 +137,9 @@ def build() -> dict:
     for key, pid in sorted(links.items()):
         player, cid = by_id.get(pid, {}), register.get(pid)
         extra = wiki.get(cid, {}) if cid else {}
-        name = extra.get("name")
-        # Wikidata labels are sometimes disambiguated ("Rashid Khan (cricketer)"); keep the plain name.
-        name = re.sub(r"\s*\(.*\)$", "", name) if name else player.get("n") or re.sub(r"\s*\([^)]*\)$", "", key)
-        bios[key] = {k: v for k, v in {"name": name, "dob": extra.get("dob"), "role": ROLE.get(player.get("r")), "cricinfo": cid}.items() if v}
+        name = _everyday_name(extra, key) or player.get("n") or re.sub(r"\s*\([^)]*\)$", "", key)
+        bios[key] = {k: v for k, v in {"name": name, "dob": extra.get("dob"), "role": ROLE.get(player.get("r")), "cricinfo": cid,
+                                       "last_intl": last_intl.get(pid)}.items() if v}
     return bios
 
 
