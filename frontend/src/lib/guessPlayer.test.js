@@ -57,11 +57,16 @@ test("deductions narrow to the tightest bounds and confirmed attributes", () => 
   assert.deepEqual(known.debut, [2003, 2007]);
   assert.deepEqual(known.runs, [256, 17999]);
   assert.deepEqual(known.wickets, [10, 267]);
+  assert.deepEqual(known.age, [null, null], "older saved games without an age tile still work");
+  const aged = deductions([{ feedback: { ...hint("India", false, "Batter", true, { debut: [2008, "lower"], runs: [1, "higher"], wickets: [1, "higher"], matches: [1, "higher"] }), age: { value: 36, direction: "higher" } } }]);
+  assert.deepEqual(aged.age, [37, null]);
 });
 
 test("a guess keeps its feedback and photo for the history", () => {
   const record = recordGuess(loadGuessRecord(storage(null)), "2026-12-25", "kohli", { correct: false, finished: false, guess: { player: "V Kohli (INDIA)", image_url: "x.png" }, feedback: { runs: {} } });
-  assert.deepEqual(record.games["2026-12-25"].guesses[0], { name: "V Kohli (INDIA)", correct: false, feedback: { runs: {} }, image: "x.png" });
+  assert.deepEqual(record.games["2026-12-25"].guesses[0], { name: "V Kohli (INDIA)", key: "V Kohli (INDIA)", correct: false, feedback: { runs: {} }, image: "x.png" });
+  const named = recordGuess(record, "2026-12-25", "JC Buttler (ENG)", { correct: false, finished: false, guess: { player: "JC Buttler (ENG)", name: "Jos Buttler" } });
+  assert.deepEqual([named.games["2026-12-25"].guesses[1].name, named.games["2026-12-25"].guesses[1].key], ["Jos Buttler", "JC Buttler (ENG)"]);
 });
 
 test("countdown runs to the next UTC midnight", () => {

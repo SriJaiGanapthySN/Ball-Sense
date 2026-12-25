@@ -48,10 +48,22 @@ def _profiles() -> dict[str, dict]:
         entry["formats"][row.format] = max(entry["formats"].get(row.format, 0), int(row.matches))
         entry["wickets"] += int(row.wickets)
         entry["bowl"][row.format] = {"economy": row.economy, "average": row.average}
-    for entry in players.values():
+    bios = player_stats.player_bios()
+    for key, entry in players.items():
+        bio = bios.get(key, {})
         entry["matches"] = sum(entry["formats"].values())
-        entry["role"] = _role(entry["runs"], entry["wickets"], entry["matches"])
+        # The bio role comes from real keeping records, so keepers like Jos Buttler are not reported as batters.
+        entry["role"] = bio.get("role") or _role(entry["runs"], entry["wickets"], entry["matches"])
+        entry["name"] = player_stats.display_name(key)
+        entry["dob"] = date.fromisoformat(bio["dob"]) if bio.get("dob") else None
     return players
+
+
+def age_on(entry: dict, day: date) -> int | None:
+    born = entry.get("dob")
+    if not born:
+        return None
+    return day.year - born.year - ((day.month, day.day) < (born.month, born.day))
 
 
 @lru_cache(maxsize=1)
@@ -69,12 +81,15 @@ def _compare(value, target) -> str:
     return "same" if value == target else ("higher" if target > value else "lower")
 
 
-def feedback(guess: dict, answer: dict) -> dict:
+def feedback(guess: dict, answer: dict, day: date | None = None) -> dict:
     """How a wrong guess relates to the answer. Directions say where the answer lies ("higher" = the
     answer's number is bigger), so the guessed player's own numbers are the only values shown."""
+    day = day or date.today()
+    guess_age, answer_age = age_on(guess, day), age_on(answer, day)
     return {
         "country": {"value": guess["country"], "match": guess["country"] == answer["country"]},
         "role": {"value": guess["role"], "match": guess["role"] == answer["role"]},
+        "age": {"value": guess_age, "direction": _compare(guess_age, answer_age)},
         "debut": {"value": guess["first"], "direction": _compare(guess["first"], answer["first"])},
         "matches": {"value": guess["matches"], "direction": _compare(guess["matches"], answer["matches"])},
         "runs": {"value": guess["runs"], "direction": _compare(guess["runs"], answer["runs"])},
@@ -86,22 +101,23 @@ def _initials(name: str) -> str:
     return " ".join(f"{part[0]}." for part in str(name).split() if part[:1].isalpha())
 
 
-def _clues(entry: dict) -> list[dict]:
+def _clues(entry: dict, day: date) -> list[dict]:
     main = max(entry["formats"], key=entry["formats"].get)
     formats = ", ".join(f"{fmt} {count}" for fmt, count in sorted(entry["formats"].items()))
     bat = entry["bat"].get(main) or {}
     bowl = entry["bowl"].get(main) or {}
+    age = age_on(entry, day)
     rate = (f"Bowling economy {bowl['economy']:.2f} in {main}" if entry["role"] == "Bowler" and bowl
             else f"Batting average {bat.get('average', 0):.2f}, strike rate {bat.get('strike_rate', 0):.1f} in {main}")
     return [
         {"label": "Country", "value": entry["country"]},
         {"label": "Role", "value": entry["role"]},
-        {"label": "Career span", "value": f"{entry['first']} to {entry['last']}"},
-        {"label": "Matches", "value": formats},
+        {"label": "Age", "value": f"{age} years old" if age is not None else "Not recorded"},
+        {"label": "Matches", "value": f"{formats} ({entry['first']} to {entry['last']})"},
         {"label": "Runs", "value": f"{entry['runs']:,} (top score {entry['highest']}, {entry['hundreds']} hundreds)"},
         {"label": "Wickets", "value": f"{entry['wickets']:,}"},
         {"label": "Signature numbers", "value": rate},
-        {"label": "Initials", "value": _initials(entry["full_name"])},
+        {"label": "Initials", "value": _initials(entry["name"])},
     ]
 
 
@@ -114,7 +130,7 @@ def puzzle_for(day: date) -> dict:
 def public_puzzle(day: date) -> dict:
     puzzle = puzzle_for(day)
     return {"day": day.isoformat(), "number": puzzle["number"], "max_guesses": MAX_GUESSES,
-            "clues": _clues(puzzle["entry"]), "pool_size": len(_pool())}
+            "clues": _clues(puzzle["entry"], day), "pool_size": len(_pool())}
 
 
 def check_guess(day: date, guess: str, attempt: int) -> dict:
@@ -124,10 +140,12 @@ def check_guess(day: date, guess: str, attempt: int) -> dict:
     correct = canonical == entry["player"]
     guessed = _profiles().get(canonical)
     result = {"correct": correct, "attempt": attempt, "finished": correct or attempt >= MAX_GUESSES,
-              "guess": {"player": canonical, "image_url": None if guessed is None or pd.isna(guessed["image_url"]) else guessed["image_url"]},
-              "feedback": None if correct or guessed is None else feedback(guessed, entry)}
+              "guess": {"player": canonical, "name": player_stats.display_name(canonical),
+                        "image_url": None if guessed is None or pd.isna(guessed["image_url"]) else guessed["image_url"]},
+              "feedback": None if correct or guessed is None else feedback(guessed, entry, day)}
     if result["finished"]:
-        result["answer"] = {"player": entry["full_name"], "short_name": entry["player"], "country": entry["country"],
-                            "role": entry["role"], "image_url": entry["image_url"], "matches": entry["matches"],
-                            "runs": entry["runs"], "wickets": entry["wickets"], "debut": entry["first"]}
+        result["answer"] = {"player": entry["name"], "full_name": entry["full_name"], "short_name": entry["player"],
+                            "country": entry["country"], "role": entry["role"], "image_url": entry["image_url"],
+                            "age": age_on(entry, day), "matches": entry["matches"], "runs": entry["runs"],
+                            "wickets": entry["wickets"], "debut": entry["first"]}
     return result

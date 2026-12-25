@@ -46,6 +46,13 @@ class PlayerIdentityTests(unittest.TestCase):
         self.assertIsNone(player_stats.find_player_image(["Iyer"], None))
         self.assertIsNone(player_stats.find_player_image(["Nobody Atall"], "India"))
 
+    def test_everyday_names_are_searchable_and_labelled(self):
+        self.assertIn("JC Buttler (ENG)", player_stats.search_players("jos butt"))
+        self.assertEqual(player_stats.display_name("JC Buttler (ENG)"), "Jos Buttler")
+        self.assertEqual(player_stats.display_name("Unknown Person (XYZ)"), "Unknown Person")
+        labels = player_comparison.search(q="buttler", limit=5)["labels"]
+        self.assertEqual(labels["JC Buttler (ENG)"], "Jos Buttler")
+
     def test_route_rejects_same_player_via_alias(self):
         with self.assertRaises(HTTPException) as error:
             player_comparison.compare(player_comparison.ComparePlayersRequest(

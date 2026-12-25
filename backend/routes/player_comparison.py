@@ -26,7 +26,8 @@ class ComparePlayersResponse(BaseModel):
 
 @router.get("/search")
 def search(q: str = "", limit: int = Query(15, ge=1, le=50)):
-    return {"players": player_stats.search_players(q, limit=limit)}
+    players = player_stats.search_players(q, limit=limit)
+    return {"players": players, "labels": {player: player_stats.display_name(player) for player in players}}
 
 
 @router.post("/compare", response_model=ComparePlayersResponse)

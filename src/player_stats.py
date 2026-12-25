@@ -11,6 +11,8 @@ missing data (either the static snapshot is stale, or the ball-by-ball window
 misses a career that started before 2003).
 """
 from functools import lru_cache
+import json
+from pathlib import Path
 import re
 from typing import Optional
 
@@ -154,15 +156,35 @@ def _prominence_scores() -> dict[str, float]:
 
 
 def search_players(query: str, limit: int = 15) -> list[str]:
-    """Case-insensitive substring search, ranked by prominence (see _prominence_scores)."""
+    """Case-insensitive substring search over short names, aliases and everyday names ("jos" finds JC Buttler),
+    ranked by prominence (see _prominence_scores)."""
     q = query.strip().lower()
     players = _all_players()
     if q:
         matches = {canonical for alias, canonical in _player_aliases().items() if q in alias.lower()}
+        matches |= {key for key, bio in player_bios().items() if q in bio.get("name", "").lower()}
         players = [p for p in players if q in p.lower() or p in matches]
     scores = _prominence_scores()
     players = sorted(players, key=lambda p: (-scores.get(p, 0), p))
     return players[:limit]
+
+
+BIOS_PATH = Path(__file__).resolve().parent.parent / "data" / "player_bios.json"
+
+
+@lru_cache(maxsize=1)
+def player_bios() -> dict[str, dict]:
+    """Everyday name, date of birth and role per player key (built by src/build_player_bios.py)."""
+    try:
+        return json.loads(BIOS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def display_name(player: str) -> str:
+    """"Jos Buttler" for "JC Buttler (ENG)"; falls back to the short name without its country tag."""
+    bio = player_bios().get(player) or player_bios().get(canonical_player(player)) or {}
+    return bio.get("name") or re.sub(r"\s*\([^)]*\)\s*$", "", str(player))
 
 
 _NUMERIC_JUNK_RE = re.compile(r"[^0-9.\-]")

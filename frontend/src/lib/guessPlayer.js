@@ -22,7 +22,7 @@ export function loadGuessRecord(storage) {
 export function recordGuess(record, day, guess, result) {
   const game = record.games[day] || { guesses: [], finished: false, won: false, answer: null };
   if (game.finished) return record;
-  const entry = { name: result.guess?.player || guess, correct: result.correct, feedback: result.feedback || null, image: result.guess?.image_url || null };
+  const entry = { name: result.guess?.name || result.guess?.player || guess, key: result.guess?.player || guess, correct: result.correct, feedback: result.feedback || null, image: result.guess?.image_url || null };
   const next = { ...game, guesses: [...game.guesses, entry] };
   const updated = { ...record, games: { ...record.games, [day]: next } };
   if (!result.finished) return updated;
@@ -68,14 +68,15 @@ export function formatCountdown(ms) {
 
 /** What the guesses so far prove about the answer: confirmed country/role and the tightest numeric bounds. */
 export function deductions(guesses) {
-  const known = { country: null, role: null, notCountries: [], notRoles: [], debut: [null, null], runs: [null, null], wickets: [null, null], matches: [null, null] };
+  const known = { country: null, role: null, notCountries: [], notRoles: [], age: [null, null], debut: [null, null], runs: [null, null], wickets: [null, null], matches: [null, null] };
   for (const { feedback } of guesses) {
     if (!feedback) continue;
     if (feedback.country.match) known.country = feedback.country.value;
     else if (!known.notCountries.includes(feedback.country.value)) known.notCountries.push(feedback.country.value);
     if (feedback.role.match) known.role = feedback.role.value;
     else if (!known.notRoles.includes(feedback.role.value)) known.notRoles.push(feedback.role.value);
-    for (const key of ["debut", "runs", "wickets", "matches"]) {
+    for (const key of ["age", "debut", "runs", "wickets", "matches"]) {
+      if (!feedback[key] || feedback[key].value == null) continue;
       const { value, direction } = feedback[key];
       const [low, high] = known[key];
       if (direction === "same") known[key] = [value, value];

@@ -270,7 +270,7 @@ body::before {
 @keyframes breathe { 50% { border-color: rgba(var(--accent-rgb), .45); } }
 @keyframes reveal { from { opacity: 0; transform: scale(.85) rotate(-6deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
 .mystery-body h3 { margin: 4px 0 14px; font-size: clamp(30px, 3.6vw, 44px); line-height: .95; }
-.scouting { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.scouting { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .scouting > div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(10, 13, 24, .55); min-width: 0; }
 .scouting > div.known { border-color: rgba(92, 200, 184, .5); background: rgba(92, 200, 184, .1); }
 .scouting dt { font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
@@ -345,3 +345,6 @@ body::before {
   .ball { width: 26px; height: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { .silhouette, .confetti i, .ball.winner, .mystery-card.revealed .mystery-portrait > img:first-child { animation: none; } }
+
+.player-select-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.player-select-country { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; }

@@ -9,7 +9,7 @@ function readRecord() {
   try { return loadGuessRecord(window.localStorage); } catch { return loadGuessRecord({ getItem: () => null }); }
 }
 
-const NUMBER_TILES = [["debut", "Debut"], ["matches", "Matches"], ["runs", "Runs"], ["wickets", "Wkts"]];
+const NUMBER_TILES = [["age", "Age"], ["debut", "Debut"], ["matches", "Matches"], ["runs", "Runs"], ["wickets", "Wkts"]];
 
 function range([low, high], format = (value) => value.toLocaleString()) {
   if (low == null && high == null) return "?";
@@ -37,8 +37,9 @@ function FeedbackTiles({ feedback }) {
         {flagUrl(feedback.country.value, 40) && <img src={flagUrl(feedback.country.value, 40)} alt="" />}{feedback.country.value}
       </span>
       <span className={`tile ${feedback.role.match ? "match" : "miss"}`} title="Role">{feedback.role.value}</span>
-      {NUMBER_TILES.map(([key, label]) => {
+      {NUMBER_TILES.filter(([key]) => feedback[key]).map(([key, label]) => {
         const { value, direction } = feedback[key];
+        if (value == null) return null;
         const Icon = direction === "higher" ? ArrowUp : direction === "lower" ? ArrowDown : Check;
         return (
           <span key={key} className={`tile number ${direction === "same" ? "match" : direction}`} title={direction === "same" ? `${label}: exact` : `${label}: the answer is ${direction}`}>
@@ -77,7 +78,7 @@ export default function GuessPlayerTab() {
   async function handleGuess(event) {
     event.preventDefault();
     if (!guess || busy || game?.finished) return;
-    if (guesses.some((previous) => previous.name === guess)) {
+    if (guesses.some((previous) => (previous.key || previous.name) === guess)) {
       setError("You've already tried that player.");
       return;
     }
@@ -131,6 +132,7 @@ export default function GuessPlayerTab() {
               <dl className="scouting">
                 <div className={answer || known.country ? "known" : ""}><dt>Country</dt><dd>{answer?.country || known.country || (known.notCountries.length ? `Not ${known.notCountries.join(", ")}` : "?")}</dd></div>
                 <div className={answer || known.role ? "known" : ""}><dt>Role</dt><dd>{answer?.role || known.role || (known.notRoles.length ? `Not ${known.notRoles.join(" or ")}` : "?")}</dd></div>
+                <div><dt>Age</dt><dd>{answer ? (answer.age ?? "?") : range(known.age, String)}</dd></div>
                 <div><dt>Debut</dt><dd>{answer ? answer.debut : range(known.debut, String)}</dd></div>
                 <div><dt>Matches</dt><dd>{answer ? answer.matches : range(known.matches)}</dd></div>
                 <div><dt>Runs</dt><dd>{answer ? answer.runs.toLocaleString() : range(known.runs)}</dd></div>
@@ -157,7 +159,7 @@ export default function GuessPlayerTab() {
 
           {guesses.length > 0 && (
             <section className="guess-history" aria-label="Your guesses">
-              <div className="guess-history-head"><span>Guess</span><span>Country / Role / Debut / Matches / Runs / Wickets</span></div>
+              <div className="guess-history-head"><span>Guess</span><span>Country / Role / Age / Debut / Matches / Runs / Wickets</span></div>
               <ol>
                 {guesses.map((entry, index) => (
                   <li key={entry.name} className={entry.correct ? "hit" : "miss"} style={{ "--delay": `${index * 30}ms` }}>

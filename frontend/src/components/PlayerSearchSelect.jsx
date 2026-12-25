@@ -2,23 +2,31 @@ import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { searchPlayers } from "../api.js";
 
-/** Reusable searchable player dropdown: debounced query against /api/players/search. */
+const countryTag = (key) => key.match(/\(([^)]*)\)\s*$/)?.[1] || "";
+
+/** Reusable searchable player dropdown: debounced query against /api/players/search.
+ * Shows everyday names ("Jos Buttler") while `value`/`onChange` keep the canonical key ("JC Buttler (ENG)"). */
 export default function PlayerSearchSelect({ label, value, onChange, excludePlayer }) {
+  const [labels, setLabels] = useState({});
   const [query, setQuery] = useState(value || "");
   const [options, setOptions] = useState([]);
   const [open, setOpen] = useState(false);
   const boxRef = useRef(null);
+  const nameOf = (key) => labels[key] || key;
 
   useEffect(() => {
-    setQuery(value || "");
-  }, [value]);
+    setQuery(value ? nameOf(value) : "");
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let cancelled = false;
+    // While the box shows a chosen player's name, search by that player's key so the list stays relevant.
+    const term = value && query === nameOf(value) ? "" : query;
     const handle = setTimeout(() => {
-      searchPlayers(query, 12)
+      searchPlayers(term, 12)
         .then((res) => {
           if (cancelled) return;
+          setLabels((previous) => ({ ...previous, ...(res.labels || {}) }));
           setOptions(res.players.filter((p) => p !== excludePlayer));
         })
         .catch(() => !cancelled && setOptions([]));
@@ -27,7 +35,7 @@ export default function PlayerSearchSelect({ label, value, onChange, excludePlay
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [query, excludePlayer]);
+  }, [query, excludePlayer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -62,11 +70,12 @@ export default function PlayerSearchSelect({ label, value, onChange, excludePlay
               className="player-select-option"
               onClick={() => {
                 onChange(p);
-                setQuery(p);
+                setQuery(nameOf(p));
                 setOpen(false);
               }}
             >
-              {p}
+              <span>{nameOf(p)}</span>
+              {countryTag(p) && <small className="player-select-country">{countryTag(p)}</small>}
             </button>
           ))}
         </div>

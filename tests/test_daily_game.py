@@ -52,6 +52,21 @@ class GuessThePlayerTests(unittest.TestCase):
         self.assertNotIn("answer", result)
         self.assertIsNone(daily_game.check_guess(self.DAY, "Nobody Atall (XYZ)", 2)["feedback"])
 
+    def test_everyday_names_keeper_role_and_age(self):
+        buttler = daily_game._profiles()["JC Buttler (ENG)"]
+        self.assertEqual((buttler["name"], buttler["role"]), ("Jos Buttler", "Wicketkeeper"))
+        self.assertEqual(daily_game.age_on(buttler, date(2026, 9, 7)), 35)
+        self.assertEqual(daily_game.age_on(buttler, date(2026, 9, 8)), 36)
+        answer = {"country": "England", "role": "Batter", "first": 2006, "matches": 1, "runs": 1, "wickets": 0, "dob": date(1986, 9, 10)}
+        self.assertEqual(daily_game.feedback(buttler, answer, self.DAY)["age"], {"value": 36, "direction": "higher"})
+        result = daily_game.check_guess(self.DAY, "JC Buttler (ENG)", daily_game.MAX_GUESSES)
+        self.assertEqual(result["guess"]["name"], "Jos Buttler")
+        self.assertNotIn("(", result["answer"]["player"], "the answer uses an everyday name, not a scorecard tag")
+
+    def test_age_clue_is_present(self):
+        labels = [clue["label"] for clue in daily_game.public_puzzle(self.DAY)["clues"]]
+        self.assertIn("Age", labels)
+
     def test_route_rejects_old_puzzles(self):
         with self.assertRaises(HTTPException) as error:
             games.guess_player_answer(games.GuessRequest(day=date(2020, 1, 1), guess="anyone", attempt=1))
