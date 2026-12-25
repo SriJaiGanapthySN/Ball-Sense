@@ -5,6 +5,18 @@ export default defineConfig({
   plugins: [react()],
   // The Dream XI worker lazy-loads one JSON file per competition, which needs code-splitting (not possible in iife workers).
   worker: { format: "es" },
+  build: {
+    // Dream XI competition data is lazy-loaded per competition and is intentionally large.
+    chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      output: {
+        // Long-lived vendor chunk: app deploys don't invalidate the cached React runtime.
+        manualChunks(id) {
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return "react-vendor";
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     watch: { usePolling: true, interval: 750 },

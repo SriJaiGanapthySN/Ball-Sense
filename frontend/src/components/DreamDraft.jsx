@@ -12,6 +12,7 @@ const TRAITS = [
   ["wickets", Crosshair, "Wicket-taker"], ["economy", Shield, "Tight economy"], ["consistency", Target, "Consistent"],
 ];
 const RULE_CHIPS = ["keeper", "batters", "bowling", "overseas", "overs"];
+const CHIP_LABEL = { keeper: "Keeper", batters: "Top-7 batters", bowling: "Bowlers", overseas: "Overseas max", overs: "Overs covered" };
 const REDUCED = "(prefers-reduced-motion: reduce)";
 const SPIN_MS = 2300; // how long the reel runs: keep in step with --spin-ms in DreamDraft.css
 const SETTLE_MS = 800; // the stopped reel glows this long before the squad is dealt
@@ -153,7 +154,7 @@ function Chips({ verdict }) {
         const reached = check.value >= check.limit;
         return (
           <li key={check.id} className={`dr-dd-chip${reached ? (check.min ? " met" : " full") : ""}`} style={{ "--fill": `${Math.min(100, (check.value / check.limit) * 100)}%` }} title={check.text}>
-            {reached && check.min && <Check size={11} aria-label="met" />}<span>{check.label}</span> <b>{check.value}/{check.limit}</b>
+            {reached && check.min && <Check size={11} aria-label="met" />}<span>{CHIP_LABEL[check.id] || check.label}</span> <b>{check.value}/{check.limit}</b>
           </li>
         );
       })}

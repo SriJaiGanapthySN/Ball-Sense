@@ -1,0 +1,3 @@
+# Source upload for 'gcloud run deploy --source': same exclusions as the Docker build.
+#!include:.dockerignore
+

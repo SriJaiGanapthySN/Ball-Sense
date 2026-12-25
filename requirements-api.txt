@@ -1,0 +1,10 @@
+# Runtime dependencies for the FastAPI backend container (no Streamlit or local-dev tooling).
+fastapi
+uvicorn[standard]
+pandas
+numpy
+pyarrow
+scikit-learn
+joblib
+requests
+python-dotenv

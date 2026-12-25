@@ -1,22 +1,16 @@
-"""Streamlit app: cricket stats chat assistant + AI series-outcome predictor + live matches."""
+"""Streamlit app: series-outcome predictor + live matches."""
 import html
-import os
 
 import streamlit as st
 from dotenv import load_dotenv
 
-from src import chat_assistant, cricapi_client, db
+from src import live_scores
 from src.series_predictor import load_or_train
 
 load_dotenv()
 
-st.set_page_config(page_title="gans", page_icon="🏏", layout="wide")
+st.set_page_config(page_title="Ballsense", page_icon="🏏", layout="wide")
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-CRICAPI_KEY = os.getenv("CRICAPI_KEY", "")
-
-db.build_database()
 
 # ---------------------------------------------------------------- Styling
 st.markdown(
@@ -35,11 +29,6 @@ st.markdown(
     }
     .hero h1 { margin: 0; font-size: 2.2rem; font-weight: 800; }
     .hero p { margin: 0.4rem 0 0; opacity: 0.85; font-size: 1rem; }
-
-    .status-badge { display:flex; align-items:center; gap:8px; font-size:0.85rem; margin-bottom:8px; }
-    .status-dot { width:9px; height:9px; border-radius:50%; display:inline-block; flex-shrink:0; }
-    .status-dot.on { background:#22c55e; box-shadow:0 0 6px #22c55e; }
-    .status-dot.off { background:#ef4444; box-shadow:0 0 6px #ef4444; }
 
     .team-card {
         background: rgba(127,127,127,0.08);
@@ -70,73 +59,26 @@ st.markdown(
     }
 
     .match-card h4 { margin: 0 0 0.3rem 0; }
-    [data-testid="stChatMessage"] { border-radius: 14px; }
     </style>
 
     <div class="hero">
-        <h1>🏏 gans</h1>
-        <p>Chat with your stats, predict series outcomes, and track live matches.</p>
+        <h1>🏏 Ballsense</h1>
+        <p>Predict series outcomes and track live matches.</p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
 
-def _status_badge(label: str, ok: bool):
-    cls = "on" if ok else "off"
-    text = "configured" if ok else "missing - set in .env"
-    st.markdown(
-        f'<div class="status-badge"><span class="status-dot {cls}"></span>'
-        f'<span>{html.escape(label)}: <b>{text}</b></span></div>',
-        unsafe_allow_html=True,
-    )
-
-
 with st.sidebar:
-    st.markdown("### ⚙️ Status")
-    _status_badge("Gemini API key", bool(chat_assistant.configured_api_keys(GEMINI_API_KEY)))
-    _status_badge("CricAPI key", bool(CRICAPI_KEY))
-    st.markdown("---")
     st.markdown("**About this app**")
     st.caption(
-        "Built on ODI/Test/T20I career leaderboards and series-history data. "
-        "The chat assistant runs read-only SQL, the predictor is a logistic-regression "
-        "model trained on historical head-to-head form, and live matches come from CricAPI."
+        "Built on ODI/Test/T20I career leaderboards and series-history data. The predictor is a "
+        "logistic-regression model trained on historical head-to-head form, and live matches come "
+        f"from {live_scores.SOURCE} (no API key required)."
     )
 
-tab_chat, tab_predict, tab_live = st.tabs(
-    ["💬 Chat Assistant", "📊 Series Predictor", "🔴 Live Matches"]
-)
-
-# ---------------------------------------------------------------- Chat tab
-with tab_chat:
-    st.caption("Ask questions about the batting/bowling leaderboards and series history.")
-    if not chat_assistant.configured_api_keys(GEMINI_API_KEY):
-        st.warning("Set GEMINI_API_KEY in your .env file to enable the chat assistant.")
-
-    if "chat_history" not in st.session_state:
-        st.session_state.chat_history = []
-
-    for msg in st.session_state.chat_history:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    question = st.chat_input("e.g. Compare Kohli and Tendulkar's ODI strike rate")
-    if question:
-        st.session_state.chat_history.append({"role": "user", "content": question})
-        with st.chat_message("user"):
-            st.markdown(question)
-        with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
-                try:
-                    answer = chat_assistant.ask(
-                        question, st.session_state.chat_history[:-1], GEMINI_API_KEY, GEMINI_MODEL,
-                        on_retry=st.info,
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    answer = f"Error: {exc}"
-                st.markdown(answer)
-        st.session_state.chat_history.append({"role": "assistant", "content": answer})
+tab_predict, tab_live = st.tabs(["📊 Series Predictor", "🔴 Live Matches"])
 
 # ---------------------------------------------------------------- Predictor tab
 with tab_predict:
@@ -168,8 +110,8 @@ with tab_predict:
             f"""
             <div class="team-card">
                 <h4>{html.escape(team)}</h4>
-                <div class="stat-row"><span>Matches</span><b>{stats['matches']}</b></div>
-                <div class="stat-row"><span>Wins</span><b>{stats['wins']}</b></div>
+                <div class="stat-row"><span>Series played</span><b>{stats['series_played']}</b></div>
+                <div class="stat-row"><span>Series won</span><b>{stats['series_won']}</b></div>
                 <div class="stat-row"><span>Win rate</span><b>{_pct(stats['win_rate'])}</b></div>
                 <div class="stat-row"><span>Home win rate</span><b>{_pct(stats['home_win_rate'])}</b></div>
                 <div class="stat-row"><span>Away win rate</span><b>{_pct(stats['away_win_rate'])}</b></div>
@@ -203,31 +145,29 @@ with tab_predict:
 
 # ---------------------------------------------------------------- Live tab
 with tab_live:
-    st.caption("Pulls current/recent matches from CricAPI and overlays the AI series prediction.")
-    if not CRICAPI_KEY:
-        st.warning("Set CRICAPI_KEY in your .env file to enable live match data.")
-    elif st.button("Fetch current matches"):
+    st.caption(f"Current, recent and upcoming matches from {live_scores.SOURCE}, with a historical series estimate.")
+    if st.button("Fetch current matches"):
         try:
-            matches = cricapi_client.get_current_matches(CRICAPI_KEY)
-        except Exception as exc:  # noqa: BLE001
-            st.error(f"CricAPI request failed: {exc}")
+            matches = live_scores.get_current_matches_feed()["matches"]
+        except live_scores.LiveScoresError as exc:
+            st.error(str(exc))
             matches = []
 
         if not matches:
-            st.info("No current matches returned by CricAPI.")
+            st.info("No current matches right now.")
 
         model = st.session_state.get("series_model") or load_or_train()
+        formats = {"t20": "T20I", "odi": "ODI", "test": "Test"}
         for match in matches:
-            teams = match.get("teams") or []
-            name = match.get("name", "Unknown match")
+            teams = match["teams"]
             with st.container(border=True):
-                st.markdown(f'<div class="match-card"><h4>{html.escape(name)}</h4></div>', unsafe_allow_html=True)
-                st.caption(match.get("status", ""))
-                if len(teams) == 2:
-                    fmt_guess = "T20I" if "T20" in name else ("Test" if "Test" in name else "ODI")
-                    known_teams = set(model.teams_by_format.get(fmt_guess, []))
+                st.markdown(f'<div class="match-card"><h4>{html.escape(match["name"])}</h4></div>', unsafe_allow_html=True)
+                st.caption(" | ".join(part for part in (match.get("series"), match.get("description"), match.get("status")) if part))
+                for innings in match["score"]:
+                    st.write(f"{innings['inning']}: **{innings['r']}/{innings['w']}** ({innings['o']} ov)")
+                fmt = formats.get(match.get("match_type") or "")
+                if match.get("international") and fmt and len(teams) == 2:
+                    known_teams = set(model.teams_by_format.get(fmt, []))
                     if teams[0] in known_teams and teams[1] in known_teams:
-                        prob = model.predict_proba(teams[0], teams[1], fmt_guess, neutral=True)
-                        st.write(f"🤖 AI prediction: **{teams[0]}** win probability = {prob:.1%}")
-                    else:
-                        st.caption("Team names not recognized in historical dataset - no prediction.")
+                        prob = model.predict_proba(teams[0], teams[1], fmt, neutral=True)
+                        st.write(f"Historical series estimate: **{teams[0]}** win probability = {prob:.1%}")

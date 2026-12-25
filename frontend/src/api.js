@@ -31,10 +31,10 @@ export const getTeams = (format) => request(`/teams?format=${encodeURIComponent(
 export const predictSeries = (payload) =>
   request("/predict", { method: "POST", body: JSON.stringify(payload) });
 
-export const askChat = (payload) =>
-  request("/chat", { method: "POST", body: JSON.stringify(payload) });
-
 export const getLiveMatches = () => request("/live-matches");
+
+export const getMatchDetail = (leagueId, eventId) =>
+  request(`/live-matches/${encodeURIComponent(leagueId)}/${encodeURIComponent(eventId)}`);
 
 export const searchPlayers = (q, limit = 15) =>
   request(`/players/search?q=${encodeURIComponent(q)}&limit=${limit}`);
@@ -50,3 +50,6 @@ export const getDashboardRunsByYear = (format, team = "") =>
 
 export const getDashboardTeamPerformance = (team = "") => request(`/dashboard/team-performance?team=${encodeURIComponent(team)}`);
 export const getDashboardTeams = () => request("/dashboard/teams");
+
+export const getGuessPuzzle = () => request("/games/guess-player");
+export const submitGuess = (payload) => request("/games/guess-player/guess", { method: "POST", body: JSON.stringify(payload) });

@@ -31,12 +31,12 @@ export function teamInitials(name) {
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
 
-/** Real flag image when a single national flag applies to `name`, else gradient initials
- * (composite teams like "West Indies"/"ICC World XI", or a broken image load). */
-export default function TeamBadge({ name, size = 56, showLabel = true }) {
-  const [brokenUrl, setBrokenUrl] = useState(null);
-  const url = flagUrl(name, Math.max(40, size));
-  const showFlag = url && brokenUrl !== url;
+/** Provider logo when supplied, else a real flag when a single national flag applies to `name`,
+ * else gradient initials (composite teams like "West Indies"/"ICC World XI", or a broken image load). */
+export default function TeamBadge({ name, size = 56, showLabel = true, logo = null }) {
+  const [broken, setBroken] = useState(() => new Set());
+  const url = [logo, flagUrl(name, Math.max(40, size))].find((candidate) => candidate && !broken.has(candidate));
+  const showFlag = !!url;
 
   return (
     <div className="team-badge">
@@ -44,9 +44,10 @@ export default function TeamBadge({ name, size = 56, showLabel = true }) {
         <img
           src={url}
           alt={name}
+          loading="lazy"
           className="avatar player-photo"
           style={{ width: size, height: size }}
-          onError={() => setBrokenUrl(url)}
+          onError={() => setBroken((previous) => new Set(previous).add(url))}
         />
       ) : (
         <div

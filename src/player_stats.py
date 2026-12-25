@@ -276,6 +276,38 @@ def _player_image(player: str) -> Optional[str]:
     return None
 
 
+def _name_key(name: str) -> str:
+    return re.sub(r"[^a-z]", "", re.sub(r"\s*\([^)]*\)\s*$", "", str(name)).lower())
+
+
+@lru_cache(maxsize=1)
+def _image_index() -> dict[str, dict[str, str]]:
+    """name key -> {country: image_url}, from both the short ("SS Iyer") and full player names."""
+    index: dict[str, dict[str, str]] = {}
+    for df in (_fresh_batting(), _fresh_bowling()):
+        rows = df[df["image_url"].notna()]
+        for player, full_name, country, url in zip(rows["player"], rows["full_name"], rows["country"], rows["image_url"]):
+            for name in (player, full_name):
+                if isinstance(name, str) and name.strip():
+                    index.setdefault(_name_key(name), {}).setdefault(str(country).lower(), str(url))
+    return index
+
+
+def find_player_image(names: list[str], team: Optional[str] = None) -> Optional[str]:
+    """Photo for a player known only by name(s), e.g. from the live feed. Returns None when the
+    name is unknown or ambiguous (namesakes from different countries) rather than guessing."""
+    index = _image_index()
+    for name in names:
+        by_country = index.get(_name_key(name)) if name else None
+        if not by_country:
+            continue
+        if team and team.lower() in by_country:
+            return by_country[team.lower()]
+        if len(set(by_country.values())) == 1:
+            return next(iter(by_country.values()))
+    return None
+
+
 def get_player_profile(player: str) -> Optional[dict]:
     """Returns {"player": ..., "image_url": ..., "batting": {fmt: {...}}, "bowling": {fmt: {...}}} or None if unknown."""
     player = canonical_player(player)

@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { BookmarkPlus, BookOpen, RotateCcw, Sparkles, Swords, Trash2, Users, Loader2, Search } from "lucide-react";
+import { BookmarkPlus, BookOpen, RotateCcw, Scale, Swords, Trash2, Users, Loader2, Search } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import PlayerSearchSelect from "./PlayerSearchSelect.jsx";
 import { teamGradient, teamInitials } from "./TeamBadge.jsx";
 import { flagUrl } from "./countryFlags.js";
 import { comparePlayers } from "../api.js";
-import { loadNotebook, NOTEBOOK_KEY, NOTEBOOK_LIMIT, saveMatchup } from "../lib/playerComparisons.js";
+import { comparisonEdges, loadNotebook, NOTEBOOK_KEY, NOTEBOOK_LIMIT, saveMatchup } from "../lib/playerComparisons.js";
+
+const formatStat = (value) => (Number.isInteger(value) ? value.toLocaleString() : value.toFixed(2));
 
 /** Real player photo when available (from the ball-by-ball dataset), else that player's
  * national flag, else gradient initials (no licensed source for real board/team crest logos,
@@ -128,7 +130,7 @@ function ComparisonChart({ title, caption, data, playerA, playerB, colorA, color
   );
 }
 
-export default function PlayerComparisonTab({ geminiConfigured }) {
+export default function PlayerComparisonTab() {
   const [playerA, setPlayerA] = useState("");
   const [playerB, setPlayerB] = useState("");
   const [result, setResult] = useState(null);
@@ -184,6 +186,8 @@ export default function PlayerComparisonTab({ geminiConfigured }) {
   const runsChart = result ? buildChartData(result.player_a, result.player_b, "batting", "runs") : [];
   const avgChart = result ? buildChartData(result.player_a, result.player_b, "batting", "average") : [];
   const wicketsChart = result ? buildChartData(result.player_a, result.player_b, "bowling", "wickets") : [];
+  const edges = result ? comparisonEdges(result) : [];
+  const edgeCounts = result ? [result.player_a.player, result.player_b.player].map((name) => edges.filter((edge) => edge.leader === name).length) : [0, 0];
 
   return (
     <div className="card">
@@ -254,23 +258,22 @@ export default function PlayerComparisonTab({ geminiConfigured }) {
             <button className="icon-btn" title="Save comparison to notebook" aria-label="Save comparison to notebook" disabled={loading}
               onClick={() => updateNotebook(saveMatchup(notebook, result), "Matchup saved on this device.")}><BookmarkPlus size={18} /></button>
           </div>
-          {result.notice && <div className="hint-banner" role="status">{result.notice}</div>}
-          {result.ai_summary ? (
-            <div className="ai-summary-box">
+          {edges.length > 0 && (
+            <div className="ai-summary-box key-edges">
               <div className="ai-summary-head">
-                <Sparkles size={16} /> AI Insight
+                <Scale size={16} /> Key edges
+                <span>{result.player_a.player} {edgeCounts[0]} / {edgeCounts[1]} {result.player_b.player}</span>
               </div>
-              <p>{result.ai_summary}</p>
+              <ul>
+                {edges.map((edge) => (
+                  <li key={`${edge.format}-${edge.label}`}>
+                    <small>{edge.format}</small>
+                    <span><strong>{edge.leader}</strong> leads on {edge.label}</span>
+                    <em>{formatStat(edge.leaderValue)} vs {formatStat(edge.otherValue)}</em>
+                  </li>
+                ))}
+              </ul>
             </div>
-          ) : (
-            !geminiConfigured && (
-              <div className="ai-summary-box muted">
-                <div className="ai-summary-head">
-                  <Sparkles size={16} /> AI Insight
-                </div>
-                <p>AI summary unavailable. Historical statistics are shown below.</p>
-              </div>
-            )
           )}
 
           <ComparisonChart

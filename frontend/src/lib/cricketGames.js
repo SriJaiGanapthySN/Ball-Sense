@@ -1,8 +1,10 @@
 import { assign, createMachine } from "xstate";
 import seedrandom from "seedrandom";
 import chaseModel from "./chaseModel.json" with { type: "json" };
-import { matchState } from "./liveMatches.js";
+import { oversToBalls, validateScenario } from "./chaseScenario.js";
 import { dismissalForShot, CATCH_POSITIONS, KEEPER_INDEX } from "./cricketPresentation.js";
+
+export { oversToBalls, scenarioFromMatch, validateScenario } from "./chaseScenario.js";
 
 const emptyScore = () => ({ runs: 0, wickets: 0, balls: 0 });
 export const initialHandContext = () => ({
@@ -143,29 +145,11 @@ export function handMatchInsights(context, playerSide = "you") {
   };
 }
 
-export function oversToBalls(overs) {
-  if (!/^\d+(?:\.[0-5])?$/.test(String(overs))) throw new Error("Overs must use cricket notation, such as 14.2.");
-  const [whole, remainder = "0"] = String(overs).split(".");
-  return Number(whole) * 6 + Number(remainder);
-}
-
 export const SCENARIO_PRESETS = [
   { id: "final-over", title: "The final-over thriller", label: "15 RUNS / 6 BALLS", team: "India", opponent: "Australia", format: "T20", totalOvers: 20, runs: 165, wickets: 5, ballsBowled: 114, target: 180 },
   { id: "rebuild", title: "The middle-order rescue", label: "116 RUNS / 78 BALLS", team: "England", opponent: "South Africa", format: "T20", totalOvers: 20, runs: 45, wickets: 4, ballsBowled: 42, target: 161 },
   { id: "odi-finish", title: "The ODI run chase", label: "44 RUNS / 36 BALLS", team: "New Zealand", opponent: "Pakistan", format: "ODI", totalOvers: 50, runs: 241, wickets: 6, ballsBowled: 264, target: 285 },
 ];
-
-export function validateScenario(scenario) {
-  if (!scenario.team?.trim() || !scenario.opponent?.trim() || scenario.team.trim().toLowerCase() === scenario.opponent.trim().toLowerCase()) return "Choose two different teams.";
-  if (!["T20", "ODI"].includes(scenario.format)) return "Choose a limited-overs format.";
-  const limits = { totalOvers: [1, scenario.format === "T20" ? 20 : 50], runs: [0, 1000], wickets: [0, 10], ballsBowled: [0, Number(scenario.totalOvers) * 6], target: [1, 1000] };
-  for (const [key, [minimum, maximum]] of Object.entries(limits)) {
-    if (scenario[key] === "" || scenario[key] == null || !Number.isInteger(Number(scenario[key])) || Number(scenario[key]) < minimum || Number(scenario[key]) > maximum) return `${key.replace(/([A-Z])/g, " $1")} must be a whole number from ${minimum} to ${maximum}.`;
-  }
-  if (scenario.approach && !["cautious", "balanced", "attacking"].includes(scenario.approach)) return "Unknown batting approach.";
-  if (scenario.pitch && !["balanced", "batting", "bowling"].includes(scenario.pitch)) return "Unknown pitch conditions.";
-  return null;
-}
 
 export const SIMULATION_TRIALS = 10000;
 export const CHASE_MODEL_INFO = { trainedThrough: chaseModel.trainedThrough, trainingMatches: chaseModel.trainingMatches, validation: chaseModel.validation };
@@ -230,20 +214,4 @@ export function simulateChase(scenario, { trials = SIMULATION_TRIALS, seed = "cr
     lowScore: finalScores[Math.floor((trials - 1) * 0.1)], highScore: finalScores[Math.floor((trials - 1) * 0.9)],
     timeline: timelineSums.map((sum, offset) => ({ ball: ballsBowled + offset, score: Math.round(sum / trials * 10) / 10 })),
   };
-}
-
-export function scenarioFromMatch(match) {
-  const format = { t20: "T20", t20i: "T20", odi: "ODI" }[match.match_type?.toLowerCase()];
-  if (!format || matchState(match) !== "live" || match.score?.length !== 2 || match.teams?.length !== 2 || /dls|d\/l|duckworth|revised|reduced|rain|shortened/i.test(`${match.name} ${match.status}`)) return null;
-  const [first, second] = match.score;
-  const team = match.teams.find((name) => second.inning?.toLowerCase().startsWith(name.toLowerCase()));
-  const opponent = match.teams.find((name) => first.inning?.toLowerCase().startsWith(name.toLowerCase()));
-  if (!team || !opponent || first.r == null || second.r == null || second.w == null || second.o == null || !Number.isInteger(Number(first.r)) || Number(first.r) < 0) return null;
-  try {
-    const scenario = { team, opponent, format, totalOvers: format === "T20" ? 20 : 50, runs: Number(second.r), wickets: Number(second.w), ballsBowled: oversToBalls(second.o), target: Number(first.r) + 1, source: match.name, targetInferred: true };
-    if (validateScenario(scenario) || scenario.runs >= scenario.target || scenario.wickets >= 10 || scenario.ballsBowled >= scenario.totalOvers * 6) return null;
-    return scenario;
-  } catch {
-    return null;
-  }
 }

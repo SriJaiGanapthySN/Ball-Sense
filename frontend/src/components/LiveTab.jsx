@@ -1,40 +1,52 @@
-import { useState } from "react";
-import { Activity, ArrowUpRight, Calendar, Coins, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, WifiOff } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, X } from "lucide-react";
 import TeamBadge from "./TeamBadge.jsx";
-import { formatMatchDate, matchState, orderMatches } from "../lib/liveMatches.js";
-import { scenarioFromMatch } from "../lib/cricketGames.js";
+import { getMatchDetail } from "../api.js";
+import { countBy, dayLabel, filterMatches, formatLabel, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "../lib/liveMatches.js";
+import { scenarioFromMatch } from "../lib/chaseScenario.js";
 
 const STATE_LABELS = { live: "Live", upcoming: "Upcoming", finished: "Result", unknown: "Status pending" };
 
-export function FeedStatus({ live, configured }) {
-  if (!configured) return <span className="feed-status"><WifiOff size={13} />Live feed offline</span>;
-  if (live.loading && !live.feed) return <span className="feed-status"><Loader2 size={13} className="spin" />Connecting to CricAPI</span>;
-  if (!live.feed) return <span className="feed-status">CricAPI / No feed available</span>;
+export function FeedStatus({ live }) {
+  if (live.loading && !live.feed) return <span className="feed-status"><Loader2 size={13} className="spin" />Connecting to the live feed</span>;
+  if (!live.feed) return <span className="feed-status">Live feed / No data yet</span>;
   const fetchedAt = new Date(live.feed.fetched_at);
   return (
     <span className={`feed-status ${live.isStale || live.error ? "stale" : ""}`}>
       <span className="connection-dot connected" />
-      {live.feed.source || "CricAPI"} / {live.isStale || live.error ? "Last received" : "Updated"}{" "}
+      {live.feed.source || "Live feed"} / {live.isStale || live.error ? "Last received" : "Updated"}{" "}
       {!Number.isNaN(fetchedAt.getTime()) ? fetchedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "time unavailable"}
       {live.isStale && " / Stale"}
     </span>
   );
 }
 
-export function MatchCard({ match, compact = false, onSimulate }) {
+function teamLogo(match, team) {
+  return match.team_info?.find((info) => info.name === team)?.logo || null;
+}
+
+export function MatchCard({ match, compact = false, onSimulate, onOpen }) {
   const state = matchState(match);
+  const subtitle = [match.description, match.series].filter(Boolean).join(" / ");
+  const openable = !compact && onOpen && match.league_id && match.id;
+  const open = () => openable && onOpen(match);
   return (
-    <article className={`fixture-card ${compact ? "compact" : ""}`}>
+    <article
+      className={`fixture-card ${compact ? "compact" : ""} ${openable ? "openable" : ""}`}
+      onClick={open}
+      {...(openable ? { role: "button", tabIndex: 0, "aria-label": `${match.name}: open scorecard`, onKeyDown: (event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); open(); } } } : {})}
+    >
       <div className="fixture-heading">
-        <span className="fixture-format">{match.match_type?.toUpperCase() || "CRICKET"}</span>
+        <span className="fixture-format">{formatLabel(match)}</span>
         <span className={`live-badge ${state}`}>{state === "live" && <span className="pulse-dot" />}{STATE_LABELS[state]}</span>
       </div>
-      <h3 className="fixture-name">{match.name}</h3>
+      <h3 className="fixture-name">{subtitle || match.name}</h3>
       <div className="fixture-teams">
         {(match.teams || []).map((team, index) => (
-          <div className="fixture-team" key={`${team}-${index}`}>
-            <TeamBadge name={team} size={28} showLabel={false} />
+          <div className={`fixture-team ${match.team_info?.[index]?.winner ? "winner" : ""}`} key={`${team}-${index}`}>
+            <TeamBadge name={team} logo={teamLogo(match, team)} size={28} showLabel={false} />
             <strong>{team}</strong>
+            {match.team_info?.[index]?.winner && <Trophy size={13} className="fixture-winner" aria-label="Winner" />}
           </div>
         ))}
       </div>
@@ -43,7 +55,7 @@ export function MatchCard({ match, compact = false, onSimulate }) {
           {match.score.map((entry, index) => (
             <div className="fixture-score" key={`${entry.inning}-${index}`}>
               <span>{entry.inning || `Innings ${index + 1}`}</span>
-              <strong>{entry.r ?? "-"}<small>/{entry.w ?? "-"}</small><em>{entry.o != null ? `${entry.o} ov` : ""}</em></strong>
+              <strong>{entry.r ?? "-"}<small>/{entry.w ?? "-"}</small><em>{entry.o != null ? `${entry.o} ov` : ""}{entry.target ? ` / target ${entry.target}` : ""}</em></strong>
             </div>
           ))}
         </div>
@@ -61,52 +73,226 @@ export function MatchCard({ match, compact = false, onSimulate }) {
           <small>Pre-match baseline, not an in-play forecast.</small>
         </div>
       )}
-      {!compact && onSimulate && scenarioFromMatch(match) && <button className="text-button fixture-simulate" onClick={() => onSimulate(match)}><FlaskConical size={14} />What if?<ArrowUpRight size={14} /></button>}
+      {!compact && (
+        <div className="fixture-actions">
+          {openable && <span className="text-button" aria-hidden="true"><ClipboardList size={14} />{state === "upcoming" ? "Match details" : "Scorecard & awards"}<ArrowUpRight size={14} /></span>}
+          {onSimulate && scenarioFromMatch(match) && <button className="text-button" onClick={(event) => { event.stopPropagation(); onSimulate(match); }}><FlaskConical size={14} />What if?<ArrowUpRight size={14} /></button>}
+        </div>
+      )}
     </article>
   );
 }
 
-export default function LiveTab({ cricapiConfigured, live, onSimulate }) {
+function Scorecard({ innings }) {
+  return (
+    <section className="scorecard-innings">
+      <h4>{innings.batting_team || `Innings ${innings.innings}`}{innings.total && <span>{innings.total}{innings.run_rate ? ` / RR ${innings.run_rate.toFixed(2)}` : ""}</span>}</h4>
+      {innings.target && <p className="scorecard-extras">Target {innings.target}</p>}
+      {innings.batting.length > 0 && (
+        <div className="scorecard-table-wrap">
+          <table className="scorecard-table">
+            <thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
+            <tbody>
+              {innings.batting.map((row) => (
+                <tr key={row.player} className={row.dismissal === "not out" ? "not-out" : ""}>
+                  <td><strong>{row.player}{row.dismissal === "not out" ? "*" : ""}</strong><small>{row.dismissal}</small></td>
+                  <td>{row.runs ?? "-"}</td><td>{row.balls ?? "-"}</td><td>{row.fours ?? "-"}</td><td>{row.sixes ?? "-"}</td>
+                  <td>{row.strike_rate ?? (row.balls ? ((row.runs / row.balls) * 100).toFixed(2) : "-")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {innings.extras && <p className="scorecard-extras">Extras {innings.extras}</p>}
+      {innings.did_not_bat?.length > 0 && <p className="scorecard-extras">Did not bat: {innings.did_not_bat.join(", ")}</p>}
+      {innings.fall_of_wickets?.length > 0 && (
+        <p className="scorecard-fow"><strong>Fall of wickets</strong>{innings.fall_of_wickets.map((fow) => `${fow.wicket}-${fow.runs}${fow.player ? ` (${fow.player}${fow.over != null ? `, ${fow.over} ov` : ""})` : ""}`).join(", ")}</p>
+      )}
+      {innings.bowling.length > 0 && (
+        <div className="scorecard-table-wrap">
+          <table className="scorecard-table">
+            <thead><tr><th>Bowler{innings.bowling_team ? ` (${innings.bowling_team})` : ""}</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th><th>0s</th></tr></thead>
+            <tbody>
+              {innings.bowling.map((row) => (
+                <tr key={row.player}>
+                  <td><strong>{row.player}</strong>{row.extras && <small>{row.extras}</small>}</td>
+                  <td>{row.overs ?? "-"}</td><td>{row.maidens ?? "-"}</td><td>{row.runs ?? "-"}</td><td>{row.wickets ?? "-"}</td><td>{row.economy ?? "-"}</td><td>{row.dots ?? "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {innings.partnerships.length > 0 && (
+        <ul className="scorecard-partnerships">
+          {innings.partnerships.map((row) => <li key={row.wicket}><span>{row.wicket} wkt</span><strong>{row.runs ?? "-"}</strong><small>{row.batters.filter(Boolean).join(" & ")}{row.overs != null ? ` / ${row.overs} ov` : ""}</small></li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function AwardBanner({ award }) {
+  const photos = award.photos?.length ? award.photos : [award.headshot].filter(Boolean);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const photo = photos[photoIndex];
+  return (
+    <section className="award-banner" aria-label={award.award}>
+      {photo ? <img src={photo} alt={award.player} referrerPolicy="no-referrer" onError={() => setPhotoIndex((index) => index + 1)} /> : <span className="award-icon"><Award size={26} /></span>}
+      <div>
+        <span className="eyebrow">{award.award}</span>
+        <strong>{award.player}</strong>
+        <small>{[award.team, ...(award.figures || [])].filter(Boolean).join(" / ")}</small>
+      </div>
+    </section>
+  );
+}
+
+export function MatchDetail({ match, onClose }) {
+  const [detail, setDetail] = useState(null);
+  const [error, setError] = useState(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [inningsTab, setInningsTab] = useState("all");
+
+  useEffect(() => {
+    let cancelled = false;
+    getMatchDetail(match.league_id, match.id)
+      .then((result) => { if (!cancelled) { setDetail(result); setError(null); } })
+      .catch((failure) => { if (!cancelled) setError(failure.message); });
+    return () => { cancelled = true; };
+  }, [match.league_id, match.id, refreshToken]);
+
+  const current = detail?.match || match;
+  const live = matchState(current) === "live";
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = window.setInterval(() => !document.hidden && setRefreshToken((value) => value + 1), (detail?.refresh_after_seconds || 60) * 1000);
+    return () => window.clearInterval(timer);
+  }, [live, detail?.refresh_after_seconds]);
+
+  useEffect(() => {
+    const onKey = (event) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="match-detail-backdrop" onClick={onClose}>
+      <aside className="match-detail" role="dialog" aria-modal="true" aria-label={`${current.name} scorecard`} onClick={(event) => event.stopPropagation()}>
+        <div className="match-detail-head">
+          <div><span className="eyebrow">{[formatLabel(current), current.description].filter(Boolean).join(" / ")}</span><h2>{current.name}</h2>{current.series && <p>{current.series}</p>}</div>
+          <button className="square-button" onClick={onClose} aria-label="Close scorecard" autoFocus><X size={17} /></button>
+        </div>
+        {detail?.awards?.map((award) => <AwardBanner key={`${award.award}-${award.player}`} award={award} />)}
+        <MatchCard match={current} compact />
+        {current.toss_winner && <p className="match-detail-meta"><Coins size={13} />{current.toss_winner} won the toss and chose to {current.toss_choice}</p>}
+        {detail?.notes?.length > 0 && <ul className="match-detail-notes">{detail.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+        {error && <div className="error-banner" role="alert">{error}</div>}
+        {!detail && !error && <div className="skeleton-block" role="status" aria-label="Loading scorecard" />}
+        {detail?.scorecard.length > 1 && (
+          <div className="segmented-control innings-tabs" aria-label="Innings">
+            {[["all", "All innings"], ...detail.scorecard.map((innings) => [String(innings.innings), `${innings.batting_team || "Innings"} ${detail.scorecard.filter((other) => other.batting_team === innings.batting_team).length > 1 ? `(${detail.scorecard.filter((other) => other.batting_team === innings.batting_team).indexOf(innings) + 1})` : ""}`.trim()])].map(([value, label]) => (
+              <button key={value} className={inningsTab === value ? "selected" : ""} aria-pressed={inningsTab === value} onClick={() => setInningsTab(value)}>{label}</button>
+            ))}
+          </div>
+        )}
+        {detail && (detail.scorecard.length
+          ? detail.scorecard.filter((innings) => inningsTab === "all" || String(innings.innings) === inningsTab).map((innings) => <Scorecard key={innings.innings} innings={innings} />)
+          : <p className="muted">{matchState(current) === "upcoming" ? "The scorecard appears once the match starts." : "No scorecard published for this match yet."}</p>)}
+        {detail?.officials?.length > 0 && <p className="data-footnote">Officials: {detail.officials.join(", ")}</p>}
+        <p className="data-footnote">Source: {detail?.source || "ESPNcricinfo"}. Full scorecard{live ? "; refreshes every minute while live" : ""}.</p>
+      </aside>
+    </div>
+  );
+}
+
+const PAGE_SIZE = 48;
+
+export default function LiveTab({ live, onSimulate }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [format, setFormat] = useState("all");
-  const matches = orderMatches(live.feed?.matches || []);
-  const formats = [...new Set(matches.map((match) => match.match_type).filter(Boolean))].sort();
-  const visible = matches.filter((match) =>
-    (filter === "all" || matchState(match) === filter) &&
-    (format === "all" || match.match_type === format) &&
-    `${match.name} ${match.venue} ${(match.teams || []).join(" ")}`.toLowerCase().includes(query.toLowerCase()),
-  );
+  const [scope, setScope] = useState("all");
+  const [day, setDay] = useState("all");
+  const [series, setSeries] = useState("all");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [openMatch, setOpenMatch] = useState(null);
+  const deferredQuery = useDeferredValue(query);
+  const stripRef = useRef(null);
+
+  const matches = useMemo(() => orderMatches(live.feed?.matches || []), [live.feed]);
+  const formats = useMemo(() => [...countBy(matches, formatLabel).keys()].sort(), [matches]);
+  const seriesOptions = useMemo(() => [...countBy(matches, (match) => match.series)].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), [matches]);
+  const days = useMemo(() => [...countBy(matches, matchDay)].sort(([a], [b]) => a.localeCompare(b)), [matches]);
+  const base = { format, scope, series, query: deferredQuery };
+  const visible = useMemo(() => filterMatches(matches, { ...base, state: filter, day }), [matches, filter, day, format, scope, series, deferredQuery]);
+  const stateCounts = useMemo(() => countBy(filterMatches(matches, { ...base, day }), matchState), [matches, day, format, scope, series, deferredQuery]);
+  const sections = useMemo(() => sectionMatches(visible.slice(0, limit)), [visible, limit]);
+  const filtered = query || filter !== "all" || format !== "all" || scope !== "all" || day !== "all" || series !== "all";
+
+  useEffect(() => setLimit(PAGE_SIZE), [filter, day, format, scope, series, deferredQuery]);
+  const hasDays = days.length > 0;
+  useEffect(() => {
+    const strip = stripRef.current;
+    const today = strip?.querySelector("[data-today]");
+    if (strip && today) strip.scrollLeft = today.offsetLeft - (strip.clientWidth - today.offsetWidth) / 2;
+  }, [hasDays]);
+
+  function clearFilters() {
+    setQuery(""); setFilter("all"); setFormat("all"); setScope("all"); setDay("all"); setSeries("all");
+  }
+
   return (
     <section className="live-page">
       <div className="section-toolbar">
-        <FeedStatus live={live} configured={cricapiConfigured} />
+        <FeedStatus live={live} />
         <div className="toolbar-actions">
-          <label className="switch-label"><input type="checkbox" checked={live.autoRefresh} onChange={(event) => live.setAutoRefresh(event.target.checked)} disabled={!cricapiConfigured} />Auto / 5 min</label>
-          <button className="square-button" title="Refresh matches" aria-label="Refresh matches" onClick={live.refresh} disabled={!cricapiConfigured || live.loading}>{live.loading ? <Loader2 size={17} className="spin" /> : <RefreshCw size={17} />}</button>
+          <label className="switch-label"><input type="checkbox" checked={live.autoRefresh} onChange={(event) => live.setAutoRefresh(event.target.checked)} />Auto / 1 min</label>
+          <button className="square-button" title="Refresh matches" aria-label="Refresh matches" onClick={live.refresh} disabled={live.loading}>{live.loading ? <Loader2 size={17} className="spin" /> : <RefreshCw size={17} />}</button>
         </div>
       </div>
-      {!cricapiConfigured && <div className="hint-banner"><WifiOff size={17} />Live feed unavailable. The server needs a CricAPI connection.</div>}
       {live.error && <div className="error-banner" role="alert">{live.error.message}{live.feed ? " Last received scores are shown below." : ""}</div>}
+      {live.feed?.partial && <div className="hint-banner" role="status">Some days could not be loaded just now; they will reappear on the next refresh.</div>}
+      {days.length > 0 && (
+        <div className="day-strip" role="group" aria-label="Match day" ref={stripRef}>
+          <button className={day === "all" ? "selected" : ""} aria-pressed={day === "all"} onClick={() => setDay("all")}><small>Every day</small><strong>All</strong><span>{matches.length}</span></button>
+          {days.map(([value, count]) => {
+            const [weekday, ...rest] = dayLabel(value).split(" / ");
+            return <button key={value} data-today={weekday === "Today" || undefined} className={day === value ? "selected" : ""} aria-pressed={day === value} onClick={() => setDay(value)}><small>{rest.length ? weekday : new Intl.DateTimeFormat("en", { weekday: "short" }).format(new Date(`${value}T12:00`))}</small><strong>{new Date(`${value}T12:00`).getDate()} {new Intl.DateTimeFormat("en", { month: "short" }).format(new Date(`${value}T12:00`))}</strong><span>{count}</span></button>;
+          })}
+        </div>
+      )}
       <div className="live-filters">
         <div className="segmented-control" aria-label="Match status">
           {[["all", "All matches"], ["live", "Live"], ["upcoming", "Upcoming"], ["finished", "Results"]].map(([value, label]) => (
-            <button key={value} aria-pressed={filter === value} className={filter === value ? "selected" : ""} onClick={() => setFilter(value)}>{label}<span>{matches.filter((match) => value === "all" || matchState(match) === value).length}</span></button>
+            <button key={value} aria-pressed={filter === value} className={filter === value ? "selected" : ""} onClick={() => setFilter(value)}>{label}<span>{value === "all" ? [...stateCounts.values()].reduce((sum, count) => sum + count, 0) : stateCounts.get(value) || 0}</span></button>
           ))}
         </div>
         <div className="live-search-row">
-          <div className="search-field"><Search size={15} /><input aria-label="Search matches" placeholder="Search matches or venues" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-          <select aria-label="Match format" value={format} onChange={(event) => setFormat(event.target.value)}><option value="all">All formats</option>{formats.map((value) => <option value={value} key={value}>{value.toUpperCase()}</option>)}</select>
+          <div className="search-field"><Search size={15} /><input aria-label="Search matches" placeholder="Search teams, series or venues" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+          <select aria-label="Series" value={series} onChange={(event) => setSeries(event.target.value)}><option value="all">All series ({seriesOptions.length})</option>{seriesOptions.map(([value, count]) => <option value={value} key={value}>{value} ({count})</option>)}</select>
+          <select aria-label="Competition" value={scope} onChange={(event) => setScope(event.target.value)}><option value="all">All cricket</option><option value="international">International</option><option value="domestic">Domestic & leagues</option></select>
+          <select aria-label="Match format" value={format} onChange={(event) => setFormat(event.target.value)}><option value="all">All formats</option>{formats.map((value) => <option value={value} key={value}>{value}</option>)}</select>
         </div>
       </div>
       {live.loading && !live.feed ? (
         <div className="fixtures-grid" aria-label="Loading matches">{[0, 1, 2].map((value) => <div className="skeleton-block" key={value} />)}</div>
       ) : visible.length ? (
-        <div className="fixtures-grid">{visible.map((match, index) => <MatchCard key={match.id || `${match.name}-${index}`} match={match} onSimulate={onSimulate} />)}</div>
+        <>
+          {sections.map((section) => (
+            <section className="fixture-section" key={section.key} aria-label={section.title}>
+              <h3 className="fixture-section-title">{section.key === "live" && <span className="pulse-dot" />}{section.title}<span>{section.matches.length}</span></h3>
+              <div className="fixtures-grid">{section.matches.map((match, index) => <MatchCard key={match.id || `${match.name}-${index}`} match={match} onSimulate={onSimulate} onOpen={setOpenMatch} />)}</div>
+            </section>
+          ))}
+          {visible.length > limit && <button className="btn btn-secondary show-more" onClick={() => setLimit((value) => value + PAGE_SIZE)}>Show more matches ({visible.length - limit} left)</button>}
+        </>
       ) : (
-        <div className="empty-state"><Radio size={32} /><h4>{live.feed ? "No matches in this view" : "Waiting for the match feed"}</h4>{(query || filter !== "all" || format !== "all") && <button className="text-button" onClick={() => { setQuery(""); setFilter("all"); setFormat("all"); }}>Clear filters</button>}</div>
+        <div className="empty-state"><Radio size={32} /><h4>{live.feed ? "No matches in this view" : "Waiting for the match feed"}</h4>{filtered && <button className="text-button" onClick={clearFilters}>Clear filters</button>}</div>
       )}
-      <p className="data-footnote">Source: CricAPI. Provider scores may be delayed. Refreshes share a five-minute cache.</p>
+      {openMatch && <MatchDetail match={openMatch} onClose={() => setOpenMatch(null)} />}
+      <p className="data-footnote">Source: {live.feed?.source || "ESPNcricinfo"}. {live.feed?.window ? `Every match from ${new Date(`${live.feed.window.from}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })} to ${new Date(`${live.feed.window.to}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })}: ` : ""}internationals, franchise leagues, women's and domestic cricket. No API key required; scores may be delayed by up to a minute.</p>
     </section>
   );
 }

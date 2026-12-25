@@ -317,7 +317,7 @@ Legend: S ≈ hours, M ≈ a day or two, L ≈ several days. Order: 0 → 1 → 
 
 ## 16. Later (out of scope for v1)
 
-Auction and purse; draft against AI teams; multi-season dynasty mode; Impact Player; venues, home advantage, toss/pitch effects; injuries and form; fielding ratings (needs fielder data); women's league mode (the CSV has 15,406 `Fran(WPL)` rows); an AI season recap using the existing Gemini assistant, grounded strictly on the simulated results; share-by-seed links.
+Auction and purse; draft against AI teams; multi-season dynasty mode; Impact Player; venues, home advantage, toss/pitch effects; injuries and form; fielding ratings (needs fielder data); women's league mode (the CSV has 15,406 `Fran(WPL)` rows); an auto-generated season recap, grounded strictly on the simulated results; share-by-seed links.
 
 ## 17. Definition of done (v1)
 

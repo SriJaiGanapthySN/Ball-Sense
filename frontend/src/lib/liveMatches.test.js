@@ -1,6 +1,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatMatchDate, matchState, orderMatches } from "./liveMatches.js";
+import { dayLabel, filterMatches, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "./liveMatches.js";
+
+const at = (day, hour = 12) => new Date(2026, 11, day, hour).toISOString();
+
+test("fixtures run soonest-first and results most-recent-first, after live matches", () => {
+  const matches = [
+    { id: "old-result", state: "finished", start_time: at(20) },
+    { id: "late-fixture", state: "upcoming", start_time: at(29) },
+    { id: "new-result", state: "finished", start_time: at(24) },
+    { id: "live", state: "live", start_time: at(23) },
+    { id: "next-fixture", state: "upcoming", start_time: at(26) },
+    { id: "undated", state: "upcoming" },
+  ];
+  assert.deepEqual(orderMatches(matches).map((match) => match.id), ["live", "next-fixture", "late-fixture", "undated", "new-result", "old-result"]);
+});
+
+test("sections group live matches together and split the rest by status and local day", () => {
+  const now = new Date(2026, 11, 25, 9);
+  const ordered = orderMatches([
+    { id: "a", state: "live", start_time: at(22) },
+    { id: "b", state: "upcoming", start_time: at(25, 18) },
+    { id: "c", state: "upcoming", start_time: at(25, 20) },
+    { id: "d", state: "upcoming", start_time: at(26) },
+    { id: "e", state: "finished", start_time: at(24) },
+  ]);
+  const sections = sectionMatches(ordered, now);
+  assert.deepEqual(sections.map((section) => [section.title.split(" / ").slice(0, 2).join(" / "), section.matches.length]), [
+    ["Live now", 1], ["Fixtures / Today", 2], ["Fixtures / Tomorrow", 1], ["Results / Yesterday", 1],
+  ]);
+  assert.equal(dayLabel(""), "Date to be confirmed");
+});
+
+test("day and series filters use the local start day", () => {
+  const matches = [{ series: "Big Bash League", start_time: at(26, 8) }, { series: "Vijay Hazare Trophy", date: "2026-12-24" }];
+  assert.equal(matchDay(matches[0]), "2026-12-26");
+  assert.equal(filterMatches(matches, { day: "2026-12-24" })[0].series, "Vijay Hazare Trophy");
+  assert.equal(filterMatches(matches, { series: "Big Bash League", day: "2026-12-24" }).length, 0);
+});
+
+test("search ignores spacing, case and punctuation", () => {
+  const matches = [{ name: "India v Sri Lanka", series: "Sri Lanka tour of India 2026/27" }, { name: "Thailand v Uzbekistan" }];
+  assert.deepEqual(filterMatches(matches, { query: "srilanka" }).map((match) => match.name), ["India v Sri Lanka"]);
+  assert.equal(filterMatches(matches, { query: "  SRI-LANKA " }).length, 1);
+});
 
 test("scheduled fixtures and toss announcements are not live or finished", () => {
   assert.equal(matchState({ match_started: false, status: "India won the toss" }), "upcoming");
@@ -27,4 +70,20 @@ test("dates handle missing values and preserve calendar dates", () => {
   assert.equal(formatMatchDate({}), "Time to be confirmed");
   assert.equal(formatMatchDate({ date: "invalid" }), "Time to be confirmed");
   assert.equal(formatMatchDate({ date: "2026-09-10" }), "Sep 10");
+});
+
+test("an explicit provider state wins over status-text heuristics", () => {
+  assert.equal(matchState({ state: "upcoming", match_started: true, status: "Starts at 09:30" }), "upcoming");
+  assert.equal(matchState({ state: "bogus", match_started: true }), "live");
+});
+
+test("filters combine state, format, scope and series-aware search", () => {
+  const matches = [
+    { name: "India v Australia", series: "Border-Gavaskar Trophy", format_label: "Test", international: true, state: "live", teams: ["India", "Australia"] },
+    { name: "Mumbai v Delhi", series: "Ranji Trophy", format_label: "First-class", international: false, state: "finished", teams: ["Mumbai", "Delhi"] },
+  ];
+  assert.deepEqual(filterMatches(matches, { query: "gavaskar" }).map((match) => match.name), ["India v Australia"]);
+  assert.deepEqual(filterMatches(matches, { scope: "domestic" }).map((match) => match.name), ["Mumbai v Delhi"]);
+  assert.equal(filterMatches(matches, { state: "live", format: "First-class" }).length, 0);
+  assert.equal(filterMatches(matches).length, 2);
 });

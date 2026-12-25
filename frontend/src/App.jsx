@@ -1,23 +1,24 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BarChart3, MessageCircle } from "lucide-react";
 import Navbar from "./components/Navbar.jsx";
 import LandingPage from "./components/LandingPage.jsx";
-import LiveTab from "./components/LiveTab.jsx";
+import LiveTab, { MatchDetail } from "./components/LiveTab.jsx";
+import ScoreTicker from "./components/ScoreTicker.jsx";
 import { getStatus } from "./api.js";
 import useLiveMatches from "./hooks/useLiveMatches.js";
-import { scenarioFromMatch } from "./lib/cricketGames.js";
+import { scenarioFromMatch } from "./lib/chaseScenario.js";
 import { inviteCode } from "./lib/handMultiplayer.js";
 
 const PredictorTab = lazy(() => import("./components/PredictorTab.jsx"));
 const PlayerComparisonTab = lazy(() => import("./components/PlayerComparisonTab.jsx"));
+const DashboardTab = lazy(() => import("./components/DashboardTab.jsx"));
 const HandCricketTab = lazy(() => import("./components/HandCricketTab.jsx"));
 const BookCricketTab = lazy(() => import("./components/BookCricketTab.jsx"));
 const WhatIfTab = lazy(() => import("./components/WhatIfTab.jsx"));
 const DreamTab = lazy(() => import("./components/DreamTab.jsx"));
+const GuessPlayerTab = lazy(() => import("./components/GuessPlayerTab.jsx"));
 
 const PAGES = {
   home: { title: "Match Centre", category: "Your cricket workspace" },
-  chat: { title: "Cricket Assistant", category: "Intelligence" },
   predict: { title: "Series Predictor", category: "Intelligence" },
   live: { title: "Live Matches", category: "Match Centre" },
   compare: { title: "Player Comparison", category: "Intelligence" },
@@ -26,27 +27,19 @@ const PAGES = {
   bookcricket: { title: "Book Cricket", category: "The Pavilion" },
   whatif: { title: "What If Lab", category: "The Pavilion" },
   dream: { title: "Dream XI Season Sim", category: "The Pavilion" },
+  guess: { title: "Daily Game", category: "The Pavilion" },
 };
 
 const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream"];
-
-function ComingSoon({ icon: Icon, title, description }) {
-  return (
-    <section className="coming-soon" aria-labelledby="coming-soon-title">
-      <div className="coming-soon-icon"><Icon size={25} strokeWidth={1.6} /></div>
-      <span className="eyebrow">In the nets</span>
-      <h2 id="coming-soon-title">{title} is coming soon</h2>
-      <p>{description}</p>
-    </section>
-  );
-}
 
 export default function App() {
   const [tab, updateTab] = useState(() => inviteCode(window.location.search) ? "handcricket" : "home");
   const [openedGames, setOpenedGames] = useState(() => inviteCode(window.location.search) ? ["handcricket"] : []);
   const [status, setStatus] = useState(null);
   const [importedScenario, setImportedScenario] = useState(null);
-  const live = useLiveMatches(!!status?.cricapi_configured, tab === "home" || tab === "live");
+  const [openMatch, setOpenMatch] = useState(null);
+  // The ticker runs everywhere except the 3D/animated games, where a background refresh isn't worth the jank.
+  const live = useLiveMatches(!["handcricket", "bookcricket", "dream"].includes(tab));
 
   function setTab(next) {
     if (!PAGES[next]) return;
@@ -80,17 +73,18 @@ export default function App() {
             {new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" }).format(new Date())}
           </div>
         </header>
+        <ScoreTicker live={live} onOpen={setOpenMatch} />
         <main id="main-content" tabIndex={-1}>
           <Suspense fallback={<div className="content"><div className="skeleton-block" role="status" aria-label="Loading section" /></div>}>
           {tab === "home" ? (
-            <LandingPage status={status} onNavigate={setTab} live={live} />
+            <LandingPage onNavigate={setTab} live={live} onOpenMatch={setOpenMatch} />
           ) : !GAME_TABS.includes(tab) ? (
             <div className="content" key={tab}>
-              {tab === "chat" && <ComingSoon icon={MessageCircle} title="Cricket Assistant" description="The analyst's desk is being prepared for its next innings." />}
               {tab === "predict" && <PredictorTab />}
-              {tab === "live" && <LiveTab cricapiConfigured={!!status?.cricapi_configured} live={live} onSimulate={(match) => { setImportedScenario(scenarioFromMatch(match)); setTab("whatif"); }} />}
-              {tab === "compare" && <PlayerComparisonTab geminiConfigured={!!status?.gemini_configured} />}
-              {tab === "dashboard" && <ComingSoon icon={BarChart3} title="Analytics" description="Historical insights and performance views are being prepared." />}
+              {tab === "live" && <LiveTab live={live} onSimulate={(match) => { setImportedScenario(scenarioFromMatch(match)); setTab("whatif"); }} />}
+              {tab === "compare" && <PlayerComparisonTab />}
+              {tab === "dashboard" && <DashboardTab />}
+              {tab === "guess" && <GuessPlayerTab />}
             </div>
           ) : null}
           <div key="handcricket" className="content" hidden={tab !== "handcricket"}>{openedGames.includes("handcricket") && <HandCricketTab active={tab === "handcricket"} />}</div>
@@ -99,6 +93,7 @@ export default function App() {
           <div key="dream" className="content" hidden={tab !== "dream"}>{openedGames.includes("dream") && <DreamTab />}</div>
           </Suspense>
         </main>
+        {openMatch && <MatchDetail match={openMatch} onClose={() => setOpenMatch(null)} />}
       </div>
     </div>
   );

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, CheckCircle2, Crown, Dices, Trophy, Users } from "lucide-react";
+import { ArrowRight, BarChart3, CheckCircle2, Crown, Dices, Trophy, Users } from "lucide-react";
 import { COMPETITIONS, loadModel } from "../lib/dreamData.js";
 import { draftCards, draftRules, emptyDraft } from "../lib/dreamDraft.js";
 import { validateXI } from "../lib/dreamRules.js";
 import { createDreamClient } from "../lib/dreamClient.js";
+import { guideFor, joinList, stillNeeds } from "../lib/dreamGuide.js";
 import { Loading } from "./DreamPrimitives.jsx";
 import DreamCaptain from "./DreamCaptain.jsx";
 import DreamDraft from "./DreamDraft.jsx";
@@ -15,9 +16,9 @@ import "./DreamPlayers.css";
 import "./DreamSeason.css";
 
 const PLAY = [
-  { id: "draft", label: "Draft", icon: Dices },
-  { id: "captain", label: "Captain", icon: Crown },
-  { id: "season", label: "Season", icon: Trophy },
+  { id: "draft", label: "Build your XI", icon: Dices },
+  { id: "captain", label: "Pick a captain", icon: Crown },
+  { id: "season", label: "Play the season", icon: Trophy },
 ];
 const EXPLORE = [
   { id: "players", label: "Players", icon: Users },
@@ -77,6 +78,13 @@ export default function DreamTab() {
     season: model && (played ? "Finished" : captain ? "Simulate" : "After the captain"),
   };
   const done = { draft: xi.length === 11, captain: !!captain, season: played };
+  const guide = model && PLAY.some((item) => item.id === section) ? guideFor({ section, picked: xi.length, size: rules.size, captain, played }) : null;
+  const needs = model && section === "draft" && !played ? stillNeeds(verdict) : [];
+  // The one obvious next move, when it lives on another step.
+  const nextAction = !guide ? null
+    : section === "draft" && done.draft && !played ? { label: "Pick a captain", to: "captain" }
+    : section === "season" && !captain ? { label: done.draft ? "Pick a captain" : "Back to your XI", to: done.draft ? "captain" : "draft" }
+    : null;
 
   return (
     <section className="dr-page" aria-labelledby="dr-title">
@@ -84,10 +92,12 @@ export default function DreamTab() {
         <div className="dr-hero-main">
           <span className="game-label amber"><Trophy size={15} />DREAM XI SEASON SIM</span>
           <h2 id="dr-title" className="dr-title">Spin. Draft. Win the season.</h2>
+          <p className="dr-intro">Build an eleven from real players, name a captain, then watch them play a whole season against the real teams.</p>
         </div>
         <span className="simulation-tag">SIMULATION / NOT A FORECAST</span>
       </header>
 
+      <span className="dr-label">Competition</span>
       <div className="dr-competitions" role="radiogroup" aria-label="Competition">
         {COMPETITIONS.map((item) => (
           <button key={item.id} role="radio" aria-checked={competition === item.id} className={`dr-comp ${competition === item.id ? "active" : ""}`} onClick={() => choose(item.id)}>
@@ -106,14 +116,26 @@ export default function DreamTab() {
             </button>
           );
         })}
-        <div className="dr-explore" role="group" aria-label="Explore the data">
-          <span>Explore</span>
-          {EXPLORE.map((item) => {
-            const Icon = item.icon;
-            return <button key={item.id} className={section === item.id ? "active" : ""} onClick={() => go(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon size={14} />{item.label}</button>;
-          })}
-        </div>
       </nav>
+
+      {guide && (
+        <div className="dr-guide" role="status">
+          <span className="dr-guide-step">Step {guide.step} of 3</span>
+          <div>
+            <strong>{guide.title}</strong>
+            <p>{guide.text}</p>
+            {needs.length > 0 && <p className="dr-guide-needs">Your XI still needs {joinList(needs)}.</p>}
+          </div>
+          {nextAction && <button className="btn" onClick={() => go(nextAction.to)}>{nextAction.label}<ArrowRight size={16} /></button>}
+        </div>
+      )}
+      {!guide && (
+        <div className="dr-guide browse">
+          <span className="dr-guide-step">Browsing</span>
+          <div><strong>{section === "players" ? "Every player, every rating" : "The numbers behind the ratings"}</strong><p>Nothing here affects your XI.</p></div>
+          <button className="btn btn-secondary" onClick={() => go(done.draft ? (captain ? "season" : "captain") : "draft")}>Back to the game<ArrowRight size={16} /></button>
+        </div>
+      )}
 
       {loadError && <div className="error-banner" role="alert">{loadError} <button className="text-button" onClick={() => { setLoadError(null); setModels((previous) => ({ ...previous })); }}>Try again</button></div>}
       {!model && !loadError && <Loading label={`Loading ${meta.short} data`} />}
@@ -126,7 +148,17 @@ export default function DreamTab() {
           <div hidden={section !== "stats"}>{visited.includes("stats") && <DreamStats model={model} />}</div>
         </div>
       )}
+      <div className="dr-explore-row">
+        <span>Just browsing?</span>
+        {EXPLORE.map((item) => {
+          const Icon = item.icon;
+          return <button key={item.id} className={`text-button ${section === item.id ? "active" : ""}`} onClick={() => go(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon size={14} />{item.id === "players" ? "Look up any player" : "See the stats"}</button>;
+        })}
+      </div>
+      <details className="dr-about">
+        <summary>About the data</summary>
       <p className="data-footnote">{meta.label}. {meta.blurb}{model ? ` / ${model.data.source.matches.toLocaleString()} matches to ${model.data.source.to.slice(0, 4)} (Cricsheet).` : ""} Ratings are computed from ball-by-ball data (Cricsheet, ODC-BY licence). Opponents are the real sides of the season you pick, each using its most-used XI. Matches abandoned without a ball bowled are not in the data, and Afghanistan's matches are withheld by Cricsheet. Simulations are model-based, not predictions.</p>
+      </details>
     </section>
   );
 }

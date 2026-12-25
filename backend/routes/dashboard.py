@@ -5,7 +5,7 @@ caveats around what "trend"/"by format" mean given the available columns.
 """
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from src import dashboard_stats
 
@@ -25,7 +25,7 @@ def teams():
 
 
 @router.get("/leaderboards")
-def leaderboards(format: Format = "ODI", limit: int = 10, team: str | None = None):
+def leaderboards(format: Format = "ODI", limit: int = Query(10, ge=1, le=50), team: str | None = None):
     _check_team(team)
     return {
         "format": format,

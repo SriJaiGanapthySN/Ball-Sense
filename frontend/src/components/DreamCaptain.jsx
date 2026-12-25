@@ -11,7 +11,8 @@ const rated = (card, side) => (card.qualified[side] ? card.rating[side] : "-");
 export default function DreamCaptain({ model, xi, draft, setDraft, played, onNext, onBack, onNew }) {
   const [picked, setPicked] = useState(null);
   const ranked = isComplete(draft) ? captainCandidates(model, xi) : [];
-  const choice = ranked.find((entry) => entry.card.pid === (picked ?? draft.captain)) || null;
+  // The suggested captain is pre-selected, so a newcomer can carry straight on; any other pick overrides it.
+  const choice = ranked.find((entry) => entry.card.pid === (picked ?? draft.captain)) || ranked.find((entry) => entry.suggested) || null;
   const unit = UNIT[model.id];
 
   if (!ranked.length) {

@@ -429,15 +429,17 @@ export function Results({ model, result, onOpen, restored = false, onNew }) {
     <section className="dr-panel dr-se-results" aria-labelledby="dr-se-results-title">
       <div className="dr-panel-head">
         <h3 id="dr-se-results-title" ref={heading} tabIndex={-1}>{result.year} season</h3>
-        <span className="dr-sub">{slot ? `Your XI replaced ${model.teamName(slot, result.year)} · ` : ""}{result.teams.find((team) => team.user)?.captain ? `captain ${result.teams.find((team) => team.user).captain.replace(" (c)", "")} · ` : ""}seed {result.seed}</span>
+        <span className="dr-sub">{slot ? `Your XI took the place of ${model.teamName(slot, result.year)}` : ""}{result.teams.find((team) => team.user)?.captain ? ` / captain ${result.teams.find((team) => team.user).captain.replace(" (c)", "")}` : ""}</span>
       </div>
       <div className="dr-actions dr-se-controls">
-        <button type="button" className="btn btn-secondary" onClick={() => setShown(shown + 1)} disabled={done}><StepForward size={15} aria-hidden="true" />Next match</button>
-        <button type="button" className="btn btn-secondary" onClick={() => setShown(ends.find((end) => end > shown) ?? total)} disabled={done}><SkipForward size={15} aria-hidden="true" />Next round</button>
-        <button type="button" className="btn btn-secondary" onClick={() => setShown(leagueCount)} disabled={leagueDone}><FastForward size={15} aria-hidden="true" />Finish league</button>
-        <button type="button" className="btn btn-secondary" onClick={showAll} disabled={!leagueDone || done}><Trophy size={15} aria-hidden="true" />Play playoffs</button>
-        <button type="button" className="btn" onClick={showAll} disabled={done}><ChevronsRight size={16} aria-hidden="true" />Show all</button>
-        <button type="button" className="text-button" onClick={() => setShown(0)} disabled={shown === 0}><RotateCcw size={14} aria-hidden="true" />Restart</button>
+        <button type="button" className="btn" onClick={showAll} disabled={done}><ChevronsRight size={16} aria-hidden="true" />{shown ? "Skip to the end" : "Show the whole season"}</button>
+        <button type="button" className="btn btn-secondary" onClick={() => setShown(shown + 1)} disabled={done}><StepForward size={15} aria-hidden="true" />{shown ? "Next match" : "Watch match by match"}</button>
+      </div>
+      <div className="dr-se-jump">
+        <span>Jump to</span>
+        <button type="button" className="text-button" onClick={() => setShown(ends.find((end) => end > shown) ?? total)} disabled={done}><SkipForward size={14} aria-hidden="true" />Next round</button>
+        <button type="button" className="text-button" onClick={() => setShown(leagueCount)} disabled={leagueDone}><FastForward size={14} aria-hidden="true" />End of the league</button>
+        <button type="button" className="text-button" onClick={() => setShown(0)} disabled={shown === 0}><RotateCcw size={14} aria-hidden="true" />Start again</button>
       </div>
       <div className="dr-se-progress">
         <div className="dr-progress" role="progressbar" aria-label="Season progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={shown}><span style={{ width: `${(shown / total) * 100}%` }} /></div>
@@ -519,18 +521,18 @@ export default function Season({ model, xi, verdict, client, captain, name, onNa
         <XiStrip cards={xi} captain={captain} />
         {run ? (
           <div className="dr-se-summary">
-            <p><strong>{run.year}</strong> · replacing {model.teamName(run.teams.find((team) => team.user).key, run.year)} · <strong>{user.name}</strong> ({user.code}) · captain <strong>{model.players[captain].name}</strong> · seed <code>{run.seed}</code></p>
+            <p><strong>{user.name}</strong> played the <strong>{run.year}</strong> season in place of {model.teamName(run.teams.find((team) => team.user).key, run.year)}, captained by <strong>{model.players[captain].name}</strong>.</p>
             <button type="button" className="btn" onClick={onNew}><RotateCcw size={15} aria-hidden="true" />Draft a new team</button>
           </div>
         ) : (
           <form className="dr-stack" onSubmit={(event) => { event.preventDefault(); if (!blocked) simulate(); }}>
             <div className="dr-fields">
-              <label className="dr-field">Reference season
+              <label className="dr-field">Season to play
                 <select value={year} onChange={(event) => { const next = Number(event.target.value); patch({ year: next, slot: model.season(next).teams.includes(slot) ? slot : bottomTeam(model, next) }); }}>
                   {years.map((value) => <option key={value} value={value}>{value} · {model.season(value).teams.length} teams{model.season(value).partial ? " (partial)" : ""}</option>)}
                 </select>
               </label>
-              <label className="dr-field">Replace team
+              <label className="dr-field">Your XI takes the place of
                 <select value={slot} onChange={(event) => patch({ slot: event.target.value })}>
                   {season.teams.map((key) => <option key={key} value={key}>{model.teamName(key, year)}</option>)}
                 </select>
@@ -538,33 +540,39 @@ export default function Season({ model, xi, verdict, client, captain, name, onNa
               <label className="dr-field">Team name
                 <input value={name} placeholder={DEFAULT_NAME} maxLength={24} onChange={(event) => onName(event.target.value)} />
               </label>
-              <div className="dr-field">
-                <label htmlFor="dr-se-seed">Seed</label>
+            </div>
+            <p className="dr-se-format"><Crown size={14} aria-hidden="true" /><span>Captain <strong>{model.players[captain].name}</strong>, rated {xi.find((card) => card.pid === captain).rating.ovr}. <button type="button" className="text-button" onClick={onCaptain}>Change captain</button></span></p>
+            <p className="dr-se-format"><Info size={14} aria-hidden="true" />{formatSummary(model, season.teams.length)} You play the real sides of {year}, each with its usual XI.</p>
+            <div className="dr-se-strength-box">
+              <span className="dr-se-kicker">How strong is your XI in this league?</span>
+              <Strength model={model} client={client} year={year} slot={slot} ids={ids} />
+            </div>
+            <div className="dr-actions">
+              <button type="submit" className="btn" disabled={blocked}>
+                {busy ? <><Loader2 size={16} className="spin" aria-hidden="true" />Playing the season</> : <><Play size={15} aria-hidden="true" />Play the season</>}
+              </button>
+              <span className="dr-sub">One season per team: afterwards you draft a new XI from scratch.{oddsBusy && " The odds run is using the simulator; cancel it to start sooner."}</span>
+            </div>
+            <details className="dr-more">
+              <summary>More options</summary>
+              <div className="dr-field dr-se-seed-field">
+                <label htmlFor="dr-se-seed">Seed <small>(the same seed replays the same season)</small></label>
                 <div className="dr-se-seed">
                   <input id="dr-se-seed" value={seed} maxLength={24} spellCheck={false} onChange={(event) => patch({ seed: event.target.value })} />
                   <button type="button" className="square-button" aria-label="Re-roll seed" title="Re-roll seed" onClick={() => patch({ seed: randomSeed() })}><Dices size={16} aria-hidden="true" /></button>
                 </div>
               </div>
-            </div>
-            <p className="dr-se-format"><Crown size={14} aria-hidden="true" /><span>Captain <strong>{model.players[captain].name}</strong>, rated {xi.find((card) => card.pid === captain).rating.ovr}. <button type="button" className="text-button" onClick={onCaptain}>Change captain</button></span></p>
-            <p className="dr-se-format"><Info size={14} aria-hidden="true" />{formatSummary(model, season.teams.length)} You play the real sides of {year}, each with its usual XI.</p>
-            <div className="dr-se-strength-box">
-              <span className="dr-se-kicker">Your XI against this league</span>
-              <Strength model={model} client={client} year={year} slot={slot} ids={ids} />
-            </div>
-            <div className="dr-actions">
-              <button type="submit" className="btn" disabled={blocked}>
-                {busy ? <><Loader2 size={16} className="spin" aria-hidden="true" />Simulating season</> : <><Play size={15} aria-hidden="true" />Simulate season</>}
-              </button>
-              <span className="dr-sub">One season per team: afterwards you draft a new XI from scratch.{oddsBusy && " The odds run is using the simulator; cancel it to start sooner."}</span>
-            </div>
+            </details>
           </form>
         )}
       </section>
 
       {error && <div className="error-banner" role="alert">{error}<button type="button" className="text-button" onClick={() => simulate()}>Try again</button></div>}
       {run && <Results model={model} result={run} onOpen={setMatch} restored={restored} onNew={onNew} />}
-      <Odds model={model} client={client} payload={payload} disabled={busy} onBusy={setOddsBusy} />
+      <details className="dr-more dr-more-odds">
+        <summary>Title odds: play this XI 1,000 times</summary>
+        <Odds model={model} client={client} payload={payload} disabled={busy} onBusy={setOddsBusy} />
+      </details>
       <Scorecard model={model} match={match} teams={run?.teams} onClose={() => setMatch(null)} />
     </div>
   );

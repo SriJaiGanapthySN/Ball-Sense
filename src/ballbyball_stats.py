@@ -205,7 +205,9 @@ def _aggregate_team_year(frame: pd.DataFrame) -> pd.DataFrame:
 @lru_cache(maxsize=1)
 def load_team_runs_by_year() -> pd.DataFrame:
     with _TEAM_YEAR_LOCK:
-        if not TEAM_RUNS_BY_YEAR_CACHE.exists() or TEAM_RUNS_BY_YEAR_CACHE.stat().st_mtime < RAW_PATH.stat().st_mtime:
+        # Deployed servers ship only the small cache, not the 4 GB raw file, so it's rebuilt only when the raw file is present and newer.
+        stale = RAW_PATH.exists() and (not TEAM_RUNS_BY_YEAR_CACHE.exists() or TEAM_RUNS_BY_YEAR_CACHE.stat().st_mtime < RAW_PATH.stat().st_mtime)
+        if stale:
             columns = ["batting_team", "format", "season", "gender", "event", "runs_off_bat", "wicket"]
             chunks = [_aggregate_team_year(chunk) for chunk in pd.read_csv(
                 RAW_PATH, usecols=columns, chunksize=250_000, low_memory=False

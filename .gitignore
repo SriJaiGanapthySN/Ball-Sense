@@ -21,6 +21,8 @@ htmlcov/
 data/cricket.db
 data/*.joblib
 data/*.parquet
+# The small aggregates the API serves are committed so a fresh checkout (CI, Cloud Run) works without the 4 GB raw file.
+!data/bbl_*.parquet
 
 # Large offline-training dataset
 dataset/ball_by_ball_data.csv

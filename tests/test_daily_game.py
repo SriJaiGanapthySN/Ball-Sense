@@ -1,0 +1,62 @@
+import json
+import unittest
+from datetime import date, timedelta
+
+from fastapi import HTTPException
+
+from backend.routes import games
+from src import daily_game
+
+
+class GuessThePlayerTests(unittest.TestCase):
+    DAY = date(2026, 12, 25)
+
+    def test_same_player_all_day_and_answer_never_leaks_early(self):
+        first, second = daily_game.public_puzzle(self.DAY), daily_game.public_puzzle(self.DAY)
+        self.assertEqual(first, second)
+        answer = daily_game.puzzle_for(self.DAY)["entry"]
+        published = json.dumps(first)
+        self.assertNotIn(answer["full_name"], published)
+        self.assertNotIn(answer["player"], published)
+        self.assertEqual(len(first["clues"]), daily_game.MAX_GUESSES)
+
+    def test_puzzles_change_across_days(self):
+        players = {daily_game.puzzle_for(self.DAY + timedelta(days=offset))["entry"]["player"] for offset in range(10)}
+        self.assertGreater(len(players), 5)
+
+    def test_answer_revealed_only_on_win_or_last_guess(self):
+        answer = daily_game.puzzle_for(self.DAY)["entry"]["player"]
+        wrong = next(entry["player"] for entry in daily_game._pool() if entry["player"] != answer)
+        miss = daily_game.check_guess(self.DAY, wrong, 1)
+        self.assertEqual((miss["correct"], miss["finished"]), (False, False))
+        self.assertNotIn("answer", miss)
+        self.assertEqual(daily_game.check_guess(self.DAY, wrong, daily_game.MAX_GUESSES)["answer"]["short_name"], answer)
+        win = daily_game.check_guess(self.DAY, answer, 3)
+        self.assertTrue(win["correct"] and win["finished"])
+
+    def test_feedback_points_towards_the_answer(self):
+        answer = {"country": "England", "role": "Batter", "first": 2006, "matches": 319, "runs": 9396, "wickets": 0}
+        guess = {"country": "England", "role": "Bowler", "first": 2002, "matches": 319, "runs": 255, "wickets": 268}
+        result = daily_game.feedback(guess, answer)
+        self.assertTrue(result["country"]["match"])
+        self.assertFalse(result["role"]["match"])
+        self.assertEqual([result[key]["direction"] for key in ("debut", "matches", "runs", "wickets")], ["higher", "same", "higher", "lower"])
+        self.assertEqual(result["runs"]["value"], 255, "only the guessed player's own numbers are shown")
+
+    def test_wrong_guess_returns_feedback_and_photo_but_no_answer(self):
+        answer = daily_game.puzzle_for(self.DAY)["entry"]["player"]
+        wrong = next(entry["player"] for entry in daily_game._pool() if entry["player"] != answer)
+        result = daily_game.check_guess(self.DAY, wrong, 1)
+        self.assertEqual(result["guess"]["player"], wrong)
+        self.assertIn("runs", result["feedback"])
+        self.assertNotIn("answer", result)
+        self.assertIsNone(daily_game.check_guess(self.DAY, "Nobody Atall (XYZ)", 2)["feedback"])
+
+    def test_route_rejects_old_puzzles(self):
+        with self.assertRaises(HTTPException) as error:
+            games.guess_player_answer(games.GuessRequest(day=date(2020, 1, 1), guess="anyone", attempt=1))
+        self.assertEqual(error.exception.status_code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

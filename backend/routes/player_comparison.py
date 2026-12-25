@@ -1,10 +1,8 @@
-"""Player search + head-to-head comparison routes (Feature: Player vs Player AI Comparison)."""
-import os
-
-from fastapi import APIRouter, HTTPException
+"""Player search + head-to-head comparison routes."""
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from src import chat_assistant, player_stats
+from src import player_stats
 
 router = APIRouter(prefix="/api/players", tags=["players"])
 
@@ -24,12 +22,10 @@ class PlayerProfile(BaseModel):
 class ComparePlayersResponse(BaseModel):
     player_a: PlayerProfile
     player_b: PlayerProfile
-    ai_summary: str | None = None
-    notice: str | None = None
 
 
 @router.get("/search")
-def search(q: str = "", limit: int = 15):
+def search(q: str = "", limit: int = Query(15, ge=1, le=50)):
     return {"players": player_stats.search_players(q, limit=limit)}
 
 
@@ -43,20 +39,4 @@ def compare(req: ComparePlayersRequest):
         raise HTTPException(404, f"Unknown player: {req.player_a}")
     if profile_b is None:
         raise HTTPException(404, f"Unknown player: {req.player_b}")
-
-    ai_summary = None
-    notices = []
-    gemini_api_key = os.getenv("GEMINI_API_KEY", "")
-    if chat_assistant.configured_api_keys(gemini_api_key):
-        gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-        try:
-            ai_summary = chat_assistant.summarize_player_comparison(
-                profile_a, profile_b, gemini_api_key, gemini_model, on_retry=notices.append
-            )
-        except Exception:  # noqa: BLE001 - AI insight is best-effort, stats still return
-            notices.append(chat_assistant.UNAVAILABLE_NOTICE)
-
-    return ComparePlayersResponse(
-        player_a=profile_a, player_b=profile_b, ai_summary=ai_summary,
-        notice=notices[-1] if notices else None,
-    )
+    return ComparePlayersResponse(player_a=profile_a, player_b=profile_b)

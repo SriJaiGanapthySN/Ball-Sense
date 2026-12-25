@@ -1,0 +1,23 @@
+# Keep the Cloud Run build context small: only backend/, src/, dataset/*.csv and data/ are needed.
+.git
+.github
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+frontend
+tests
+ipl_json
+ipl_json.zip
+dataset/ball_by_ball_data.csv
+dataset/cricsheet
+data/cricket.db
+data/*.joblib
+*.md
+.env
+.env.*
+firebase.json
+.firebaserc
+app.py
+run_inspection.py

@@ -1,23 +1,26 @@
 # Ballsense
-> **The AI-Powered Cricket Workspace, Simulation Engine & 3D Interactive Stadium**
+> **The Cricket Workspace, Simulation Engine & 3D Interactive Stadium**
 
 [![React](https://img.shields.io/badge/React-18.3.1-blue?logo=react)](https://reactjs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Python-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
 [![Three.js](https://img.shields.io/badge/Three.js-3D_Arena-black?logo=three.js)](https://threejs.org/)
 [![Machine Learning](https://img.shields.io/badge/ML-Logistic_Regression_%26_Empirical_Simulator-orange)](#machine-learning--analytics)
-[![Google Gemini API](https://img.shields.io/badge/AI-Gemini_Function_Calling-8E75B2?logo=google)](https://ai.google.dev/)
+[![Live scores](https://img.shields.io/badge/Live-ESPNcricinfo_feed-d32f2f)](#1-live-match-centre)
 
-**Ballsense** is an all-in-one cricket analytics, predictive intelligence, and gaming platform. Built on career leaderboards, historical bilateral series results, and **4.4M+ ball-by-ball international deliveries**, Ballsense merges real-time live match tracking with AI-driven statistical analysis, empirical Monte Carlo chase simulations, and a fully interactive 3D stadium game.
+**Ballsense** is an all-in-one cricket analytics, predictive intelligence, and gaming platform. Built on career leaderboards, historical bilateral series results, and **4.4M+ ball-by-ball international deliveries**, Ballsense merges real-time live match tracking and scorecards with statistical analysis, empirical Monte Carlo chase simulations, and a fully interactive 3D stadium game.
 
 ---
 
 ## What Makes Ballsense Unique?
 
-Ballsense goes beyond static stat tables by combining data science, generative AI, and real-time 3D web graphics into a single responsive application:
+Ballsense goes beyond static stat tables by combining data science, live data, and real-time 3D web graphics into a single responsive application:
 
-### 1. Fact-Grounded AI Analyst (Zero Hallucinations)
-* **Executable SQL Synthesis**: Unlike traditional LLM chatbots that generate unverified stats, the **Cricket Assistant** uses Google Gemini function-calling to translate natural language questions into safe, read-only SQL queries executed live against a local SQLite database.
-* **Grounded Answers**: Responses are generated strictly from actual database results, accompanied by structured data tables and analytical takeaways.
+### 1. Live Match Centre
+* **Every competition, no API key**: Every match from 7 days ago to 14 days ahead (typically 400-600 matches) from ESPN's public cricket feed (the data behind ESPNcricinfo), covering internationals, franchise leagues, women's and domestic cricket. There is no daily quota, so the feed refreshes every minute.
+* **Browse by day and series**: A day strip (centred on today, with match counts), sections for live matches, fixtures soonest-first and results latest-first, plus series, format, competition and status filters.
+* **Full scorecards**: Open any started match for the toss, series notes, officials, and the latest innings' batting, bowling and partnership card. Live scorecards refresh automatically.
+* **Smart filters**: Filter by status, format (T20I, ODI, Test, Twenty20, List A, First-class...), international vs domestic, and search teams, series or venues. Team logos come from the feed, with national flags and initials as fallbacks.
+* **Shared server cache**: ESPN accepts one date per request, so the server fetches the 22 days in parallel (a few seconds cold) and caches them: days around today for 60 seconds, older results and later fixtures for 15 minutes. All users share that cache, so upstream traffic stays at a few requests a minute however many people are watching; if the feed hiccups, the last good scores are served instead of an error.
 
 ### 2. What-If Scenario Lab (10,000 Matched Monte Carlo Simulations)
 * **Empirical Chase Model**: Simulates limited-overs chases ball-by-ball using an empirical joint probability model trained on **3,240+ international second-innings matches**.
@@ -37,7 +40,8 @@ Ballsense goes beyond static stat tables by combining data science, generative A
 * **No Future Data Leakage**: Features are constructed strictly from time-ordered historical records (rolling win rates, home/away splits, head-to-head records) with symmetric neutral-venue handling.
 
 ### 5. Local-First Matchup Notebook
-* **In-Browser Comparison Storage**: Saves head-to-head player comparison snapshots locally using `localStorage`. Re-opening a saved snapshot restores instant stats and cached AI insights without burning extra API quota.
+* **Key edges**: Every comparison lists who leads on runs, average, strike rate, hundreds, wickets, economy and bowling average in each format, computed directly from the stats (bowling rate edges require wickets from both players).
+* **In-Browser Comparison Storage**: Saves head-to-head player comparison snapshots locally using `localStorage`, so re-opening a saved matchup is instant.
 
 ### 6. Dream XI Season Sim (IPL, WPL, T20I, ODI and Test)
 * **Every player, every stat**: Browse the IPL (2008-2026), the Women's Premier League (2023-2026) and men's T20I, ODI and Test cricket (2003 onwards) with 1-99 BAT, BOWL and OVR ratings, traits, season-by-season and career batting, bowling and fielding lines, and phase splits.
@@ -55,14 +59,15 @@ Ballsense goes beyond static stat tables by combining data science, generative A
 | Tab | Feature | Highlights |
 |---|---|---|
 | **Home / Overview** | **Match Centre** | Full-screen landing banner, quick feature launchpad, feed status, and instant navigation. |
-| **Cricket Assistant** | **AI SQL Chat** | Natural language queries $\rightarrow$ validated SQL execution against 4.4M+ ball dataset. |
 | **Series Predictor** | **ML Matchup Predictor** | Win probability predictions with custom team kit color mapping and historical stats breakdown. |
-| **Live Matches** | **Real-Time Tracker** | CricAPI live feed with scores, venue, toss info, 5-min caching, rate-limit protection, and What-If cloning. |
+| **Live Matches** | **Real-Time Tracker** | Keyless ESPNcricinfo feed for every competition: scores, logos, full scorecards, toss, filters, 1-minute refresh and What-If cloning. |
 | **Analytics** | **Global & Team Analytics** | Filterable career leaderboards across formats, team yearly trends, economy leaders, and series win rates. |
 | **Player Comparison** | **Head-to-Head Comparison** | Side-by-side batting/bowling career metrics with visual Recharts cards and in-browser Notebook storage. |
 | **What If Lab** | **Monte Carlo Chase Lab** | 10,000 matched simulations, interactive scenario controls, user prediction challenges, and score progression charts. |
 | **Hand Cricket** | **3D Nightfall Arena** | XState rules engine, 3D stadium graphics, adaptive opponent, camera modes, cheer squads, and ceremony cutscenes. |
 | **Dream XI Sim** | **Spin, Draft, Win** | Ratings and full stats for every IPL, WPL, T20I, ODI and Test player, a spin-the-team-and-year draft with a captain pick, and ball-by-ball season simulations with scorecards, awards and title odds. |
+| **Guess the Player** | **Daily Puzzle** | One international a day: no clues up front, one more after every miss, eight guesses. Streak, win rate and guess distribution saved in the browser; answers stay server-side until the game ends. |
+| **Scores Ticker** | **Always-On Strip** | Live scores, the latest results and the next fixtures run under every page header; click any score for the full scorecard and player of the match. |
 
 ---
 
@@ -74,9 +79,8 @@ graph TD
     React <--> WebWorker[Web Worker / 10,000 Monte Carlo Chases]
     React <--> ThreeJS[Three.js 3D Stadium & XState Game Engine]
     React <--> FastAPI[FastAPI Backend / Python 3.11+]
-    FastAPI <--> SQLite[(SQLite Stats Database)]
-    FastAPI <--> Gemini[Google Gemini API / SQL Tool Calling]
-    FastAPI <--> CricAPI[CricAPI Live Match Feed]
+    FastAPI <--> CSV[(Leaderboards, series & ball-by-ball data)]
+    FastAPI <--> ESPN[ESPNcricinfo public feed / Live scores & scorecards]
     FastAPI <--> ML[Scikit-learn Logistic Regression Model]
 ```
 
@@ -89,9 +93,9 @@ graph TD
 
 ### Backend
 * **API Framework**: FastAPI, Uvicorn
-* **Data Processing**: Pandas, PyArrow (Parquet streaming caches), SQLite3, NumPy
+* **Data Processing**: Pandas, PyArrow (Parquet streaming caches), NumPy
 * **Machine Learning**: Scikit-Learn (Logistic Regression classifier), Joblib
-* **External APIs**: Google GenAI SDK (Gemini Interaction API), CricAPI REST Client
+* **External data**: ESPN public cricket API (no key), via a pooled `requests` session with a shared TTL cache
 
 ---
 
@@ -111,9 +115,8 @@ Cricket/
 ├── src/                        # Python business logic & ML scripts
 │   ├── ballbyball_stats.py     # Streaming CSV aggregator & Parquet cache builder
 │   ├── build_dream_data.py     # Cricsheet JSON -> compact Dream XI data for 5 competitions
-│   ├── chat_assistant.py       # Gemini SQL tool-calling engine
-│   ├── cricapi_client.py       # Live score API client with TTL caching & retry logic
-│   ├── db.py                   # SQLite database connection & schema helpers
+│   ├── live_scores.py          # Keyless ESPN live feed + scorecards, normalised & cached
+│   ├── daily_game.py           # Guess the Player: daily pick, clues and answer checking
 │   ├── dream_captains.py       # Wikipedia captain lists -> matches captained per player (Dream XI)
 │   ├── player_stats.py         # Player search, profile canonicalization & stats merging
 │   ├── series_predictor.py     # Series Predictor feature engineering & training
@@ -133,6 +136,7 @@ Cricket/
 │       │   └── ...
 │       └── lib/                # Core frontend business logic & Web Workers
 │           ├── chaseModel.json # Trained empirical delivery distribution artifact
+│           ├── chaseScenario.js# Dependency-free chase validation & live-match import
 │           ├── cricketGames.js # XState machine & chase simulation engine
 │           ├── cricketWorker.js# Parallel Web Worker for 10,000 chase trials
 │           ├── dream/          # Generated Dream XI data, one JSON per competition
@@ -172,17 +176,10 @@ python -m venv .venv
 # Install Python dependencies
 pip install -r requirements.txt
 
-# Configure environment variables
-copy .env.example .env
 ```
 
-Edit `.env` and add your API keys:
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-CRICAPI_KEY=your_cricapi_key_here
-```
-
-*(Optional: You can specify backup Gemini keys `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3` for automatic failover).*
+No API keys are required. `.env.example` lists optional settings (`CORS_ORIGINS`, and
+`LIVE_SCORES_CA_BUNDLE` for networks that intercept TLS); copy it to `.env` only if you need them.
 
 ---
 
@@ -200,8 +197,9 @@ npm install
 ### Start the FastAPI Backend
 From the repository root:
 ```powershell
-uvicorn backend.main:app --host 127.0.0.1 --port 8000
+uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
+`--reload` restarts the server when Python files change; leave it off in production. Inside a OneDrive-synced folder, OneDrive's own file activity can trigger spurious reloads, so omit `--reload` there and restart manually after code changes.
 
 ### Start the React Dev Server
 In a second terminal:
@@ -242,20 +240,17 @@ Solo and multiplayer share the upgraded stadium: covered spectator stands, textu
 
 **Hosting limits:** This version uses in-memory rooms in **one Uvicorn worker**, with up to 200 rooms and 15-minute inactive-room expiry. Server restarts remove rooms; there are no accounts, public matchmaking, permanent leaderboards, or database-backed match history. No cricket-data API or AI key is needed for multiplayer itself. For internet play, deploy the frontend and backend behind HTTPS with WebSocket upgrades (`wss://`), allow the exact frontend origins in `CORS_ORIGINS`, and apply edge rate/connection limits. Do not expose the Vite development server as a public production service. Multiple workers or persistent rooms require a shared store and coordination, such as Redis.
 
-#### Separate Render Services
+#### Deployment (Firebase Hosting + Cloud Run, automatic on push)
 
-For the current frontend static site and backend web service, configure:
+The site is served by **Firebase Hosting** and the API runs on **Cloud Run** in the same Firebase project. Every push to
+`main` runs `.github/workflows/deploy.yml`: tests, then the API container, then the site (pull requests are tested only).
+One-time setup and settings: [docs/DEPLOY.md](docs/DEPLOY.md).
 
-| Render service | Environment variable | Value |
-| --- | --- | --- |
-| Frontend | `VITE_API_BASE` | `https://ball-sense.onrender.com/api` |
-| Backend | `CORS_ORIGINS` | `https://ballsense-frontend.onrender.com` |
-
-The frontend URL in `CORS_ORIGINS` must not have a trailing slash. The backend should run from the repository root with `uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1`.
-
-Deploy the updated source and rebuild the frontend after setting `VITE_API_BASE`: Vite embeds this value at build time. On Render, use **Manual Deploy > Clear build cache & deploy** for the frontend if an older build is still being served. Restarting only the backend does not update the static frontend.
-
-Room creation uses `https://ball-sense.onrender.com/api/hand/rooms`, joining uses `https://ball-sense.onrender.com/api/hand/rooms/{code}/join`, and room sockets use `wss://ball-sense.onrender.com/api/hand/rooms/{code}/ws`. Invite links stay on the frontend site. Vite's development proxy (`VITE_API_PROXY_TARGET`) does not run on a deployed static site, and an SPA rewrite is not an API proxy. A successful-looking response from the frontend's `/api/hand/rooms` that contains no room JSON indicates incorrect routing, not an invalid invite code.
+The API runs as a single Cloud Run instance with session affinity and a 60-minute request timeout, so the in-memory
+multiplayer rooms and WebSockets work. Its allowed origins (`CORS_ORIGINS`) are set by the workflow to the project's
+`web.app` and `firebaseapp.com` domains. The site is built with `VITE_API_BASE` set to the deployed API URL, so room
+sockets connect straight to Cloud Run (`wss://<service>.run.app/api/hand/rooms/{code}/ws`). Vite's development proxy
+(`VITE_API_PROXY_TARGET`) only applies to `npm run dev`.
 
 Focused multiplayer verification:
 
@@ -319,7 +314,7 @@ Captain records are not in Cricsheet. `--download` also fetches Wikipedia's capt
 
 ## Testing & Verification
 
-Ballsense includes 48+ Node unit tests covering deterministic simulation reproducibility, XState game state transitions, 20,000 seeded presentation cases, and storage fallback behavior, plus ball-by-ball engine, calibration, season and rules tests for the Dream XI Sim (`frontend/src/lib/dream*.test.js`), alongside Python unit tests for live data, ML logic and the Dream XI data pipeline (`tests/test_dream_data.py`).
+Ballsense includes 48+ Node unit tests covering deterministic simulation reproducibility, XState game state transitions, 20,000 seeded presentation cases, and storage fallback behavior, plus ball-by-ball engine, calibration, season and rules tests for the Dream XI Sim (`frontend/src/lib/dream*.test.js`), alongside Python unit tests for the live feed normaliser and cache, player identity, ML logic and the Dream XI data pipeline (`tests/test_dream_data.py`).
 
 ```powershell
 # Run frontend unit tests
@@ -346,9 +341,6 @@ Distributed under the **MIT License**.
 <p align="center">
   <b>Ballsense</b> • Beyond the boundary.
 </p>
-live filters, stale-score recovery, and snapshot import. Live UI success cases were checked
-with explicitly labelled test fixtures because the configured account reported quota exhaustion.
-
 ## Visual Asset
 
 The locally bundled stadium photograph (`frontend/public/cricket-ground.jpg`) is from
@@ -363,8 +355,8 @@ with local system fallbacks.
 streamlit run app.py
 ```
 
-The first run builds `data/cricket.db` (SQLite) and `data/series_model.joblib` automatically.
-Delete either file to force a rebuild after changing the CSVs.
+The first run builds `data/series_model.joblib` automatically. Delete it to force a rebuild
+after changing the CSVs.
 
 ## Notes / limitations
 
@@ -376,13 +368,13 @@ Delete either file to force a rebuild after changing the CSVs.
 - The series predictor only trains on rows it can confidently parse into two competing teams
   (bilateral series or two-team neutral-venue matches); multi-team tournaments (tri-series,
   World Cups, etc.) and draws/ties/no-results are excluded from training for label clarity.
-- No API keys are stored in code - both are read from environment variables via `.env`
-  (which is git-ignored). Get your own free keys from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
-  (Gemini) and cricapi.com (CricAPI).
+- Live scores use ESPN's public (unofficial, undocumented) cricket API. It needs no key, but
+  ESPN may change it without notice; the app then shows the last good scores or a clear error.
+  Match scorecards show the latest innings card published by the feed.
 - If the Live Matches tab fails with a TLS/SSL certificate error, you're likely on a
   corporate network/VPN that intercepts TLS traffic. `pip-system-certs` (already in
   `requirements.txt`) fixes this for most Windows corporate networks by using the OS
   certificate store instead of the bundled certifi CAs - it does **not** disable
   verification. If it's still not enough, ask IT for the corporate root CA (a `.pem` file)
-  and set `CRICAPI_CA_BUNDLE=<path-to-cert.pem>` in `.env` as a fallback.
+  and set `LIVE_SCORES_CA_BUNDLE=<path-to-cert.pem>` in `.env` as a fallback.
 

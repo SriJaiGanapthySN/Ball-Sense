@@ -149,3 +149,27 @@
   .dr-step { padding: 10px 8px; gap: 7px; }
   .dr-step-text small { display: none; }
 }
+
+/* ---------- Plain-English guidance ---------- */
+.dr-intro { margin: 8px 0 0; max-width: 620px; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.dr-label { display: block; margin: 18px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.dr-guide { display: flex; align-items: center; gap: 18px; margin: 16px 0 6px; padding: 16px 20px; border: 1px solid rgba(var(--accent-rgb, 229, 83, 75), .45); border-radius: 16px; background: linear-gradient(120deg, rgba(var(--accent-rgb, 229, 83, 75), .14), rgba(var(--accent-rgb, 229, 83, 75), .03)); }
+.dr-guide.browse { border-color: var(--line, rgba(255, 255, 255, .1)); background: rgba(255, 255, 255, .03); }
+.dr-guide > div { flex: 1; min-width: 0; }
+.dr-guide strong { display: block; font-family: var(--font-display); font-size: 24px; font-weight: 800; text-transform: uppercase; line-height: 1.05; }
+.dr-guide p { margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.dr-guide .dr-guide-needs { color: var(--text); font-weight: 600; }
+.dr-guide-step { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; background: var(--accent); color: #fff8f2; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.dr-guide.browse .dr-guide-step { background: rgba(255, 255, 255, .1); color: var(--text); }
+.dr-explore-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line, rgba(255, 255, 255, .1)); color: var(--muted); font-size: 13px; }
+.dr-explore-row .text-button.active { color: var(--accent-strong, #ff8a7f); text-decoration: underline; }
+.dr-about, .dr-more { margin-top: 10px; }
+.dr-about summary, .dr-more summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; width: fit-content; }
+.dr-about summary:hover, .dr-more summary:hover { color: var(--text); }
+.dr-more[open] summary { margin-bottom: 12px; }
+.dr-more-odds { padding: 14px 18px; border: 1px solid var(--line, rgba(255, 255, 255, .1)); border-radius: 16px; }
+.dr-se-seed-field small { color: var(--muted); font-weight: 400; }
+.dr-se-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 6px 0 4px; color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) {
+  .dr-guide { flex-direction: column; align-items: flex-start; }
+}
