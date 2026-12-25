@@ -311,19 +311,8 @@ body::before {
 .tile-legend .tile { min-height: 24px; font-size: 11px; font-weight: 500; }
 
 .guess-aside { display: grid; gap: 16px; }
-.clue-sheet, .record-card, .how-card { padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-.clue-sheet h3, .record-card h3, .how-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 24px; }
-.clue-sheet h3 small { margin-left: auto; font-family: var(--font-body); font-size: 12px; font-weight: 700; color: var(--muted); }
-.guess-blind { margin: 0 0 10px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--muted); font-size: 13px; }
-.clue-list { display: grid; margin: 0; padding: 0; list-style: none; }
-.clue-list li { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.clue-list li:last-child { border-bottom: 0; }
-.clue-list li.open { animation: rise-in .35s var(--ease) both; }
-.clue-number { grid-row: span 2; font-family: var(--font-display); font-size: 20px; font-weight: 900; color: var(--accent); line-height: 1.1; }
-.clue-list li.locked .clue-number { color: rgba(239, 230, 212, .25); }
-.clue-label { font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-.clue-list strong { font-size: 14px; font-weight: 600; }
-.clue-list li.locked strong { color: rgba(239, 230, 212, .25); }
+.record-card, .how-card { padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.record-card h3, .how-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 24px; }
 .record-card dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 16px; }
 .record-card dt { font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .record-card dd { margin: 2px 0 0; font-family: var(--font-display); font-size: 34px; font-weight: 900; line-height: 1; }

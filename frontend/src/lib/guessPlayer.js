@@ -44,12 +44,6 @@ export function recordGuess(record, day, guess, result) {
   return updated;
 }
 
-/** Clues shown so far: none up front, one per wrong guess; all of them once the game is over. */
-export function visibleClues(clues, game) {
-  if (game?.finished) return clues.length;
-  return Math.min(clues.length, game?.guesses.length || 0);
-}
-
 export function shareText(number, game, maxGuesses) {
   const marks = game.guesses.map((guess) => (guess.correct ? "🟩" : "🟥")).join("");
   return `Ballsense Guess the Player #${number} ${game.won ? game.guesses.length : "X"}/${maxGuesses}\n${marks}`;

@@ -18,7 +18,7 @@ class GuessThePlayerTests(unittest.TestCase):
         published = json.dumps(first)
         self.assertNotIn(answer["full_name"], published)
         self.assertNotIn(answer["player"], published)
-        self.assertEqual(len(first["clues"]), daily_game.MAX_GUESSES)
+        self.assertNotIn("clues", first, "the player works it out from guess feedback only")
 
     def test_puzzles_change_across_days(self):
         players = {daily_game.puzzle_for(self.DAY + timedelta(days=offset))["entry"]["player"] for offset in range(10)}
@@ -62,10 +62,6 @@ class GuessThePlayerTests(unittest.TestCase):
         result = daily_game.check_guess(self.DAY, "JC Buttler (ENG)", daily_game.MAX_GUESSES)
         self.assertEqual(result["guess"]["name"], "Jos Buttler")
         self.assertNotIn("(", result["answer"]["player"], "the answer uses an everyday name, not a scorecard tag")
-
-    def test_age_clue_is_present(self):
-        labels = [clue["label"] for clue in daily_game.public_puzzle(self.DAY)["clues"]]
-        self.assertIn("Age", labels)
 
     def test_only_current_internationals_are_answers(self):
         pool = daily_game._pool()

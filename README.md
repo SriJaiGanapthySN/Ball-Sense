@@ -66,7 +66,7 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 | **What If Lab** | **Monte Carlo Chase Lab** | 10,000 matched simulations, interactive scenario controls, user prediction challenges, and score progression charts. |
 | **Hand Cricket** | **3D Nightfall Arena** | XState rules engine, 3D stadium graphics, adaptive opponent, camera modes, cheer squads, and ceremony cutscenes. |
 | **Dream XI Sim** | **Spin, Draft, Win** | Ratings and full stats for every IPL, WPL, T20I, ODI and Test player, a spin-the-team-and-year draft with a captain pick, and ball-by-ball season simulations with scorecards, awards and title odds. |
-| **Guess the Player** | **Daily Puzzle** | One international a day: no clues up front, one more after every miss, eight guesses. Streak, win rate and guess distribution saved in the browser; answers stay server-side until the game ends. |
+| **Guess the Player** | **Daily Puzzle** | One current international a day, no clues: every wrong guess is scored against the answer (country, role, age, debut, matches, runs, wickets), eight guesses. Streak, win rate and guess distribution saved in the browser; answers stay server-side until the game ends. |
 | **Scores Ticker** | **Always-On Strip** | Live scores, the latest results and the next fixtures run under every page header; click any score for the full scorecard and player of the match. |
 
 ---
@@ -115,8 +115,9 @@ Cricket/
 ├── src/                        # Python business logic & ML scripts
 │   ├── ballbyball_stats.py     # Streaming CSV aggregator & Parquet cache builder
 │   ├── build_dream_data.py     # Cricsheet JSON -> compact Dream XI data for 5 competitions
+│   ├── build_player_bios.py    # Everyday names, birth dates & roles (Wikipedia + Cricinfo) -> data/player_bios.json
 │   ├── live_scores.py          # Keyless ESPN live feed + scorecards, normalised & cached
-│   ├── daily_game.py           # Guess the Player: daily pick, clues and answer checking
+│   ├── daily_game.py           # Guess the Player: daily pick, guess feedback and answer checking
 │   ├── dream_captains.py       # Wikipedia captain lists -> matches captained per player (Dream XI)
 │   ├── player_stats.py         # Player search, profile canonicalization & stats merging
 │   ├── series_predictor.py     # Series Predictor feature engineering & training

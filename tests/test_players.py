@@ -49,9 +49,35 @@ class PlayerIdentityTests(unittest.TestCase):
     def test_everyday_names_are_searchable_and_labelled(self):
         self.assertIn("JC Buttler (ENG)", player_stats.search_players("jos butt"))
         self.assertEqual(player_stats.display_name("JC Buttler (ENG)"), "Jos Buttler")
-        self.assertEqual(player_stats.display_name("Unknown Person (XYZ)"), "Unknown Person")
+        self.assertEqual(player_stats.display_name("PWH de Silva (SL)"), "Wanindu Hasaranga")
+        self.assertEqual(player_stats.display_name("Unknown Person (2) (XYZ)"), "Unknown Person")
         labels = player_comparison.search(q="buttler", limit=5)["labels"]
         self.assertEqual(labels["JC Buttler (ENG)"], "Jos Buttler")
+
+    def test_search_matches_names_not_countries(self):
+        self.assertNotIn("V Kohli (INDIA)", player_stats.search_players("india", limit=50))
+        self.assertNotIn("JC Buttler (ENG)", player_stats.search_players("eng", limit=50, active_only=True))
+        hasa = [player_stats.display_name(p) for p in player_stats.search_players("hasa", limit=50, active_only=True)]
+        self.assertEqual(hasa[0], "Wanindu Hasaranga")
+        self.assertNotIn("Charith Asalanka", hasa, "a query never spans two words (CharitH ASAlanka)")
+        self.assertIn("M Morkel (SA)", player_stats.search_players("morne"))
+
+    def test_bios_pick_the_name_fans_know(self):
+        from src.build_player_bios import _pick_name
+        hasaranga = {"name": "Wanindu Hasaranga", "full": "Pinnaduwage Wanindu Hasaranga de Silva"}
+        self.assertEqual(_pick_name("PWH de Silva (SL)", {"title": "Wanindu Hasaranga"}, hasaranga), "Wanindu Hasaranga")
+        self.assertEqual(_pick_name("SPD Smith (AUS)", {"title": "Steve Smith (cricketer)"}, {"name": "Steven Smith"}), "Steve Smith")
+        self.assertEqual(_pick_name("Waseem Muhammad (UAE)", {"title": "Muhammad Waseem"}, {}), "Muhammad Waseem")
+        # A wrong Wikidata link, and a title written with dotted initials, fall through to Cricinfo.
+        manjate = {"name": "Mario Manjate", "full": "Mario Manjate", "first": "Mario"}
+        self.assertEqual(_pick_name("MF Manjate (MOZAMBIQUE)", {"title": "Abdul Rehman"}, manjate), "Mario Manjate")
+        self.assertEqual(_pick_name("RP Singh (INDIA)", {"title": "R. P. Singh"}, {"name": "RP Singh", "full": "Rudra Pratap Singh"}), "RP Singh")
+        # Middle names are dropped, never the name itself.
+        bichard = {"name": "Luke Thomas Bichard", "full": "Luke Thomas Bichard", "first": "Luke"}
+        self.assertEqual(_pick_name("LT Bichard (GUERNSEY)", {}, bichard), "Luke Bichard")
+        self.assertEqual(_pick_name("SK Patel (USA)", {}, {}, "Smit Kamleshbhai Patel"), "Smit Patel")
+        rohan = {"name": "Rohan Rangarajan", "full": "Rohan Rangarajan", "first": "Rohan"}
+        self.assertEqual(_pick_name("R Rohan (SINGAPORE)", {}, rohan), "Rohan Rangarajan")
 
     def test_active_search_hides_retired_players(self):
         self.assertIn("MS Dhoni (INDIA)", player_stats.search_players("dhoni"))

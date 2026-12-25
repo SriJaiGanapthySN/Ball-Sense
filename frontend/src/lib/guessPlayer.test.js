@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deductions, formatCountdown, loadGuessRecord, msUntilNextPuzzle, recordGuess, shareText, visibleClues } from "./guessPlayer.js";
+import { deductions, formatCountdown, loadGuessRecord, msUntilNextPuzzle, recordGuess, shareText } from "./guessPlayer.js";
 
 const storage = (value) => ({ getItem: () => value });
 const miss = { correct: false, finished: false };
@@ -23,14 +23,6 @@ test("streaks continue only on consecutive days and reset on a loss", () => {
   assert.deepEqual([record.streak, record.best], [1, 2]);
   record = recordGuess(record, "2026-12-27", "A", { correct: false, finished: true, answer: { player: "X" } });
   assert.deepEqual([record.streak, record.played, record.won], [0, 4, 3]);
-});
-
-test("no clues before the first guess, then one per miss, and all once finished", () => {
-  const clues = Array.from({ length: 8 }, (_, index) => index);
-  assert.equal(visibleClues(clues, null), 0);
-  assert.equal(visibleClues(clues, { guesses: [1], finished: false }), 1);
-  assert.equal(visibleClues(clues, { guesses: [1, 2, 3], finished: false }), 3);
-  assert.equal(visibleClues(clues, { guesses: [1], finished: true }), 8);
 });
 
 test("corrupt storage starts fresh and share text hides the answer", () => {

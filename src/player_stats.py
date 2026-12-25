@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import re
 from typing import Optional
+import unicodedata
 
 import pandas as pd
 
@@ -156,19 +157,38 @@ def _prominence_scores() -> dict[str, float]:
 
 
 def search_players(query: str, limit: int = 15, active_only: bool = False) -> list[str]:
-    """Case-insensitive substring search over short names, aliases and everyday names ("jos" finds JC Buttler),
-    ranked by prominence (see _prominence_scores). `active_only` keeps current internationals only."""
-    q = query.strip().lower()
+    """Search by name only, ranked by prominence (see _prominence_scores): scorecard names and everyday names
+    ("jos" finds JC Buttler), ignoring case and accents. Country tags are not searched, so "eng" or "india"
+    doesn't list a whole team. `active_only` keeps current internationals only."""
+    q = _search_text(query)
     players = _all_players()
     if active_only:
         players = [p for p in players if is_active(p)]
     if q:
-        matches = {canonical for alias, canonical in _player_aliases().items() if q in alias.lower()}
-        matches |= {key for key, bio in player_bios().items() if q in bio.get("name", "").lower()}
-        players = [p for p in players if q in p.lower() or p in matches]
+        names = _search_names()
+        players = [p for p in players if q in (names.get(p) or _search_text(short_name(p)))]
     scores = _prominence_scores()
     players = sorted(players, key=lambda p: (-scores.get(p, 0), p))
     return players[:limit]
+
+
+def _search_text(text: str) -> str:
+    """Lower-case ASCII words: "Morné" -> "morne", "O'Rourke" -> "orourke", "Imam-ul-Haq" -> "imam ul haq"."""
+    text = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.sub(r"[^a-z0-9]", " ", re.sub(r"['.]", "", text)).split())
+
+
+@lru_cache(maxsize=1)
+def _search_names() -> dict[str, str]:
+    """Player key -> every name they go by (scorecard spellings and the everyday name), "|"-joined so a query
+    never matches across two names."""
+    names: dict[str, set[str]] = {}
+    for alias, canonical in _player_aliases().items():
+        names.setdefault(canonical, set()).add(_search_text(short_name(alias)))
+    for key, bio in player_bios().items():
+        if bio.get("name"):
+            names.setdefault(canonical_player(key), set()).add(_search_text(bio["name"]))
+    return {key: "|".join(sorted(values)) for key, values in names.items()}
 
 
 # "Active" means an international in the latest season the data covers, worked out from the data so it never goes stale.
@@ -198,6 +218,18 @@ def is_active(player: str) -> bool:
 
 
 BIOS_PATH = Path(__file__).resolve().parent.parent / "data" / "player_bios.json"
+# Trailing "(ENG)" country tags and "(2)" namesake numbers on player keys.
+_TAGS_RE = re.compile(r"(\s*\([^)]*\))+\s*$")
+
+
+def short_name(player: str) -> str:
+    """The scorecard name without its tags: "Kamran Khan (2) (UAE)" -> "Kamran Khan"."""
+    return _TAGS_RE.sub("", str(player)).strip()
+
+
+def fold_name(text: str) -> str:
+    """Letters only, lower-case, accents dropped, so "Morné", "morne" and "de Kock"/"dekock" compare equal."""
+    return re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode().lower())
 
 
 @lru_cache(maxsize=1)
@@ -210,9 +242,9 @@ def player_bios() -> dict[str, dict]:
 
 
 def display_name(player: str) -> str:
-    """"Jos Buttler" for "JC Buttler (ENG)"; falls back to the short name without its country tag."""
+    """"Jos Buttler" for "JC Buttler (ENG)"; falls back to the short name without its tags ("Kamran Khan (2) (UAE)" -> "Kamran Khan")."""
     bio = player_bios().get(player) or player_bios().get(canonical_player(player)) or {}
-    return bio.get("name") or re.sub(r"\s*\([^)]*\)\s*$", "", str(player))
+    return bio.get("name") or short_name(player)
 
 
 _NUMERIC_JUNK_RE = re.compile(r"[^0-9.\-]")

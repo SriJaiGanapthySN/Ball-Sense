@@ -72,7 +72,7 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
           <button className="up-next-card" onClick={() => onNavigate("guess")}>
             <span className="kicker">Daily game</span>
             <strong>Guess the player</strong>
-            <span>A new international every day. No clues until you guess; eight guesses.</span>
+            <span>A current international every day. No clues: each guess tells you which way to look. Eight guesses.</span>
           </button>
           <button className="up-next-card" onClick={() => onNavigate("dream")}>
             <span className="kicker">Season sim</span>

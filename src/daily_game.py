@@ -1,7 +1,8 @@
 """Guess the Player: a daily puzzle over well-known international cricketers.
 
-Everyone gets the same player on a given (UTC) day. Clues are revealed one per wrong guess; the
-answer itself never leaves the server until the game is over.
+Everyone gets the same current international on a given (UTC) day. There are no clues: each wrong guess is
+scored against the answer (country, role, age, debut, matches, runs, wickets), and the answer itself never leaves
+the server until the game is over.
 """
 from datetime import date
 from functools import lru_cache
@@ -30,24 +31,18 @@ def _profiles() -> dict[str, dict]:
 
     def entry_for(row) -> dict:
         return players.setdefault(row.player, {"player": row.player, "full_name": row.full_name, "country": row.country,
-                                               "image_url": row.image_url, "formats": {}, "runs": 0, "wickets": 0,
-                                               "highest": 0, "first": None, "last": None, "hundreds": 0, "bat": {}, "bowl": {}})
+                                               "image_url": row.image_url, "formats": {}, "runs": 0, "wickets": 0, "first": None})
 
     for row in bat.itertuples(index=False):
         entry = entry_for(row)
         entry["formats"][row.format] = max(entry["formats"].get(row.format, 0), int(row.matches))
         entry["runs"] += int(row.runs)
-        entry["hundreds"] += int(row.hundreds)
-        entry["highest"] = max(entry["highest"], int(row.highest_score))
-        first, last = int(row.first_year), int(row.last_year)
+        first = int(row.first_year)
         entry["first"] = first if entry["first"] is None else min(entry["first"], first)
-        entry["last"] = last if entry["last"] is None else max(entry["last"], last)
-        entry["bat"][row.format] = {"average": row.average, "strike_rate": row.strike_rate}
     for row in bowl.itertuples(index=False):
         entry = entry_for(row)
         entry["formats"][row.format] = max(entry["formats"].get(row.format, 0), int(row.matches))
         entry["wickets"] += int(row.wickets)
-        entry["bowl"][row.format] = {"economy": row.economy, "average": row.average}
     bios = player_stats.player_bios()
     for key, entry in players.items():
         bio = bios.get(key, {})
@@ -98,30 +93,6 @@ def feedback(guess: dict, answer: dict, day: date | None = None) -> dict:
     }
 
 
-def _initials(name: str) -> str:
-    return " ".join(f"{part[0]}." for part in str(name).split() if part[:1].isalpha())
-
-
-def _clues(entry: dict, day: date) -> list[dict]:
-    main = max(entry["formats"], key=entry["formats"].get)
-    formats = ", ".join(f"{fmt} {count}" for fmt, count in sorted(entry["formats"].items()))
-    bat = entry["bat"].get(main) or {}
-    bowl = entry["bowl"].get(main) or {}
-    age = age_on(entry, day)
-    rate = (f"Bowling economy {bowl['economy']:.2f} in {main}" if entry["role"] == "Bowler" and bowl
-            else f"Batting average {bat.get('average', 0):.2f}, strike rate {bat.get('strike_rate', 0):.1f} in {main}")
-    return [
-        {"label": "Country", "value": entry["country"]},
-        {"label": "Role", "value": entry["role"]},
-        {"label": "Age", "value": f"{age} years old" if age is not None else "Not recorded"},
-        {"label": "Matches", "value": f"{formats} ({entry['first']} to {entry['last']})"},
-        {"label": "Runs", "value": f"{entry['runs']:,} (top score {entry['highest']}, {entry['hundreds']} hundreds)"},
-        {"label": "Wickets", "value": f"{entry['wickets']:,}"},
-        {"label": "Signature numbers", "value": rate},
-        {"label": "Initials", "value": _initials(entry["name"])},
-    ]
-
-
 def puzzle_for(day: date) -> dict:
     pool = _pool()
     entry = pool[int(sha256(f"ballsense-guess-{day.isoformat()}".encode()).hexdigest(), 16) % len(pool)]
@@ -131,7 +102,7 @@ def puzzle_for(day: date) -> dict:
 def public_puzzle(day: date) -> dict:
     puzzle = puzzle_for(day)
     return {"day": day.isoformat(), "number": puzzle["number"], "max_guesses": MAX_GUESSES,
-            "clues": _clues(puzzle["entry"], day), "pool_size": len(_pool())}
+            "pool_size": len(_pool())}
 
 
 def check_guess(day: date, guess: str, attempt: int) -> dict:

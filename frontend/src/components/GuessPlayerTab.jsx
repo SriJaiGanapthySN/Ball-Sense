@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Clock, Copy, HelpCircle, Loader2, Lock, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Clock, Copy, HelpCircle, Loader2, X } from "lucide-react";
 import PlayerSearchSelect from "./PlayerSearchSelect.jsx";
 import { flagUrl } from "./countryFlags.js";
 import { getGuessPuzzle, submitGuess } from "../api.js";
-import { deductions, formatCountdown, GUESS_STORAGE_KEY, loadGuessRecord, msUntilNextPuzzle, recordGuess, shareText, visibleClues } from "../lib/guessPlayer.js";
+import { deductions, formatCountdown, GUESS_STORAGE_KEY, loadGuessRecord, msUntilNextPuzzle, recordGuess, shareText } from "../lib/guessPlayer.js";
 
 function readRecord() {
   try { return loadGuessRecord(window.localStorage); } catch { return loadGuessRecord({ getItem: () => null }); }
@@ -66,7 +66,6 @@ export default function GuessPlayerTab() {
 
   const game = puzzle ? record.games[puzzle.day] : null;
   const guesses = game?.guesses || [];
-  const shown = puzzle ? visibleClues(puzzle.clues, game) : 0;
   const known = useMemo(() => deductions(guesses), [guesses]);
 
   useEffect(() => {
@@ -114,7 +113,7 @@ export default function GuessPlayerTab() {
         <div>
           <span className="kicker">Daily game / No. {puzzle?.number ?? "--"}</span>
           <h2><em>Guess</em> the player</h2>
-          <p>One international cricketer a day. You start blind: every miss unlocks a clue and tells you which way to look.</p>
+          <p>One current international a day, no clues. Every miss is scored against the mystery player and tells you which way to look.</p>
         </div>
         {puzzle && <Over guesses={guesses} max={puzzle.max_guesses} won={game?.won} />}
       </header>
@@ -178,21 +177,6 @@ export default function GuessPlayerTab() {
         </div>
 
         <aside className="guess-aside">
-          <section className="clue-sheet" aria-label="Clues">
-            <h3>Clue sheet <small>{shown}/{puzzle?.clues.length ?? 8}</small></h3>
-            {puzzle && shown === 0 && <p className="guess-blind">Locked. Your first miss opens clue 01.</p>}
-            {puzzle && (
-              <ol className="clue-list">
-                {puzzle.clues.map((clue, index) => (
-                  <li key={clue.label} className={index < shown ? "open" : "locked"}>
-                    <span className="clue-number">{String(index + 1).padStart(2, "0")}</span>
-                    <span className="clue-label">{clue.label}</span>
-                    <strong>{index < shown ? clue.value : <Lock size={13} />}</strong>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
           <section className="record-card" aria-label="Your record">
             <h3>Your record</h3>
             <dl>
