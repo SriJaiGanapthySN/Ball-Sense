@@ -53,10 +53,19 @@ jobs:
       url: ${{ steps.url.outputs.url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      # Copying the key out of a terminal often inserts line breaks inside it; JSON never needs raw ones, so strip them.
+      - name: Load the deploy key
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          key="$RUNNER_TEMP/gcp-key.json"
+          printf '%s' "$GCP_SA_KEY" | tr -d '\r\n' > "$key"
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d.get('type')=='service_account'" "$key" \
+            || { echo "::error::GCP_SA_KEY is not a valid service-account JSON key. Re-create it (docs/DEPLOY.md)."; exit 1; }
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$key" >> "$GITHUB_ENV"
       - uses: google-github-actions/setup-gcloud@v2
+      - name: Sign in to Google Cloud
+        run: gcloud auth activate-service-account --key-file "$GOOGLE_APPLICATION_CREDENTIALS" --project "$PROJECT_ID"
 
       # One instance only: multiplayer rooms and the live-score cache live in that process.
       # Session affinity and a 60-minute timeout keep Hand Cricket WebSockets on one long-lived connection.
@@ -95,9 +104,15 @@ jobs:
         run: |
           npm ci
           npm run build
-      - uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.GCP_SA_KEY }}
-          projectId: ${{ env.PROJECT_ID }}
-          channelId: live
+      # Copying the key out of a terminal often inserts line breaks inside it; JSON never needs raw ones, so strip them.
+      - name: Load the deploy key
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          key="$RUNNER_TEMP/gcp-key.json"
+          printf '%s' "$GCP_SA_KEY" | tr -d '\r\n' > "$key"
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d.get('type')=='service_account'" "$key" \
+            || { echo "::error::GCP_SA_KEY is not a valid service-account JSON key. Re-create it (docs/DEPLOY.md)."; exit 1; }
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$key" >> "$GITHUB_ENV"
+      - name: Deploy the site to Firebase Hosting
+        run: npx --yes firebase-tools@latest deploy --only hosting --project "$PROJECT_ID" --non-interactive
