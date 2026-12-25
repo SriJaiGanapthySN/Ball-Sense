@@ -1,10 +1,10 @@
 """Guess the Player: a daily puzzle over well-known international cricketers.
 
-Everyone gets the same current international on a given (UTC) day. There are no clues: each wrong guess is
-scored against the answer (country, role, age, debut, matches, runs, wickets), and the answer itself never leaves
-the server until the game is over.
+Everyone gets the same current international on a given day in India: a new player starts at midnight IST. There
+are no clues: each wrong guess is scored against the answer (country, role, age, debut, matches, runs, wickets), and
+the answer itself never leaves the server until the game is over.
 """
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
 from hashlib import sha256
 
@@ -13,6 +13,19 @@ import pandas as pd
 from . import player_stats
 
 MAX_GUESSES = 8
+# India Standard Time, UTC+5:30 all year (India has no daylight saving).
+IST = timezone(timedelta(hours=5, minutes=30), "IST")
+
+
+def today(now: datetime | None = None) -> date:
+    """The puzzle day: today's date in India."""
+    return (now or datetime.now(timezone.utc)).astimezone(IST).date()
+
+
+def seconds_until_next_puzzle(now: datetime | None = None) -> int:
+    """Seconds until midnight IST, when the next player starts."""
+    now = (now or datetime.now(timezone.utc)).astimezone(IST)
+    return max(1, int((datetime.combine(now.date() + timedelta(days=1), time(), IST) - now).total_seconds()))
 
 
 def _role(runs: int, wickets: int, matches: int) -> str:
@@ -80,7 +93,7 @@ def _compare(value, target) -> str:
 def feedback(guess: dict, answer: dict, day: date | None = None) -> dict:
     """How a wrong guess relates to the answer. Directions say where the answer lies ("higher" = the
     answer's number is bigger), so the guessed player's own numbers are the only values shown."""
-    day = day or date.today()
+    day = day or today()
     guess_age, answer_age = age_on(guess, day), age_on(answer, day)
     return {
         "country": {"value": guess["country"], "match": guess["country"] == answer["country"]},

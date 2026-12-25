@@ -44,15 +44,23 @@ export function recordGuess(record, day, guess, result) {
   return updated;
 }
 
-export function shareText(number, game, maxGuesses) {
+export function shareText(number, game, maxGuesses, link) {
   const marks = game.guesses.map((guess) => (guess.correct ? "🟩" : "🟥")).join("");
-  return `Ballsense Guess the Player #${number} ${game.won ? game.guesses.length : "X"}/${maxGuesses}\n${marks}`;
+  return [`Ballsense Guess the Player #${number} ${game.won ? game.guesses.length : "X"}/${maxGuesses}`, marks, link].filter(Boolean).join("\n");
 }
 
-/** Milliseconds until the next puzzle (00:00 UTC). */
+// India Standard Time is UTC+5:30 all year; a new player starts at midnight IST.
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+/** Today's puzzle day in India, e.g. "2026-12-26" from 18:30 UTC on the 25th. */
+export function puzzleDay(now = new Date()) {
+  return new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Milliseconds until the next puzzle (00:00 India time). */
 export function msUntilNextPuzzle(now = new Date()) {
-  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-  return next - now.getTime();
+  const india = new Date(now.getTime() + IST_OFFSET_MS);
+  return Date.UTC(india.getUTCFullYear(), india.getUTCMonth(), india.getUTCDate() + 1) - IST_OFFSET_MS - now.getTime();
 }
 
 export function formatCountdown(ms) {

@@ -3,7 +3,8 @@ import { ArrowDown, ArrowUp, Check, Clock, Copy, HelpCircle, Loader2, X } from "
 import PlayerSearchSelect from "./PlayerSearchSelect.jsx";
 import { flagUrl } from "./countryFlags.js";
 import { getGuessPuzzle, submitGuess } from "../api.js";
-import { deductions, formatCountdown, GUESS_STORAGE_KEY, loadGuessRecord, msUntilNextPuzzle, recordGuess, shareText } from "../lib/guessPlayer.js";
+import { deductions, formatCountdown, GUESS_STORAGE_KEY, loadGuessRecord, msUntilNextPuzzle, puzzleDay, recordGuess, shareText } from "../lib/guessPlayer.js";
+import { pageLink } from "../lib/siteLinks.js";
 
 function readRecord() {
   try { return loadGuessRecord(window.localStorage); } catch { return loadGuessRecord({ getItem: () => null }); }
@@ -67,6 +68,21 @@ export default function GuessPlayerTab() {
   const game = puzzle ? record.games[puzzle.day] : null;
   const guesses = game?.guesses || [];
   const known = useMemo(() => deductions(guesses), [guesses]);
+  const inProgress = guesses.length > 0 && !game?.finished;
+  const newPlayerReady = Boolean(puzzle) && puzzleDay(now) > puzzle.day;
+
+  // At midnight India time the next player starts and loads by itself (retrying for a few minutes in case this clock
+  // runs ahead of the server's). A game still being played is left alone so it can be finished; one finished after
+  // midnight keeps its result on screen and offers "Play today's player" instead.
+  useEffect(() => {
+    if (!puzzle || inProgress || puzzleDay() > puzzle.day) return undefined;
+    let timer;
+    let retries = 10;
+    const retry = () => { if (retries-- > 0) timer = window.setTimeout(load, 30000); };
+    const load = () => getGuessPuzzle().then((next) => (next.day !== puzzle.day ? setPuzzle(next) : retry())).catch(retry);
+    timer = window.setTimeout(load, msUntilNextPuzzle() + 1000);
+    return () => window.clearTimeout(timer);
+  }, [puzzle, inProgress]);
 
   useEffect(() => {
     if (!game?.finished) return undefined;
@@ -96,9 +112,19 @@ export default function GuessPlayerTab() {
     }
   }
 
+  function playToday() {
+    setError(null);
+    getGuessPuzzle().then(setPuzzle).catch((failure) => setError(failure.message));
+  }
+
   async function share() {
+    const text = shareText(puzzle.number, game, puzzle.max_guesses, pageLink(window.location, "guess"));
+    // Phones get the share sheet (WhatsApp and friends); elsewhere the result is copied.
+    if (navigator.share && window.matchMedia?.("(pointer: coarse)").matches) {
+      try { await navigator.share({ text }); return; } catch (failure) { if (failure?.name === "AbortError") return; }
+    }
     try {
-      await navigator.clipboard.writeText(shareText(puzzle.number, game, puzzle.max_guesses));
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch { /* clipboard blocked */ }
@@ -140,7 +166,9 @@ export default function GuessPlayerTab() {
               {game?.finished && (
                 <div className="mystery-actions">
                   <button className="pill-button primary" onClick={share}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Share result"}</button>
-                  <span className="next-puzzle"><Clock size={15} />Next player in <strong>{formatCountdown(msUntilNextPuzzle(now))}</strong></span>
+                  {newPlayerReady
+                    ? <button className="pill-button" onClick={playToday}><Clock size={15} />Play today's player</button>
+                    : <span className="next-puzzle"><Clock size={15} />Next player in <strong>{formatCountdown(msUntilNextPuzzle(now))}</strong></span>}
                 </div>
               )}
             </div>
@@ -198,7 +226,7 @@ export default function GuessPlayerTab() {
             <ul>
               <li>Every answer is a current international, so only active players are suggested. Eight balls, one over.</li>
               <li>Each miss scores your player against the mystery one: green matches, arrows point to the answer.</li>
-              <li>A new player at 00:00 UTC, the same for everyone. Figures cover ODIs and T20Is, 2003 to 2024.</li>
+              <li>A new player at 12:00 am India time (IST), the same for everyone. Figures cover ODIs and T20Is, 2003 to 2024.</li>
             </ul>
           </section>
         </aside>

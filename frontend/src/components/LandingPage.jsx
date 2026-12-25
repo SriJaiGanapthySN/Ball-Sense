@@ -1,17 +1,27 @@
-import { ArrowRight, ArrowUpRight, BarChart3, BookOpen, FlaskConical, Hand, LayoutDashboard, Radio, Trophy, Users } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BarChart3, BookOpen, FlaskConical, Hand, LayoutDashboard, Radio, Trophy, Users, UserSearch } from "lucide-react";
 import { FeedStatus, MatchCard } from "./LiveTab.jsx";
 import { matchState, orderMatches } from "../lib/liveMatches.js";
 import Wordmark from "./Wordmark.jsx";
 
-const WORKSPACE = [
-  { id: "dashboard", icon: LayoutDashboard, label: "Analytics", meta: "The numbers" },
-  { id: "predict", icon: BarChart3, label: "Series Predictor", meta: "The next contest" },
-  { id: "compare", icon: Users, label: "Player Comparison", meta: "Head to head" },
+const GAMES = [
+  { id: "dream", icon: Trophy, kicker: "Season sim", title: "Dream XI Season Sim", blurb: "Spin a team and a year, draft your eleven with a captain, then play the whole season ball by ball.", action: "Pick, simulate, win" },
+  { id: "guess", icon: UserSearch, kicker: "Daily game", title: "Guess the Player", blurb: "One current international a day, new at midnight India time.", action: "Today's puzzle" },
+  { id: "handcricket", icon: Hand, kicker: "You vs computer", title: "Hand Cricket", action: "Play a match" },
+  { id: "bookcricket", icon: BookOpen, kicker: "Between the pages", title: "Book Cricket", action: "Open the book" },
+  { id: "whatif", icon: FlaskConical, kicker: "Alternate outcomes", title: "What If Lab", action: "Set the scenario" },
+];
+
+const DESK = [
+  { id: "dashboard", icon: LayoutDashboard, label: "Analytics", meta: "The numbers", blurb: "Leaderboards, runs by year and team records." },
+  { id: "predict", icon: BarChart3, label: "Series Predictor", meta: "The next contest", blurb: "Two sides and a format in, a series forecast out." },
+  { id: "compare", icon: Users, label: "Player Comparison", meta: "Head to head", blurb: "Any two players side by side, format by format." },
 ];
 
 function scoreLine(match) {
   return (match.team_info || []).map((team) => `${team.abbreviation || team.name} ${team.score?.split(" (")[0] || ""}`.trim()).join(" v ");
 }
+
+const startsAt = (match) => new Date(match.start_time).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** The two feed stories worth leading with: the next international and the latest international result. */
 export function headlineMatches(matches, now = Date.now()) {
@@ -28,12 +38,13 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
   const { lead, result } = headlineMatches(matches);
   const today = new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const count = (state) => (live.feed ? matches.filter((match) => matchState(match) === state).length : null);
+  const stats = [["Live now", count("live")], ["Fixtures", count("upcoming")], ["Results", count("finished")], ["Internationals", live.feed ? matches.filter((match) => match.international).length : null]];
 
   return (
-    <div className="overview-page">
-      <section className="hero">
-        <img className="hero-photo" src="/cricket-ground.jpg" alt="" />
-        <div className="hero-copy">
+    <div className="overview-page home">
+      <section className="home-lead">
+        <img className="home-lead-photo" src="/cricket-ground.jpg" alt="" />
+        <div className="home-lead-copy">
           <span className="kicker">{today}</span>
           <h2>{live.feed ? <><em>{matches.length}</em> matches.</> : <><em>Every</em> match.</>}<br />Every ground.</h2>
           <p>Scores and full scorecards from internationals to the domestic circuit, alongside the numbers, the models and a few games to fill the rain delays.</p>
@@ -42,49 +53,34 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
             <button className="pill-button" onClick={() => onNavigate("guess")}>Today's puzzle<ArrowRight size={16} /></button>
           </div>
         </div>
+        {lead && (
+          <button className="home-lead-match" onClick={() => onOpenMatch(lead)}>
+            <span className="kicker">{matchState(lead) === "live" ? "Live now" : "Next international"}</span>
+            <strong>{lead.name}</strong>
+            <small>{[lead.description, matchState(lead) === "live" ? scoreLine(lead) : startsAt(lead), lead.venue].filter(Boolean).join(" / ")}</small>
+            <ArrowUpRight className="home-lead-arrow" size={20} aria-hidden="true" />
+          </button>
+        )}
       </section>
 
-      <dl className="stat-strip">
-        {[["Live now", count("live")], ["Fixtures", count("upcoming")], ["Results", count("finished")], ["Internationals", live.feed ? matches.filter((match) => match.international).length : null]].map(([label, value]) => (
-          <div key={label}><dt>{label}</dt><dd>{value ?? "--"}</dd></div>
-        ))}
-      </dl>
-
-      <section className="overview-section">
-        <h2 className="section-kicker">Up next</h2>
-        <div className="up-next">
-          {lead && (
-            <button className="up-next-card featured" onClick={() => onOpenMatch(lead)}>
-              <span className="kicker">{matchState(lead) === "live" ? "Live now" : "Next international"}</span>
-              <strong>{lead.name}</strong>
-              <span>{[lead.description, lead.series].filter(Boolean).join(" / ")}</span>
-              <small>{matchState(lead) === "live" ? scoreLine(lead) : new Date(lead.start_time).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{lead.venue ? ` / ${lead.venue}` : ""}</small>
-            </button>
-          )}
-          {result && (
-            <button className="up-next-card" onClick={() => onOpenMatch(result)}>
-              <span className="kicker">Latest result</span>
-              <strong>{result.status || result.name}</strong>
-              <span>{scoreLine(result)}</span>
-              <small>{[result.description, result.series].filter(Boolean).join(" / ")}. Scorecard and player of the match.</small>
-            </button>
-          )}
-          <button className="up-next-card" onClick={() => onNavigate("guess")}>
-            <span className="kicker">Daily game</span>
-            <strong>Guess the player</strong>
-            <span>A current international every day. No clues: each guess tells you which way to look. Eight guesses.</span>
+      <aside className="home-today" aria-label="Today's feed">
+        <span className="kicker">Today's feed</span>
+        <dl className="home-stats">
+          {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "--"}</dd></div>)}
+        </dl>
+        {result ? (
+          <button className="home-result" onClick={() => onOpenMatch(result)}>
+            <span className="kicker">Latest result</span>
+            <strong>{result.status || result.name}</strong>
+            <span>{scoreLine(result)}</span>
+            <small>{[result.description, result.series].filter(Boolean).join(" / ")}</small>
           </button>
-          <button className="up-next-card" onClick={() => onNavigate("dream")}>
-            <span className="kicker">Season sim</span>
-            <strong>Spin a Dream XI</strong>
-            <span>Draft from IPL, WPL and international sides, then play a whole season ball by ball.</span>
-          </button>
-        </div>
-      </section>
+        ) : <p className="home-today-note">Results land here as internationals finish.</p>}
+      </aside>
 
-      <section className="overview-section">
+      <section className="home-board">
         <div className="section-toolbar">
-          <h2 className="section-kicker">On the scoreboard</h2>
+          <h2 className="home-heading">On the scoreboard</h2>
           <button className="text-button" onClick={() => onNavigate("live")}>All matches<ArrowUpRight size={16} /></button>
         </div>
         <FeedStatus live={live} />
@@ -96,19 +92,34 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
             : <div className="overview-empty"><Radio size={24} /><div><strong>{live.feed ? "No current matches" : "The live feed is unavailable"}</strong><span>{live.feed ? "No fixtures in the live feed right now." : "Games and historical analytics are still available."}</span></div><button className="text-button" onClick={() => onNavigate("live")}>Match centre<ArrowRight size={16} /></button></div>}
       </section>
 
-      <section className="overview-section">
-        <div className="section-toolbar"><h2 className="section-kicker">The pavilion</h2><span className="quiet-label">5 games / no sign-up</span></div>
-        <div className="pavilion-grid">
-          <button className="pavilion-item hand" onClick={() => onNavigate("handcricket")}><div><span className="eyebrow">01 / You vs computer</span><h3>Hand Cricket</h3><span className="pavilion-action">Play a match<ArrowUpRight size={18} /></span></div><Hand size={80} strokeWidth={1.2} /></button>
-          <button className="pavilion-item whatif" onClick={() => onNavigate("whatif")}><div><span className="eyebrow">02 / Alternate outcomes</span><h3>What If Lab</h3><span className="pavilion-action">Set the scenario<ArrowUpRight size={18} /></span></div><FlaskConical size={76} strokeWidth={1.2} /></button>
-          <button className="pavilion-item book" onClick={() => onNavigate("bookcricket")}><div><span className="eyebrow">03 / Between the pages</span><h3>Book Cricket</h3><span className="pavilion-action">Open the book<ArrowUpRight size={18} /></span></div><BookOpen size={76} strokeWidth={1.2} /></button>
-          <button className="pavilion-item dream" onClick={() => onNavigate("dream")}><div><span className="eyebrow">04 / Your eleven, the season</span><h3>Dream XI Season Sim</h3><span className="pavilion-action">Pick, simulate, win<ArrowUpRight size={18} /></span></div><Trophy size={76} strokeWidth={1.2} /></button>
+      <section className="home-pavilion">
+        <div className="section-toolbar"><h2 className="home-heading">The pavilion</h2><span className="quiet-label">5 games / no sign-up</span></div>
+        <div className="bento">
+          {GAMES.map(({ id, icon: Icon, kicker, title, blurb, action }) => (
+            <button key={id} className={`bento-tile ${id}`} onClick={() => onNavigate(id)}>
+              <span className="kicker">{kicker}</span>
+              <h3>{title}</h3>
+              {blurb && <p>{blurb}</p>}
+              <span className="bento-action">{action}<ArrowUpRight size={16} /></span>
+              <Icon className="bento-art" size={160} strokeWidth={1} aria-hidden="true" />
+            </button>
+          ))}
         </div>
       </section>
 
-      <section className="overview-section">
-        <h2 className="section-kicker">The analyst's desk</h2>
-        <div className="workspace-shortcuts">{WORKSPACE.map(({ id, icon: Icon, label, meta }) => <button key={id} onClick={() => onNavigate(id)}><Icon size={20} /><span><small>{meta}</small><strong>{label}</strong></span><ArrowUpRight size={16} /></button>)}</div>
+      <section className="home-desk">
+        <div className="section-toolbar"><h2 className="home-heading">The analyst's desk</h2></div>
+        <div className="desk-grid">
+          {DESK.map(({ id, icon: Icon, label, meta, blurb }) => (
+            <button key={id} className="desk-tile" onClick={() => onNavigate(id)}>
+              <Icon className="desk-icon" size={22} aria-hidden="true" />
+              <span className="kicker">{meta}</span>
+              <strong>{label}</strong>
+              <small>{blurb}</small>
+              <ArrowUpRight className="desk-arrow" size={18} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
       </section>
       <footer className="overview-footer"><Wordmark /><span>Live scores. Historical records. New possibilities.</span></footer>
     </div>

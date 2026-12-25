@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deductions, formatCountdown, loadGuessRecord, msUntilNextPuzzle, recordGuess, shareText } from "./guessPlayer.js";
+import { deductions, formatCountdown, loadGuessRecord, msUntilNextPuzzle, puzzleDay, recordGuess, shareText } from "./guessPlayer.js";
 
 const storage = (value) => ({ getItem: () => value });
 const miss = { correct: false, finished: false };
@@ -25,11 +25,11 @@ test("streaks continue only on consecutive days and reset on a loss", () => {
   assert.deepEqual([record.streak, record.played, record.won], [0, 4, 3]);
 });
 
-test("corrupt storage starts fresh and share text hides the answer", () => {
+test("corrupt storage starts fresh and share text hides the answer but links the game", () => {
   assert.equal(loadGuessRecord(storage("not json")).played, 0);
   assert.equal(loadGuessRecord({ getItem: () => { throw new Error("blocked"); } }).played, 0);
-  const text = shareText(359, { won: true, guesses: [{ correct: false }, { correct: true }] }, 8);
-  assert.equal(text, "Ballsense Guess the Player #359 2/8\n🟥🟩");
+  const text = shareText(359, { won: true, guesses: [{ correct: false }, { correct: true }] }, 8, "https://ballsense-9adfe.web.app/?tab=guess");
+  assert.equal(text, "Ballsense Guess the Player #359 2/8\n🟥🟩\nhttps://ballsense-9adfe.web.app/?tab=guess");
 });
 
 const hint = (country, countryMatch, role, roleMatch, numbers) => ({
@@ -61,8 +61,10 @@ test("a guess keeps its feedback and photo for the history", () => {
   assert.deepEqual([named.games["2026-12-25"].guesses[1].name, named.games["2026-12-25"].guesses[1].key], ["Jos Buttler", "JC Buttler (ENG)"]);
 });
 
-test("countdown runs to the next UTC midnight", () => {
-  const ms = msUntilNextPuzzle(new Date("2026-12-25T22:30:15Z"));
-  assert.equal(formatCountdown(ms), "01:29:45");
+test("a new player starts at midnight India time (18:30 UTC)", () => {
+  assert.equal(formatCountdown(msUntilNextPuzzle(new Date("2026-12-25T17:00:15Z"))), "01:29:45");
+  assert.equal(formatCountdown(msUntilNextPuzzle(new Date("2026-12-25T18:30:00Z"))), "24:00:00");
   assert.equal(formatCountdown(-5), "00:00:00");
+  assert.equal(puzzleDay(new Date("2026-12-25T18:29:59Z")), "2026-12-25");
+  assert.equal(puzzleDay(new Date("2026-12-25T18:30:00Z")), "2026-12-26");
 });

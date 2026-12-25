@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
 
@@ -75,6 +75,12 @@ class GuessThePlayerTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             games.guess_player_answer(games.GuessRequest(day=date(2020, 1, 1), guess="anyone", attempt=1))
         self.assertEqual(error.exception.status_code, 400)
+
+    def test_new_player_at_midnight_india_time(self):
+        utc = timezone.utc
+        self.assertEqual(daily_game.today(datetime(2026, 12, 25, 18, 29, 59, tzinfo=utc)), date(2026, 12, 25))
+        self.assertEqual(daily_game.today(datetime(2026, 12, 25, 18, 30, tzinfo=utc)), date(2026, 12, 26))
+        self.assertEqual(daily_game.seconds_until_next_puzzle(datetime(2026, 12, 25, 18, 29, tzinfo=utc)), 60)
 
 
 if __name__ == "__main__":

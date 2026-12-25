@@ -7,6 +7,7 @@ import { getStatus } from "./api.js";
 import useLiveMatches from "./hooks/useLiveMatches.js";
 import { scenarioFromMatch } from "./lib/chaseScenario.js";
 import { inviteCode } from "./lib/handMultiplayer.js";
+import { linkedTab, pageLink } from "./lib/siteLinks.js";
 
 const PredictorTab = lazy(() => import("./components/PredictorTab.jsx"));
 const PlayerComparisonTab = lazy(() => import("./components/PlayerComparisonTab.jsx"));
@@ -32,9 +33,12 @@ const PAGES = {
 
 const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream"];
 
+// A room invite opens Hand Cricket; a shared page link (?tab=guess) opens that page.
+const firstTab = () => (inviteCode(window.location.search) ? "handcricket" : linkedTab(window.location.search, PAGES) || "home");
+
 export default function App() {
-  const [tab, updateTab] = useState(() => inviteCode(window.location.search) ? "handcricket" : "home");
-  const [openedGames, setOpenedGames] = useState(() => inviteCode(window.location.search) ? ["handcricket"] : []);
+  const [tab, updateTab] = useState(firstTab);
+  const [openedGames, setOpenedGames] = useState(() => GAME_TABS.includes(tab) ? [tab] : []);
   const [status, setStatus] = useState(null);
   const [importedScenario, setImportedScenario] = useState(null);
   const [openMatch, setOpenMatch] = useState(null);
@@ -47,6 +51,8 @@ export default function App() {
     if (GAME_TABS.includes(next)) {
       setOpenedGames((previous) => previous.includes(next) ? previous : [...previous, next]);
     }
+    // The address bar always holds this page's own link, ready to share or reload.
+    window.history.replaceState(window.history.state, "", pageLink(window.location, next));
     window.scrollTo({ top: 0, left: 0 });
   }
 

@@ -66,7 +66,7 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 | **What If Lab** | **Monte Carlo Chase Lab** | 10,000 matched simulations, interactive scenario controls, user prediction challenges, and score progression charts. |
 | **Hand Cricket** | **3D Nightfall Arena** | XState rules engine, 3D stadium graphics, adaptive opponent, camera modes, cheer squads, and ceremony cutscenes. |
 | **Dream XI Sim** | **Spin, Draft, Win** | Ratings and full stats for every IPL, WPL, T20I, ODI and Test player, a spin-the-team-and-year draft with a captain pick, and ball-by-ball season simulations with scorecards, awards and title odds. |
-| **Guess the Player** | **Daily Puzzle** | One current international a day, no clues: every wrong guess is scored against the answer (country, role, age, debut, matches, runs, wickets), eight guesses. Streak, win rate and guess distribution saved in the browser; answers stay server-side until the game ends. |
+| **Guess the Player** | **Daily Puzzle** | One current international a day, new at midnight India time (IST), no clues: every wrong guess is scored against the answer (country, role, age, debut, matches, runs, wickets), eight guesses. Results share with a link straight to the game. Streak, win rate and guess distribution saved in the browser; answers stay server-side until the game ends. |
 | **Scores Ticker** | **Always-On Strip** | Live scores, the latest results and the next fixtures run under every page header; click any score for the full scorecard and player of the match. |
 
 ---
@@ -88,7 +88,7 @@ graph TD
 * **Framework**: React 18.3, Vite 5
 * **Graphics & 3D**: Three.js (Procedural geometries, instanced meshes, custom shaders/lighting)
 * **State Management**: XState v5 (Game state machine) & React Hooks
-* **Charts & Styling**: Recharts 3.0, Lucide React Icons, Custom Responsive CSS (Charcoal & Emerald palette)
+* **Charts & Styling**: Recharts 3.0, Lucide React Icons, Custom Responsive CSS ("Floodlit pitch" palette: night-outfield green, chalk white, trophy gold; slim icon rail navigation)
 * **Utilities**: Seedrandom (Deterministic simulation reproducibility)
 
 ### Backend
