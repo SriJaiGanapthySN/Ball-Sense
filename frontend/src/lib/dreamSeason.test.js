@@ -4,9 +4,39 @@ import { autoPick, insertCard, isOverseas, orderXI, rulesFor, summarise, usualXI
 import { buildFixtures, buildLeague, computeTable, leagueFormat, seasonStory, simulateOdds, simulateSeason, strengthOf, wilson, USER } from "./dreamSeason.js";
 import { makeRng } from "./dreamMatch.js";
 import { loadFixture } from "./dreamFixtures.js";
+import { IPL } from "./iplGame.js";
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const gamesPerTeam = (rounds, n) => Array.from({ length: n }, (_, team) => rounds.flat().filter(([a, b]) => a === team || b === team).length);
+
+test("auction owners see the same 74 matches, using only the ten purchased XIs and their captains", () => {
+  const model = loadFixture("ipl");
+  const domestic = Object.groupBy(Object.keys(IPL.players).filter((pid) => IPL.players[pid].country === "India"), (pid) => IPL.players[pid].slot);
+  const squads = {}, captains = {};
+  for (const key of model.season(IPL.year).teams) {
+    const ids = [domestic.WK.pop(), ...domestic.BAT.splice(0, 5), ...domestic.BOWL.splice(0, 5)];
+    squads[key] = Object.fromEntries(ids.map((pid) => [pid, 1]));
+    captains[key] = ids[0];
+  }
+  const play = (seat) => {
+    const league = buildLeague(model, IPL.year, null, { seat, squads, captains });
+    for (const team of league.teams) {
+      assert.deepEqual(new Set(team.players.map((player) => player.pid)), new Set(Object.keys(squads[team.key])));
+      assert.equal(team.captain, `${IPL.players[captains[team.key]].name} (c)`);
+    }
+    return simulateSeason(league, { seed: "shared-auction" });
+  };
+  const host = play("rcb"), friend = play("csk");
+  assert.equal(host.teams.find((t) => t.user).id, "rcb");
+  assert.equal(friend.teams.find((t) => t.user).id, "csk");
+  assert.equal(host.matches.length, 74);
+  assert.equal(host.matches.at(-1).stage, "Final");
+  assert.deepEqual(host.matches, friend.matches);
+  assert.deepEqual(host.lines, friend.lines);
+  assert.ok(host.lines.every((line) => Object.hasOwn(squads[line.team], line.pid)));
+  squads.mi = squads.csk;
+  assert.throws(() => play("mi"), /already belongs/);
+});
 
 test("fixtures: games per team and pair counts for each league size", () => {
   const rng = () => makeRng("fixtures");

@@ -1,0 +1,58 @@
+.au-page { font-variant-numeric: tabular-nums; }
+.au-page p { margin: 0; line-height: 1.55; font-size: 14px; }
+.au-page h2 { margin: 0; font: 700 clamp(26px, 3.2vw, 42px)/1.06 var(--font-display); }
+.au-page .au-split { justify-content: space-between; }
+.au-bar { padding: 6px 0; }
+.au-setup, .au-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(335px, 1fr); gap: 22px; align-items: start; }
+.au-setup.dr-panel { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); align-items: center; padding: clamp(16px, 3vw, 40px); }
+.au-welcome { display: grid; gap: 22px; padding: 10px; }
+.au-welcome h2 { font-size: clamp(46px, 5vw, 80px); line-height: .98; }
+.au-welcome em { color: var(--accent-2); }
+.au-welcome p { max-width: 40ch; color: var(--text-soft); }
+.au-setup fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.au-options, .au-inputs, .au-bids { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.au-options button {
+  display: flex; gap: 9px; align-items: center; background: #ffffff05; border: 1px solid var(--line);
+  color: var(--text); min-width: 0; border-radius: 10px; padding: 12px; text-align: left; font-weight: 600; cursor: pointer;
+}
+.au-options button:hover { background: #ffffff0d; }
+.au-options button[aria-pressed="true"] { border-color: var(--accent); background: #71c9a01a; }
+.au-inputs label { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
+.au-inputs input { background: #091710; min-width: 0; border: 1px solid var(--line-strong); border-radius: 8px; padding: 12px; color: var(--text); }
+.au-guide { font-size: 13px; line-height: 1.55; color: var(--text-soft); }
+.au-guide summary, .au-squads summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.au-guide ol { padding-left: 20px; }
+.au-guide li + li { margin-top: 8px; }
+.au-lobby strong { letter-spacing: .16em; font: 700 36px var(--font-display); color: var(--accent-2); }
+.au-lobby.dr-panel, .au-lot.dr-panel {
+  padding: clamp(16px, 2vw, 32px);
+  background: radial-gradient(500px 360px at 100% 0%, #ce95332a, transparent 70%), linear-gradient(145deg, #173929, #0b1c14);
+}
+.au-clock { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; color: var(--accent-2); }
+.au-player { display: grid; gap: 9px; font-size: 13px; color: var(--text-soft); }
+.au-player h2 { font-size: clamp(36px, 4vw, 60px); color: var(--text); }
+.au-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 16px; border-block: 1px solid #ffffff24; gap: 8px; }
+.au-totals span, .au-squads summary small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.au-totals b { display: block; color: var(--text); font: 700 clamp(26px, 2.5vw, 38px)/1.2 var(--font-display); }
+.au-totals span:first-child b { color: var(--accent-2); }
+.au-squads details { border-top: 1px solid var(--line); }
+.au-squads summary { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding-block: 10px; color: var(--text); font-size: 13px; }
+.au-squads summary span { overflow-wrap: anywhere; }
+.au-squads summary small { display: block; margin-top: 3px; }
+.au-squads details[open] summary { color: var(--accent); }
+.au-squads summary > span:nth-child(3) { text-align: right; }
+.au-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 13px; color: var(--text-soft); }
+.au-row b { margin-left: auto; color: var(--text); white-space: nowrap; }
+.au-row + .au-row { border-top: 1px solid #ffffff0d; }
+.au-page button:focus-visible, .au-page summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 930px) {
+  .au-setup.dr-panel, .au-layout { grid-template-columns: minmax(0, 1fr); }
+  .au-welcome { gap: 12px; padding: 0; }
+  .au-welcome p { max-width: none; }
+}
+@media (max-width: 600px) {
+  .au-options button { padding: 8px 5px; gap: 5px; font-size: 12px; }
+  .au-page .segmented-control button { padding-inline: 6px; font-size: 12px; }
+  .au-page .btn { padding-inline: 10px; }
+  .au-squads summary { gap: 8px; }
+}

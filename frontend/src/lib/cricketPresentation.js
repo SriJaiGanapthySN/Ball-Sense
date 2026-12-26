@@ -140,11 +140,13 @@ export function chasePlayback(delivery, elapsedMs, returnPath) {
   const end = returnPath?.caughtAt ?? outcomeDuration(delivery);
   const followMs = delivery.wicket ? 2100 : delivery.runs === 0 ? 850 : Math.min(end, 2450);
   const progress = clamp((elapsedMs - bowlingMs) / followMs);
+  const cheer = cheerProgress(delivery, elapsedMs, bowlingMs + followMs);
   return {
     approach: clamp(elapsedMs / bowlingMs),
     bowling: elapsedMs < bowlingMs,
     fieldTime: progress * end,
-    complete: progress === 1,
+    cheer,
+    complete: progress === 1 && cheer === null,
   };
 }
 
@@ -208,11 +210,15 @@ export function deliveryBattingEnds(delivery) {
   return { swapped, batter: swapped ? NON_STRIKER_HOME : BATTER_HOME, runner: swapped ? BATTER_HOME : NON_STRIKER_HOME };
 }
 
+export function changesStrike(ball) {
+  return deliveryBattingEnds(ball).swapped !== (ball.ball % 6 === 0);
+}
+
 export function strikerIndexForDelivery(context, activeDelivery) {
   return (context?.history || []).reduce((striker, ball) => {
     const sameInnings = ball.batting === context.batting && ball.innings === context.innings && (ball.superOver || 0) === (context.superOver || 0);
     const pending = activeDelivery && ball.batting === activeDelivery.batting && ball.innings === activeDelivery.innings && ball.ball === activeDelivery.ball && (ball.superOver || 0) === (activeDelivery.superOver || 0);
-    return sameInnings && !pending && deliveryBattingEnds(ball).swapped ? 1 - striker : striker;
+    return sameInnings && !pending && changesStrike(ball) ? 1 - striker : striker;
   }, 0);
 }
 
@@ -311,6 +317,36 @@ export function cheeringTeam(delivery) {
   if (!delivery) return null;
   if (delivery.wicket) return delivery.batting === "you" ? "computer" : "you";
   return [4, 5, 6].includes(delivery.runs) ? delivery.batting : null;
+}
+
+export function cheerProgress(delivery, elapsedMs, start = outcomeDuration(delivery) + (delivery?.wicket ? 0 : UMPIRE_SIGNAL_MS)) {
+  const elapsed = elapsedMs - start;
+  return cheeringTeam(delivery) && elapsed >= 0 && elapsed < CHEER_MS ? elapsed / CHEER_MS : null;
+}
+
+// A travelling ripple, two alternating punches, then a jump and a held high V.
+export function cheerPose(index, progress, wicket) {
+  const side = index % 2 ? 1 : -1;
+  const delay = (wicket ? 3 - index : index) * 0.038;
+  const t = clamp((progress - delay) / 0.86);
+  const wave = Math.sin(t * Math.PI * 2);
+  const jump = Math.sin(Math.PI * clamp((t - 0.56) / 0.27));
+  const bend = 0.11 + 0.23 * Math.sin(t * Math.PI * 2) ** 2 + 0.32 * Math.sin(Math.PI * clamp((t - 0.39) / 0.17)) - 0.21 * jump;
+  const high = smooth((t - 0.49) / 0.17);
+  const twist = Math.sin(t * Math.PI * 4) * 0.18 * (1 - high);
+  const hands = [-1, 1].map((arm) => {
+    const first = arm === side;
+    const punch = smooth((t - (first ? 0 : 0.19)) / 0.15) * (1 - smooth((t - (first ? 0.18 : 0.36)) / 0.15));
+    const reach = Math.max(high, punch);
+    const shake = Math.sin(progress * Math.PI * 29 + index) * 0.045 * reach;
+    return [arm * (0.37 + 0.2 * reach + shake), 1.15 + 1.13 * reach, -0.34 - 0.26 * Math.sin(reach * Math.PI) + reach * 0.16];
+  });
+  return {
+    hands, twist, bend, jump: jump * 0.31, sway: side * wave * 0.105,
+    step: side * Math.sin(t * Math.PI * 4) * (1 - high),
+    spread: 0.14 + 0.13 * Math.abs(wave) + 0.23 * jump,
+    shake: Math.sin(progress * Math.PI * 25 + index) * 0.43,
+  };
 }
 
 export function umpireSignalFrame(delivery, elapsedMs) {

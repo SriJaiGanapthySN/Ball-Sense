@@ -3,6 +3,8 @@ import { useMachine } from "@xstate/react";
 import { ArrowRight, Camera, Check, Clapperboard, Coins, Crosshair, Hand, Info, Maximize, Minimize, Pause, Play, RotateCcw, Target, Trophy, Users, Volume2, VolumeX, Zap } from "lucide-react";
 import { formatOvers, handCricketMachine, handMatchInsights, handInningsLimits } from "../lib/cricketGames.js";
 import CricketArena from "./CricketArena.jsx";
+import IplMatchup, { HandPlayers } from "./IplMatchup.jsx";
+import { defaultMatch, grounds, matchTeams } from "../lib/iplGame.js";
 import HandScorecard from "./HandScorecard.jsx";
 import HandMultiplayer from "./HandMultiplayer.jsx";
 import { inviteCode, readRoomSession } from "../lib/handMultiplayer.js";
@@ -52,6 +54,8 @@ export default function HandCricketTab({ active = true }) {
 
 function SoloHandCricket({ active = true }) {
   const [snapshot, send] = useMachine(handCricketMachine);
+  const [match, setMatch] = useState(defaultMatch);
+  const teams = matchTeams(match);
   const [overs, setOvers] = useState(2);
   const [wicketLimit, setWicketLimit] = useState(3);
   const [toss, setToss] = useState(null);
@@ -252,7 +256,7 @@ function SoloHandCricket({ active = true }) {
 
   return (
     <section ref={matchRef} className="hand-page arena-experience" data-phase={phase} data-super-over={context.superOver} data-ceremony={ceremony || "none"} data-toss-stage={toss?.stage || "none"} data-motion={animate ? "on" : "off"} data-outcome={revealing ? "pending" : lastBall?.wicket ? "wicket" : boundary ? "boundary" : "normal"}>
-      <div className="section-toolbar arena-toolbar"><span className="game-label"><Zap size={15} />NIGHTFALL / SOLO DUEL</span><div className="toolbar-actions">
+      <div className="section-toolbar arena-toolbar"><span className="game-label"><Zap size={15} />{grounds[match.venue].name} / SOLO DUEL</span><div className="toolbar-actions">
         <div className="arena-camera-controls" role="group" aria-label="Camera view"><button className="square-button" aria-label="Broadcast camera" title="Broadcast camera" aria-pressed={cameraView === "broadcast"} onClick={() => setCameraView("broadcast")}><Camera size={16} /></button><button className="square-button" aria-label="Pitch camera" title="Pitch camera" aria-pressed={cameraView === "pitch"} onClick={() => setCameraView("pitch")}><Crosshair size={16} /></button></div>
         <button className="square-button" aria-label="Director camera" title="Director camera" aria-pressed={cameraView === "director"} onClick={() => setCameraView("director")}><Clapperboard size={16} /></button>
         <button className="square-button" onClick={() => setMotion(!motion)} disabled={reducedMotion} aria-pressed={animate} aria-label="Arena motion" title={reducedMotion ? "System reduced motion is enabled" : animate ? "Pause arena motion" : "Resume arena motion"}>{animate ? <Pause size={16} /> : <Play size={16} />}</button>
@@ -260,16 +264,19 @@ function SoloHandCricket({ active = true }) {
         <button className="square-button" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} title={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}>{fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}</button>
         <button className="square-button" onClick={reset} title="New match" aria-label="New match"><RotateCcw size={16} /></button></div></div>
       {arenaNotice && <div className="hint-banner" role="status">{arenaNotice}</div>}
-      <div className="opponent-matchup"><span><strong>{opponentMode === "classic" ? "CLASSIC RANDOM" : training.batters[batterIndex].name}</strong>{opponentMode === "classic" ? "Solo opponent" : `Batting reference / ${training.bowlers[bowlerIndex].name} bowling`}</span><span className="opponent-tactic">{plan.phase.toUpperCase()}<strong>{plan.tactic}</strong></span></div>
+      {phase === "setup" && !toss
+        ? <IplMatchup match={match} onChange={setMatch} />
+        : <div className="opponent-matchup"><span><strong>{teams.computer.name}</strong>{opponentMode === "classic" ? "Classic random opponent" : "Adaptive T20 opponent"}</span><span className="opponent-tactic">{plan.phase.toUpperCase()}<strong>{plan.tactic}</strong></span></div>}
       <div className="hand-layout">
         <div className="hand-main">
           <div className="hand-scoreboard">
-            {["you", "computer"].map((side) => <div key={side} className={`hand-score ${side} ${context.batting === side && isPlaying ? "batting" : ""}`}><span className="team-role">{side === "you" ? "HOME XI" : "AWAY XI"}</span><span>{side === "you" ? "YOU" : "COMPUTER"}{context.batting === side && isPlaying && <span className="batting-label">BATTING</span>}</span><strong aria-label={`${side} score`}>{context.scores[side].runs}<small>/{context.scores[side].wickets}</small></strong><em>{formatOvers(context.scores[side].balls)} overs</em></div>)}
+            {["you", "computer"].map((side) => <div key={side} style={{ borderColor: teams[side].color }} className={`hand-score ${side} ${context.batting === side && isPlaying ? "batting" : ""}`}><span className="team-role">{side === "you" ? "YOU" : "COMPUTER"}</span><span>{teams[side].name}{context.batting === side && isPlaying && <span className="batting-label">BATTING</span>}</span><strong aria-label={`${side} score`}>{context.scores[side].runs}<small>/{context.scores[side].wickets}</small></strong><em>{formatOvers(context.scores[side].balls)} overs</em></div>)}
             <div className="innings-marker">{roundTitle && <span>{roundTitle}</span>}<span>INNINGS</span><strong>0{context.innings}</strong>{context.target != null && <span>TARGET {context.target}</span>}</div>
           </div>
+          {isPlaying && <HandPlayers context={context} teams={teams} limits={limits} pending={recovering && !revealing} />}
           <div className={`hand-arena ${revealing ? "revealing" : ""}`}>
-            <CricketArena active={active} phase={phase} lastBall={lastBall} presentedBall={presentedBall} revealing={revealing} cameraView={cameraView} motion={animate} batting={context.batting} bowlingLength={bowlingLength} tossStage={toss?.stage || (["toss", "ready"].includes(phase) ? "complete" : "none")} tossCoin={toss?.coin || context.coin} ceremony={ceremony} winner={context.result?.winner} scoreboard={context} awardTeams={summary.award.map((entry) => entry.side).join(",")} onPresentationComplete={completePresentation} onCeremonyComplete={completeCeremony} />
-            <div className="arena-heading"><span className="eyebrow">{ceremony === "award" ? "POST-MATCH PRESENTATION" : toss ? "THE TOSS / CAPTAINS AT THE CENTRE" : phase === "finished" ? "MATCH COMPLETE" : phase === "setup" ? "THE NIGHTFALL ARENA" : `${roundTitle || `${context.overs} OVER MATCH`} / ${insights.pressure.toUpperCase()}`}</span><h2>{ceremony === "award" ? `${summary.award.map((entry) => entry.side === "you" ? "You" : "Computer").join(" & ")} / ${summary.award.length > 1 ? "Joint Men" : "Man"} of the Match` : ceremony === "handshakes" ? "Well played." : toss?.stage === "handshake" ? "Captains shake hands" : tossHeadline || headline}</h2></div>
+            <CricketArena teams={teams} venue={match.venue} active={active} phase={phase} lastBall={lastBall} presentedBall={presentedBall} revealing={revealing} cameraView={cameraView} motion={animate} batting={context.batting} bowlingLength={bowlingLength} tossStage={toss?.stage || (["toss", "ready"].includes(phase) ? "complete" : "none")} tossCoin={toss?.coin || context.coin} ceremony={ceremony} winner={context.result?.winner} scoreboard={context} awardTeams={summary.award.map((entry) => entry.side).join(",")} onPresentationComplete={completePresentation} onCeremonyComplete={completeCeremony} />
+            <div className="arena-heading"><span className="eyebrow">{ceremony === "award" ? "POST-MATCH PRESENTATION" : toss ? "THE TOSS / CAPTAINS AT THE CENTRE" : phase === "finished" ? "MATCH COMPLETE" : phase === "setup" ? grounds[match.venue].city : `${roundTitle || `${context.overs} OVER MATCH`} / ${insights.pressure.toUpperCase()}`}</span><h2>{ceremony === "award" ? `${summary.award.map((entry) => entry.side === "you" ? "You" : "Computer").join(" & ")} / ${summary.award.length > 1 ? "Joint Men" : "Man"} of the Match` : ceremony === "handshakes" ? "Well played." : toss?.stage === "handshake" ? "Captains shake hands" : tossHeadline || headline}</h2></div>
             <div className="hand-duel">
               <div className="hand-player you"><HandSign value={revealing ? selected : lastBall?.you} /><span>YOUR HAND<strong>{revealing ? selected : lastBall?.you || "--"}</strong></span></div>
               <div className="duel-divider">{phase === "finished" ? <Trophy size={28} /> : <span>VS</span>}</div>
@@ -300,7 +307,7 @@ function SoloHandCricket({ active = true }) {
             {phase === "finished" && <button className="btn" onClick={reset}><RotateCcw size={16} />Play again</button>}
             {isPlaying && <><div className="hand-pick-label"><span>{recovering ? "BALL IN THE FIELD" : context.batting === "you" ? "LOCK IN YOUR SHOT" : "LOCK IN YOUR DELIVERY"}</span><span>{insights.ballsLeft} balls left{context.target != null ? ` / ${Math.max(0, context.target - current.runs)} to win` : ""}</span></div><div className="number-picks">{[1, 2, 3, 4, 5, 6].map((value) => <button key={value} disabled={revealing || recovering} onClick={() => play(value)} aria-label={`Play ${value}`} aria-keyshortcuts={String(value)} title={`Play ${value}`} className={selected === value ? "last-picked" : ""}><HandSign value={value} /><strong>{value}</strong></button>)}</div></>}
           </div>
-          <HandScorecard key={`${context.tossWinner || "setup"}-${context.superOver}`} context={phase === "setup" ? { ...context, overs, wicketLimit } : context} summary={summary} phase={phase} overs={phase === "setup" ? overs : context.overs} awardVisible={ceremony === "award"} />
+          <HandScorecard teams={teams} key={`${context.tossWinner || "setup"}-${context.superOver}`} context={phase === "setup" ? { ...context, overs, wicketLimit } : context} summary={summary} phase={phase} overs={phase === "setup" ? overs : context.overs} awardVisible={ceremony === "award"} />
         </div>
         <aside className="game-aside">
           <div className="arena-settings">

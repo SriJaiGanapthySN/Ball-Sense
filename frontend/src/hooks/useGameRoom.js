@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api.js";
 import { mergeRoomState, readRoomResponse, readRoomSession, ROOM_SESSION_KEY, roomAction, roomProtocolError, roomSocketUrl } from "../lib/handMultiplayer.js";
 
-export default function useHandMultiplayer() {
+export default function useGameRoom(game) {
+  const storageKey = game === "auction" ? "ballsense-auction-room-v1" : ROOM_SESSION_KEY;
+  const rooms = `/${game}/rooms`;
   const [session, setSession] = useState(() => {
-    try { return readRoomSession(window.sessionStorage); } catch { return null; }
+    try { return readRoomSession(window.sessionStorage, storageKey); } catch { return null; }
   });
   const [room, setRoom] = useState(null);
   const [connection, setConnection] = useState("idle");
@@ -21,17 +23,20 @@ export default function useHandMultiplayer() {
 
   function remember(next) {
     try {
-      if (next) window.sessionStorage.setItem(ROOM_SESSION_KEY, JSON.stringify(next));
-      else window.sessionStorage.removeItem(ROOM_SESSION_KEY);
-    } catch {}
+      if (next) window.sessionStorage.setItem(storageKey, JSON.stringify(next));
+      else window.sessionStorage.removeItem(storageKey);
+    } catch {
+      setError("Browser storage is blocked. Your seat will not survive a refresh.");
+    }
     setSession(next);
   }
 
+  const timed = Boolean(session && (game === "hand" || room?.deadline));
   useEffect(() => {
-    if (!session) return;
+    if (!timed) return;
     const interval = window.setInterval(() => setNow(Date.now() + clockOffset.current), 1000);
     return () => window.clearInterval(interval);
-  }, [session]);
+  }, [timed]);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
@@ -47,7 +52,7 @@ export default function useHandMultiplayer() {
     function connect() {
       if (stopped) return;
       setConnection(attempts ? "reconnecting" : "connecting");
-      socket = new WebSocket(roomSocketUrl(window.location, session.code));
+      socket = new WebSocket(roomSocketUrl(window.location, session.code, undefined, game));
       socketRef.current = socket;
       socket.onopen = () => {
         socket.send(JSON.stringify({ type: "AUTH", token: session.token }));
@@ -58,10 +63,16 @@ export default function useHandMultiplayer() {
       socket.onmessage = (event) => {
         if (stopped) return;
         let message;
-        try { message = JSON.parse(event.data); } catch { return; }
-        if (message.serverNow) clockOffset.current = message.serverNow - Date.now();
+        try { message = JSON.parse(event.data); } catch {
+          setError("The room server returned an invalid message.");
+          return;
+        }
+        if (message.serverNow) {
+          clockOffset.current = message.serverNow - Date.now();
+          setNow(message.serverNow);
+        }
         if (message.type === "STATE") {
-          const protocolError = roomProtocolError(message);
+          const protocolError = roomProtocolError(message, game);
           if (protocolError) {
             stopped = true;
             window.clearInterval(heartbeat);
@@ -118,7 +129,7 @@ export default function useHandMultiplayer() {
       socket?.close();
       if (socketRef.current === socket) socketRef.current = null;
     };
-  }, [session, retry]);
+  }, [session, retry, game]);
 
   async function enter(path, payload) {
     if (requestRef.current) return;
@@ -158,7 +169,8 @@ export default function useHandMultiplayer() {
       setPickPending(true);
     }
     setError("");
-    socket.send(JSON.stringify(roomAction(current, type, values)));
+    // A click on an old price must carry the lot the owner saw, even if a new state just arrived.
+    socket.send(JSON.stringify(roomAction(game === "auction" && type !== "LEAVE" ? room : current, type, values)));
     return true;
   }
 
@@ -176,8 +188,8 @@ export default function useHandMultiplayer() {
 
   return {
     room, session, connection, error, busy, pickPending, now, send, leave, clockOffset: clockOffset.current,
-    create: (payload) => enter("/hand/rooms", payload),
-    join: (code, name) => enter(`/hand/rooms/${encodeURIComponent(code.trim().toUpperCase())}/join`, { name }),
+    create: (payload) => enter(rooms, payload),
+    join: (code, payload) => enter(`${rooms}/${encodeURIComponent(code.trim().toUpperCase())}/join`, payload),
     reconnect: () => { setError(""); setRetry((previous) => previous + 1); },
   };
 }

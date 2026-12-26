@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import seedrandom from "seedrandom";
 import * as THREE from "three";
-import { createBatGeometry, createCricketAvatar } from "../lib/cricketAvatar.js";
+import { createBatGeometry, createCricketAvatar, createPomGeometry } from "../lib/cricketAvatar.js";
+import { grounds } from "../lib/iplGame.js";
 import { cricketSurfaces } from "../lib/cricketSurfaces.js";
 import { synchronizedElapsed } from "../lib/handMultiplayer.js";
 import { DELIVERY_MS } from "../lib/cricketOpponent.js";
@@ -9,7 +10,7 @@ import {
   BALL_RADIUS, BATTER_HOME, BOWLER_HOME, CEREMONY_ORIGIN, CHEER_STAGE_CENTRES, FIELD_POSITIONS,
   FIELDER_SPEED, HANDSHAKE_MS, KEEPER_INDEX, NON_STRIKER_HOME, POST_MATCH_MS, RECOVERY_MS,
   TEAM_COLORS, TOSS_MS, UMPIRE_HOME, UMPIRE_SIGNAL_MS, VICTORY_MS, awardFrame, bowlingFrame, chaseFrame,
-  chasePlayback, cheeringTeam, deliveryBattingEnds, deliveryRunningFrame, deliveryShotPlan, dismissalFrame,
+  chasePlayback, cheerPose, cheerProgress, cheeringTeam, changesStrike, deliveryRunningFrame, deliveryShotPlan, dismissalFrame,
   handshakeLineFrame, inCheerStageBay, movementFacing, outcomeDuration, overthrowFrame, pitchPoint,
   presentationDuration, recoveryFrame, returnTimeline, shotPosition, strikerIndexForDelivery, tossFrame,
   umpireSignalFrame, victoryFrame,
@@ -18,16 +19,16 @@ import {
 const STANCE_ANGLE = 1.32;
 const BAT_HAND_SPACING = 0.125;
 
-export default function CricketArena({ active, phase, lastBall, presentedBall = null, revealing = false, cameraView, motion, batting, bowlingLength = "good length", chase = false, tossStage = "none", tossCoin = null, tossTiming = null, ceremony = null, awardTeams = "", winner = "tie", teamNames = null, scoreboard = null, onPresentationComplete, onCeremonyComplete }) {
+export default function CricketArena({ active, phase, lastBall, presentedBall = null, revealing = false, cameraView, motion, batting, bowlingLength = "good length", chase = false, tossStage = "none", tossCoin = null, tossTiming = null, ceremony = null, awardTeams = "", winner = "tie", teams, venue, scoreboard = null, onPresentationComplete, onCeremonyComplete }) {
   const hostRef = useRef(null);
   const stateRef = useRef(null);
   const engineRef = useRef(null);
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
-    stateRef.current = { active, phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete };
+    stateRef.current = { active, phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teams, scoreboard, onPresentationComplete, onCeremonyComplete };
     engineRef.current?.();
-  }, [active, phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete]);
+  }, [active, phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teams, scoreboard, onPresentationComplete, onCeremonyComplete]);
 
   useEffect(() => {
     if (!active || (!unavailable && motion) || revealing || (!ceremony && (!lastBall || lastBall === presentedBall))) return;
@@ -47,20 +48,22 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       setUnavailable(true);
       return;
     }
+    setUnavailable(false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.domElement.setAttribute("aria-label", "Interactive 3D cricket stadium");
+    const ground = grounds[venue];
+    renderer.domElement.setAttribute("aria-label", `Interactive 3D cricket stadium: ${ground.name}, ${ground.city}`);
     renderer.domElement.setAttribute("role", "img");
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const textures = cricketSurfaces(renderer.capabilities.getMaxAnisotropy());
+    const textures = cricketSurfaces(renderer.capabilities.getMaxAnisotropy(), venue);
     scene.background = new THREE.Color("#060e1a");
-    scene.fog = new THREE.Fog("#273b54", 48, 122);
+    scene.fog = new THREE.Fog(venue === "dharamshala" ? "#8498b1" : "#273b54", 48, 122);
     const camera = new THREE.PerspectiveCamera(43, 1, 0.05, 180);
     scene.add(camera);
     const resources = new Set();
@@ -152,7 +155,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       return texture;
     });
 
-    scene.add(new THREE.HemisphereLight("#d9eaff", "#657456", 1.55));
+    scene.add(new THREE.HemisphereLight("#d9eaff", "#657456", venue === "dharamshala" ? 2.1 : 1.55));
     const floodlight = new THREE.DirectionalLight("#fff4df", 2.45);
     floodlight.position.set(-19, 33, 12);
     floodlight.castShadow = true;
@@ -230,9 +233,11 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     scene.add(stands);
     const standGeometry = new THREE.BoxGeometry(1, 1, 1);
     resources.add(standGeometry);
-    const seating = new THREE.InstancedMesh(standGeometry, material("#ffffff"), 44 * 8);
+    const rows = venue === "ahmedabad" ? 12 : venue === "dharamshala" ? 6 : 8;
+    const seating = new THREE.InstancedMesh(standGeometry, material("#ffffff"), 44 * rows);
     const canopy = new THREE.InstancedMesh(standGeometry, material("#365065", { roughness: 0.55, metalness: 0.25 }), 44);
-    const canopyTrim = new THREE.InstancedMesh(standGeometry, material("#b4ceea", { emissive: "#5e819d", emissiveIntensity: 0.6 }), 88);
+    const ribbon = material(ground.trim, { emissive: ground.trim, emissiveIntensity: 0.55 });
+    const canopyTrim = new THREE.InstancedMesh(standGeometry, ribbon, 88);
     const roofSupports = new THREE.InstancedMesh(standGeometry, charcoal, 22);
     for (const structure of [seating, canopy, canopyTrim, roofSupports]) {
       structure.count = 0;
@@ -240,7 +245,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       resources.add(structure);
     }
     const standTransform = new THREE.Object3D();
-    const random = seedrandom("pavilion");
+    const random = seedrandom(venue);
     const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material("#ffffff", { flatShading: true }), 128);
     for (let index = 0; index < trees.count; index++) {
       const angle = (index + random()) * Math.PI * 2 / trees.count;
@@ -256,23 +261,21 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     stands.add(trees);
     resources.add(trees);
     resources.add(trees.geometry);
-    const stageBay = (x, z, margin) => !chase && inCheerStageBay(x, z, margin);
-    const seatColors = [new THREE.Color("#153045"), new THREE.Color("#224966"), new THREE.Color("#25485c")];
+    const seatColors = ground.seats.map((hex) => new THREE.Color(hex));
     const seatRadius = (row) => 35.1 + row * 0.78;
     const seatLevel = (row) => 0.95 + row * 0.56 + (row >= 4 ? 0.45 : 0);
-    for (let row = 0; row < 8; row++) {
+    for (let row = 0; row < rows; row++) {
       for (let section = 0; section < 44; section++) {
         const angle = section / 44 * Math.PI * 2;
         const radius = seatRadius(row);
         const x = Math.sin(angle) * radius;
         const z = Math.cos(angle) * radius * 0.86;
-        if (stageBay(x, z, 2.7)) continue;
         standTransform.position.set(x, seatLevel(row) - 0.56, z);
         standTransform.rotation.set(0, Math.atan2(0.86 * Math.sin(angle), Math.cos(angle)), 0);
         standTransform.scale.set(radius * 0.146, 1.12, 1.05);
         standTransform.updateMatrix();
         seating.setMatrixAt(seating.count, standTransform.matrix);
-        seating.setColorAt(seating.count++, seatColors[section % 3]);
+        seating.setColorAt(seating.count++, seatColors[venue === "ahmedabad" ? Math.floor(row / 4) : Math.floor(section / 3) % 3]);
         if (row === 4) {
           standTransform.position.y += 0.35;
           standTransform.scale.set(radius * 0.146, 0.13, 1.12);
@@ -281,24 +284,30 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         }
       }
     }
+    const rimHeight = seatLevel(rows - 1) + 1.8;
+    if (venue === "ahmedabad") ring(35, 0.18, whiteLight, rimHeight + 0.5);
     for (let section = 0; section < 44; section++) {
       const angle = section / 44 * Math.PI * 2;
-      if (chase && Math.cos(angle) < -0.54) continue;
-      if (stageBay(Math.sin(angle) * 38.6, Math.cos(angle) * 33.2, 3.5)) continue;
-      standTransform.position.set(Math.sin(angle) * 38.6, 7.1, Math.cos(angle) * 33.2);
+      if (venue === "mumbai" && Math.abs(Math.cos(angle)) > 0.8) continue;
+      if (venue === "dharamshala" && Math.abs(Math.cos(angle)) > 0.4) continue;
+      if (venue === "chennai" && section % 4 === 0) continue;
+      if (inCheerStageBay(Math.sin(angle) * 38.6, Math.cos(angle) * 33.2, 3.5)) continue;
+      const height = rimHeight + (venue === "kolkata" ? 0.95 * Math.cos(4 * angle) : venue === "bengaluru" ? (section % 2) * 0.42 : 0);
+      standTransform.position.set(Math.sin(angle) * 38.6, height, Math.cos(angle) * 33.2);
       standTransform.rotation.set(0, angle, 0);
-      standTransform.rotateX(-0.12);
+      standTransform.rotateX(venue === "chennai" ? 0.29 : 0.12);
+      if (venue === "chennai") standTransform.rotateZ((2 - section % 4) * 0.21);
       standTransform.scale.set(5.35, 0.18, 7.4);
       standTransform.updateMatrix();
       canopy.setMatrixAt(canopy.count++, standTransform.matrix);
-      standTransform.position.set(Math.sin(angle) * 35, 7.55, Math.cos(angle) * 30.1);
+      standTransform.position.set(Math.sin(angle) * 35, height + (venue === "chennai" ? 1.02 : 0.43), Math.cos(angle) * 30.1);
       standTransform.scale.set(5.35, 0.24, 0.14);
       standTransform.updateMatrix();
       canopyTrim.setMatrixAt(canopyTrim.count++, standTransform.matrix);
       if (section % 2 === 0) {
-        standTransform.position.set(Math.sin(angle) * 41.5, 3.5, Math.cos(angle) * 35.7);
+        standTransform.position.set(Math.sin(angle) * 41.5, height / 2, Math.cos(angle) * 35.7);
         standTransform.rotation.set(0, angle, 0);
-        standTransform.scale.set(0.2, 7, 0.2);
+        standTransform.scale.set(0.2, height, 0.2);
         standTransform.updateMatrix();
         roofSupports.setMatrixAt(roofSupports.count++, standTransform.matrix);
       }
@@ -307,20 +316,19 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     const headGeometry = new THREE.IcosahedronGeometry(0.122);
     resources.add(crowdGeometry);
     resources.add(headGeometry);
-    const crowd = new THREE.InstancedMesh(crowdGeometry, material("#ffffff"), 8 * 440);
-    const crowdHeads = new THREE.InstancedMesh(headGeometry, material("#ffffff"), 8 * 440);
+    const crowd = new THREE.InstancedMesh(crowdGeometry, material("#ffffff"), rows * 440);
+    const crowdHeads = new THREE.InstancedMesh(headGeometry, material("#ffffff"), rows * 440);
     const crowdTransform = new THREE.Object3D();
-    const crowdColors = ["#d9e0da", "#e3be4e", "#3c88c9", "#cb7768", "#153957", "#469372", "#919cc6"].map((color) => new THREE.Color(color));
+    const crowdColors = ["#d9e0da", ...ground.seats, "#cb7768", "#469372", "#919cc6"].map((color) => new THREE.Color(color));
     const color = new THREE.Color();
     let visibleSpectators = 0;
-    for (let spectator = 0; spectator < 8 * 440; spectator++) {
+    for (let spectator = 0; spectator < rows * 440; spectator++) {
       if (spectator % 20 === 0 || random() < 0.08) continue;
       const row = Math.floor(spectator / 440);
       const angle = (spectator % 440 + random() * 0.3 + (row % 2) * 0.5) / 440 * Math.PI * 2;
       const height = 0.8 + random() * 0.45;
       const radius = seatRadius(row);
       crowdTransform.position.set(Math.sin(angle) * radius, seatLevel(row) + height * 0.23, Math.cos(angle) * radius * 0.86);
-      if (stageBay(crowdTransform.position.x, crowdTransform.position.z, 2.7)) continue;
       crowdTransform.rotation.y = angle;
       crowdTransform.scale.set(1.15, height, 0.9);
       crowdTransform.updateMatrix();
@@ -359,11 +367,10 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     boards.count = 0;
     resources.add(boards);
     stands.add(boards);
-    const boardColors = ["#53d9cc", "#f6bc48", "#7abffd", "#fff3d6"].map((value) => new THREE.Color(value));
+    const boardColors = [ground.trim, "#fff3d6"].map((value) => new THREE.Color(value));
     for (let section = 0; section < 56; section++) {
       const angle = section / 56 * Math.PI * 2;
       standTransform.position.set(Math.sin(angle) * 33.2, 0.55, Math.cos(angle) * 28.5);
-      if (stageBay(standTransform.position.x, standTransform.position.z, 1.5)) continue;
       standTransform.rotation.set(0, Math.atan2(0.86 * Math.sin(angle), Math.cos(angle)), 0);
       standTransform.scale.set(3.7 * Math.hypot(Math.cos(angle), 0.86 * Math.sin(angle)), 0.93, 0.1);
       standTransform.updateMatrix();
@@ -395,9 +402,9 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     function updateStadiumScreen(state) {
       const scoreText = (score) => `${score?.runs || 0}/${score?.wickets || 0}`;
       const home = scoreText(state.scoreboard?.scores.you);
-      const away = chase ? String(state.scoreboard.target) : scoreText(state.scoreboard?.scores.computer);
-      const homeName = state.teamNames?.you || "YOUR XI";
-      const awayName = state.teamNames?.computer || "COMPUTER XI";
+      const away = chase ? String(state.scoreboard.target - 1) : scoreText(state.scoreboard?.scores.computer);
+      const homeName = state.teams.you.name;
+      const awayName = state.teams.computer.name;
       const caption = state.tossStage !== "none" ? `THE TOSS / ${state.tossStage.toUpperCase()}` : state.phase === "superOverBreak" ? `SCORES LEVEL / SUPER OVER ${(state.scoreboard?.superOver || 0) + 1} NEXT` : `${state.scoreboard?.superOver ? `SUPER OVER ${state.scoreboard.superOver} / ` : ""}INNINGS ${state.scoreboard?.innings || 1} / ${state.phase.toUpperCase()}`;
       const screenKey = JSON.stringify([home, away, homeName, awayName, caption]);
       if (screenKey === previousScreen) return;
@@ -407,7 +414,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       screenDrawing.textAlign = "center";
       screenDrawing.fillStyle = "#b8cdbf";
       screenDrawing.font = "500 24px 'Barlow Condensed', sans-serif";
-      screenDrawing.fillText("NIGHTFALL ARENA / BALLSENSE", 512, 36);
+      screenDrawing.fillText(`${ground.name} / ${ground.city}`.toUpperCase(), 512, 36);
       [home, away].forEach((score, index) => {
         const centre = index ? 760 : 264;
         screenDrawing.fillStyle = index ? "#efcf5b" : "#93c3ff";
@@ -532,40 +539,60 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const lapel = box([0.08, 0.33, 0.022], suit, [side * 0.095, 1.55, -0.18], presenter);
       lapel.rotation.z = side * -0.23;
     }
-    const stages = chase ? [] : ["you", "computer"].map((team, index) => {
-      const stage = new THREE.Group();
-      const [centreX, centreZ] = CHEER_STAGE_CENTRES[index];
-      stage.position.set(centreX, 0, centreZ);
-      scene.add(stage);
-      box([10.5, 0.1, 9], material("#263b38"), [0, -0.12, -0.5], stage);
-      box([7.1, 3.8, 0.15], material("#182229"), [0, 1.75, -2], stage);
-      for (const side of [-1, 1]) box([0.16, 3.5, 0.18], teamKits[team], [side * 3.35, 1.75, -1.87], stage);
-      box([6.6, 0.65, 3.4], charcoal, [0, 0.2, 0], stage);
-      box([6.7, 0.12, 3.5], material("#434a50"), [0, 0.58, 0], stage);
-      box([6.5, 0.32, 0.08], teamKits[team], [0, 0.23, 1.73], stage);
-      box([1.4, 0.22, 0.65], charcoal, [0, -0.02, 2.05], stage);
-      box([1.4, 0.42, 0.5], charcoal, [0, 0.09, 1.65], stage);
-      for (const side of [-1, 1]) {
-        box([0.1, 1.1, 0.1], charcoal, [side * 3.15, 1.16, -1.4], stage);
-        box([0.65, 0.85, 0.55], suit, [side * 3.65, 0.4, 0], stage);
+    // A separate broadcast set keeps the stand supports out of the close-up and off the shadow pass.
+    const cheerScene = new THREE.Scene();
+    cheerScene.background = new THREE.Color("#06101e");
+    const keyLight = new THREE.DirectionalLight("#fff3dd", 2.35);
+    keyLight.position.set(-2, 4, 6);
+    const stageRim = new THREE.DirectionalLight("#a9dbff", 2.6);
+    stageRim.position.set(2, 3, -4);
+    cheerScene.add(keyLight, stageRim, new THREE.HemisphereLight("#f3f6ff", "#877e99", 1.8));
+    const stageSign = document.createElement("canvas");
+    stageSign.width = 1024;
+    stageSign.height = 128;
+    const signTexture = new THREE.CanvasTexture(stageSign);
+    signTexture.colorSpace = THREE.SRGBColorSpace;
+    const signMaterial = new THREE.MeshBasicMaterial({ map: signTexture, toneMapped: false });
+    resources.add(signTexture);
+    resources.add(signMaterial);
+    let lastSign = "";
+    const cheerKit = material("#ffffff", fabric);
+    const stage = new THREE.Group();
+    cheerScene.add(stage);
+    const backdrop = new THREE.MeshBasicMaterial({ map: textures.stage, toneMapped: false });
+    const contactShadow = new THREE.MeshBasicMaterial({ map: sparkTexture, color: "#010510", transparent: true, depthWrite: false });
+    resources.add(backdrop);
+    resources.add(contactShadow);
+    addMesh(new THREE.PlaneGeometry(11, 5.5), backdrop, [0, 2.75, -2], stage);
+    addMesh(new THREE.PlaneGeometry(8.4, 0.98), signMaterial, [0, 3.87, -1.89], stage);
+    for (const side of [-1, 1]) {
+      for (let strip = 0; strip < 3; strip++) {
+        const bar = box([0.09, 2.65, 0.05], strip === 1 ? ribbon : cheerKit, [side * (3.1 + strip * 0.38), 1.98, -1.85], stage);
+        bar.rotation.z = -side * 0.4;
       }
-      box([6.4, 0.1, 0.1], charcoal, [0, 1.65, -1.4], stage);
-      return stage;
-    });
-    const cheerSquads = chase ? [] : ["you", "computer"].map((team, teamIndex) => Array.from({ length: 4 }, (_, index) => {
-      const [centreX, centreZ] = CHEER_STAGE_CENTRES[teamIndex];
-      const dancer = cricketer([centreX + (index - 1.5) * 1.3, 0.75, centreZ], teamKits[team], false, false);
-      box([0.43, 0.045, 0.28], chalk, [0, 1.1, 0], dancer);
-      addMesh(new THREE.CapsuleGeometry(0.055, 0.18, 6, 12), hairTones[1], [0, -0.055, 0.133], dancer.userData.head);
-      dancer.userData.hands.forEach((hand) => {
-        addMesh(new THREE.IcosahedronGeometry(0.23, 1), teamKits[team], [0, -0.12, 0], hand);
-        for (let ribbon = 0; ribbon < 8; ribbon++) {
-          const strand = box([0.035, 0.45, 0.035], ribbon % 2 ? chalk : teamKits[team], [0, -0.12, 0], hand);
-          strand.rotation.set(ribbon * 0.7, ribbon * 1.3, ribbon * 0.4);
-        }
+      box([0.08, 4.4, 0.16], ribbon, [side * 4.5, 2.25, -1.86], stage);
+      box([0.65, 0.85, 0.55], suit, [side * 4.3, 0.4, 0], stage);
+    }
+    box([7.8, 0.65, 3.4], charcoal, [0, 0.2, 0], stage);
+    box([7.9, 0.12, 3.5], material("#354b69"), [0, 0.58, 0], stage);
+    box([7.8, 0.32, 0.08], cheerKit, [0, 0.33, 1.73], stage);
+    box([7.8, 0.045, 0.06], whiteLight, [0, 0.56, 1.75], stage);
+    const pom = createPomGeometry();
+    const foil = { side: THREE.DoubleSide, roughness: 0.24, metalness: 0.32, emissiveIntensity: 0.25 };
+    const pomKit = material("#ffffff", foil);
+    const silver = material("#f6fbff", { ...foil, emissive: "#9ed6ff" });
+    const dancers = Array.from({ length: 4 }, (_, index) => {
+      const dancer = createCricketAvatar({
+        kit: cheerKit, skin: skinTones[index], hair: hairTones[index % 3], white: chalk, dark: charcoal,
+        trim: chalk, lip: lipTones[index], trousers: charcoal, cap: false, cheer: true, index, resources,
       });
+      dancer.scale.set(0.86, 0.97 + (index % 2) * 0.035, 0.95);
+      dancer.userData.hands.forEach((hand) => addMesh(pom, [pomKit, silver], [0, -0.07, 0], hand));
+      stage.add(dancer);
+      const shadow = addMesh(new THREE.PlaneGeometry(2.6, 1.2), contactShadow, [(index - 1.5) * 1.7, 0.645, index % 3 ? 0.34 : -0.12], stage);
+      shadow.rotation.x = -Math.PI / 2;
       return dancer;
-    }));
+    });
     const ceremonyOrigin = new THREE.Vector3(...CEREMONY_ORIGIN);
     const awardCarpet = box([7, 0.04, 5], material("#223746"), [CEREMONY_ORIGIN[0], -0.035, CEREMONY_ORIGIN[2]]);
     const trophies = [0, 1].map(() => {
@@ -744,6 +771,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     let lastTime = 0;
     let frame = 0;
     let previousShot = "";
+    let onStage = false;
     let previousTossStage = "none";
     let tossStarted = 0;
     let tossStageStarted = 0;
@@ -788,7 +816,10 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         currentOutcomeMs = state.lastBall?.overthrow ? currentReturn.runningEnd : outcomeDuration(state.lastBall);
         ball.rotation.set(0, 0, 0);
         trail.forEach((point) => point.position.set(0, -2, 0));
-      } else if (running && !document.hidden && state.motion) actionElapsed += delta * 1000;
+      } else if (running && !document.hidden && state.motion) {
+        // Shader warm-up on slower GPUs must not skip the whole routine after the camera cut.
+        actionElapsed += onStage ? Math.min(delta * 1000, 200) : delta * 1000;
+      }
       if (state.tossStage !== previousTossStage) {
         previousTossStage = state.tossStage;
         tossStageStarted = time;
@@ -823,16 +854,15 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const approach = playback?.approach ?? (state.motion ? Math.min(actionElapsed / DELIVERY_MS, 1) : 0.75);
       const direction = delivery?.side || 1;
       const umpireSignal = !chase && !inFlight && !state.ceremony && !recovering ? umpireSignalFrame(delivery, state.motion ? fieldTime : currentOutcomeMs + UMPIRE_SIGNAL_MS / 2) : { kind: null };
-      const cheerStart = currentOutcomeMs + (boundary ? UMPIRE_SIGNAL_MS : 0);
-      const cheering = !chase && !inFlight && !state.ceremony && !umpireSignal.kind && cheeringTeam(delivery) && (!state.motion || actionElapsed >= cheerStart && actionElapsed < recoveryStart) ? cheeringTeam(delivery) : null;
+      const routine = !state.motion || inFlight || !delivery || state.ceremony ? null
+        : chase ? playback.cheer : cheerProgress(delivery, actionElapsed);
+      const cheering = routine === null ? null : cheeringTeam(delivery);
       const safeHit = !!delivery?.directHit && !inFlight && !state.ceremony && fieldTime >= currentReturn?.hitAt;
       const overthrowHit = !!delivery?.overthrow && !!delivery.overthrowHit && !inFlight && !state.ceremony && fieldTime >= currentReturn?.hitAt;
       host.dataset.umpireSignal = umpireSignal.kind || (safeHit && !recovering ? "not-out" : "none");
       squads.flat().forEach((player) => { player.visible = false; });
       trophies.forEach((trophy) => { trophy.visible = false; });
-      cheerSquads.flat().forEach((dancer) => { dancer.visible = false; });
       presenter.visible = false;
-      stages.forEach((stage) => { stage.visible = !state.ceremony; });
       awardCarpet.visible = state.ceremony === "award";
       host.dataset.chaser = "none";
       host.dataset.returnStage = "none";
@@ -1072,17 +1102,18 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         });
         const recoveryTime = actionElapsed - recoveryStart;
         const blend = THREE.MathUtils.smoothstep(recoveryTime, 0, RECOVERY_MS * 0.12);
-        const ends = deliveryBattingEnds(delivery);
+        const swapped = changesStrike(delivery);
         allPlayers.forEach((player, index) => {
           const previous = recoveryPoses[index];
-          const home = player === batter ? ends.batter : player === nonStriker ? ends.runner : player.userData.home.toArray();
-          const homeFacing = player === batter ? ends.swapped ? Math.PI : STANCE_ANGLE : player === nonStriker ? ends.swapped ? STANCE_ANGLE : Math.PI : player.userData.homeFacing;
+          const destination = swapped && player === batter ? nonStriker : swapped && player === nonStriker ? batter : player;
+          const home = destination.userData.home.toArray();
+          const homeFacing = destination.userData.homeFacing;
           const returning = recoveryFrame(previous.position, home, previous.facing, homeFacing, recoveryTime);
           pose(player, returning.stride);
           player.position.set(...returning.position);
           player.rotation.set(0, returning.facing, 0);
           player.quaternion.slerpQuaternions(previous.rotation, player.quaternion.clone(), blend);
-          if (player === (ends.swapped ? nonStriker : batter) && recoveryTime >= RECOVERY_MS * 0.85) battingPose(player, player === batter ? bat : runningBat, 0, 0, 0, 0);
+          if (destination === batter && recoveryTime >= RECOVERY_MS * 0.85) battingPose(player, player === batter ? bat : runningBat, 0, 0, 0, 0);
           previous.nodes.forEach((node, nodeIndex) => node.quaternion.slerpQuaternions(previous.rotations[nodeIndex], node.quaternion.clone(), blend));
         });
         ball.visible = false;
@@ -1111,8 +1142,10 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const brokenEnd = dismissal?.brokenEnd ?? (safeHit || overthrowHit ? 1 : null);
       wickets.forEach(({ lights }, end) => lights.forEach((light) => { light.material = brokenEnd === end ? red : amber; }));
       host.dataset.brokenWicket = String(brokenEnd ?? "none");
-      battingKit.color.set(TEAM_COLORS[state.batting]);
-      bowlingKit.color.set(TEAM_COLORS[state.batting === "you" ? "computer" : "you"]);
+      teamKits.you.color.set(state.teams.you.color);
+      teamKits.computer.color.set(state.teams.computer.color);
+      battingKit.color.copy(teamKits[state.batting].color);
+      bowlingKit.color.copy(teamKits[state.batting === "you" ? "computer" : "you"].color);
       if (state.phase === "setup" || state.phase === "ready") {
         ball.visible = false;
       }
@@ -1151,20 +1184,45 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       }
       if (cheering && !tossing) {
         ball.visible = false;
-        const cheerIndex = cheering === "you" ? 0 : 1;
-        cheerSquads[cheerIndex].forEach((dancer, index) => {
-          dancer.visible = true;
-          dancer.position.copy(dancer.userData.home);
-          dancer.rotation.set(0, Math.PI, 0);
-          const beat = state.motion ? (actionElapsed - currentOutcomeMs) / 1000 * Math.PI * 3 : Math.PI / 2;
-          const step = Math.sin(beat);
-          pose(dancer, step * 0.2);
-          dancer.position.x += step * 0.16;
-          dancer.position.y += Math.max(0, Math.sin(beat * 2)) * 0.08;
-          dancer.userData.arms[0].rotation.set(-0.15, 0, 1.7 + Math.sin(beat + (index % 2) * Math.PI) * 0.65);
-          dancer.userData.arms[1].rotation.set(-0.15, 0, -1.7 - Math.sin(beat + (index % 2) * Math.PI) * 0.65);
-          dancer.userData.elbows.forEach((elbow) => { elbow.rotation.x = -0.25; });
-          dancer.userData.torso.rotation.z = step * 0.06;
+        const [x, z] = CHEER_STAGE_CENTRES[cheering === "you" ? 0 : 1];
+        stage.position.set(x, 0, z);
+        const team = state.teams[cheering];
+        const sign = `${team.code}    /    ${delivery.wicket ? "WICKET" : delivery.runs === 6 ? "SIX" : "FOUR"}`;
+        if (sign !== lastSign) {
+          lastSign = sign;
+          cheerKit.color.set(team.color);
+          pomKit.color.set(team.color);
+          pomKit.emissive.set(team.color);
+          const ctx = stageSign.getContext("2d");
+          ctx.fillStyle = team.color;
+          ctx.fillRect(0, 0, 1024, 128);
+          ctx.fillStyle = "#061126a6";
+          ctx.fillRect(0, 0, 1024, 128);
+          ctx.textAlign = "center";
+          ctx.font = "italic 900 96px sans-serif";
+          ctx.fillStyle = "#fff";
+          ctx.fillText(sign, 512, 99, 930);
+          signTexture.needsUpdate = true;
+        }
+        dancers.forEach((dancer, index) => {
+          const { hands, sway, twist, jump, bend, spread, shake, step } = cheerPose(index, routine, delivery.wicket);
+          const rig = dancer.userData;
+          pose(dancer);
+          const dip = 0.883 * (1 - Math.cos(bend) * Math.cos(spread));
+          dancer.position.set((index - 1.5) * 1.7 + sway, 0.64 - dancer.scale.y * (0.043 + dip) + jump, index % 3 ? 0.34 : -0.12);
+          dancer.rotation.y = Math.PI + twist;
+          rig.torso.rotation.set(-bend * 0.22, -twist * 0.5, sway);
+          rig.head.rotation.set(0.06 + jump * 0.3, -twist, -sway);
+          rig.head.userData.tail.rotation.set(-jump * 1.7, 0, twist * 2 + shake * 0.2);
+          rig.legs.forEach((leg, i) => {
+            const outward = i ? 1 : -1;
+            const lift = Math.max(0, step * outward);
+            leg.rotation.set(bend + 0.62 * lift, 0, spread * outward);
+            rig.knees[i].rotation.x = -2 * bend - lift;
+            rig.feet[i].rotation.set(bend - jump + 0.22 * lift, -0.12 * outward, -spread * outward);
+            rig.hands[i].rotation.z = shake * outward;
+          });
+          reach(dancer, hands);
         });
       }
       if (state.ceremony) {
@@ -1379,9 +1437,11 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       }
       if (cheering && !tossing) {
         const [positionX, positionZ] = CHEER_STAGE_CENTRES[cheering === "you" ? 0 : 1];
-        cameraTarget.set(positionX + 0.5, compact ? 5.2 : 4.1, positionZ + (compact ? 14 : 10.5));
-        lookTarget.set(positionX, 1.65, positionZ);
-        cameraShot = `${state.teamNames?.[cheering] || (cheering === "you" ? "YOUR XI" : "COMPUTER XI")} / BOUNDARY STAGE`;
+        fieldOfView = 36;
+        const distance = Math.max(7.6, 12.9 / camera.aspect);
+        cameraTarget.set(positionX + (routine - 0.5) * 1.05, 2.15 + routine * 0.35, positionZ + distance + (1 - routine) * 0.4);
+        lookTarget.set(positionX, 1.94, positionZ);
+        cameraShot = `${state.teams[cheering].code} / ${delivery.wicket ? "WICKET" : "BOUNDARY"} STAGE`;
       }
       if (state.ceremony) {
         cameraTarget.set(state.ceremony === "award" ? 1.4 : 8, state.ceremony === "award" ? 3.2 : 7, state.ceremony === "award" ? 8 : 15);
@@ -1429,7 +1489,8 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         sparkGeometry.attributes.color.needsUpdate = true;
       }
       host.dataset.fireworks = String(litSparks);
-      const cut = (chase || director || tossing || cheering || state.ceremony) && cameraShot !== previousShot && cameraShot !== "TOSS / ON THE GROUND" && !recovering;
+      const cut = onStage !== Boolean(cheering) || (chase || director || tossing || state.ceremony) && cameraShot !== previousShot && cameraShot !== "TOSS / ON THE GROUND" && !recovering;
+      onStage = Boolean(cheering);
       previousShot = cameraShot;
       if (camera.fov !== fieldOfView) {
         camera.fov = fieldOfView;
@@ -1497,7 +1558,8 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         captains[1].userData.hands[0].getWorldPosition(otherHand);
         host.dataset.handshakeGap = handContact.distanceTo(otherHand).toFixed(3);
       } else delete host.dataset.handshakeGap;
-      renderer.render(scene, camera);
+      if (cheering) camera.updateMatrixWorld();
+      renderer.render(cheering ? cheerScene : scene, camera);
       const complete = playback ? playback.complete : actionElapsed >= currentPresentationMs;
       if (running && !document.hidden && state.motion && !inFlight && delivery && !state.ceremony && complete && completedDelivery !== delivery) {
         completedDelivery = delivery;
@@ -1569,7 +1631,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [chase]);
+  }, [chase, venue]);
 
   useEffect(() => {
     // Wait until the host is ready to paint. A cancelled mount should not allocate a WebGL context.
@@ -1581,7 +1643,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     };
   }, [createArena]);
 
-  return <div className="cricket-scene" ref={hostRef} data-renderer={unavailable ? "fallback" : "threejs"}>
+  return <div className="cricket-scene" ref={hostRef} data-venue={venue} data-renderer={unavailable ? "fallback" : "threejs"}>
     {unavailable && <div className="arena-fallback" role="status"><span className="fallback-crease" />3D view unavailable. The match is still in play.</div>}
   </div>;
 }

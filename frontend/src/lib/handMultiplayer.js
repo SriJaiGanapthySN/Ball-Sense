@@ -8,9 +8,9 @@ export function inviteCode(search) {
   return /^[A-Z2-9]{6}$/.test(code) ? code : "";
 }
 
-export function readRoomSession(storage) {
+export function readRoomSession(storage, key = ROOM_SESSION_KEY) {
   try {
-    const session = JSON.parse(storage.getItem(ROOM_SESSION_KEY));
+    const session = JSON.parse(storage.getItem(key));
     return validRoomSession(session) ? session : null;
   } catch { return null; }
 }
@@ -26,8 +26,8 @@ export async function readRoomResponse(response) {
   return { code: data.code, token: data.token };
 }
 
-export function roomSocketUrl(location, code, base = API_BASE) {
-  const url = new URL(apiUrl(`/hand/rooms/${encodeURIComponent(code)}/ws`, base), location.href);
+export function roomSocketUrl(location, code, base = API_BASE, game = "hand") {
+  const url = new URL(apiUrl(`/${game}/rooms/${encodeURIComponent(code)}/ws`, base), location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
 }
@@ -42,6 +42,7 @@ export function roomInviteUrl(location, code) {
 export function mergeRoomState(previous, incoming) {
   if (incoming?.type !== "STATE") return previous;
   if (previous && incoming.version < previous.version) return previous;
+  if (incoming.game === "auction") return incoming;
   if (previous?.matchId === incoming.matchId && previous.turn === incoming.turn) {
     return { ...incoming, context: { ...incoming.context, lastBall: incoming.context.lastBall ? previous.context.lastBall : null, history: previous.context.history } };
   }
@@ -53,7 +54,8 @@ export function roomAction(state, type, values = {}) {
   return { ...values, type, matchId: state.matchId, phase: state.phase, turn: state.turn };
 }
 
-export function roomProtocolError(message) {
+export function roomProtocolError(message, game = "hand") {
+  if (game === "auction") return message?.game === "auction" ? "" : "This is not an IPL auction room.";
   return message?.type === "STATE" && !message.toss
     ? "This multiplayer server is out of date. Restart the backend, then leave this room and create a new one."
     : "";

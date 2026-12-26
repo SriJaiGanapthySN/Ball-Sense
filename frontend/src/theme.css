@@ -295,6 +295,7 @@ body::before {
 .app-shell .bento-tile.dream h3 { max-width: 12ch; font-size: clamp(36px, 3.4vw, 52px); }
 .bento-tile.dream p { max-width: 40ch; font-size: 16px; }
 .bento-tile.dream .bento-art { right: -40px; bottom: -50px; width: 300px; height: 300px; }
+.bento-tile.auction { grid-column: span 2; background: radial-gradient(420px 300px at 100% 0%, #d9a33336, transparent 70%), linear-gradient(160deg, #352b1b, #161c16); }
 .bento-tile.guess { background: radial-gradient(360px 240px at 100% 0%, rgba(var(--grass-rgb), .2), transparent 65%), linear-gradient(160deg, #10271c, #0b1c14); }
 
 .desk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
@@ -321,7 +322,7 @@ body::before {
 }
 @media (max-width: 560px) {
   .bento { grid-template-columns: minmax(0, 1fr); }
-  .bento-tile.dream { grid-column: auto; }
+  .bento-tile.dream, .bento-tile.auction { grid-column: auto; }
   .bento-tile { min-height: 170px; }
 }
 

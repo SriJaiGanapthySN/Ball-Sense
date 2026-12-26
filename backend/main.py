@@ -1,5 +1,5 @@
 """FastAPI backend exposing the Ballsense features (series predictor, live matches, analytics,
-player comparison, hand-cricket rooms) to the React frontend.
+player comparison, hand-cricket and IPL auction rooms) to the React frontend.
 Run with: uvicorn backend.main:app --port 8000
 """
 import os
@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from backend.routes import dashboard as dashboard_routes
 from backend.routes import games as games_routes
-from backend.routes import hand_multiplayer as hand_multiplayer_routes
+from backend.routes import multiplayer as multiplayer_routes
 from backend.routes import player_comparison as player_comparison_routes
 from src import live_scores, player_stats
 from src.series_predictor import load_or_train
@@ -34,7 +34,7 @@ app.add_middleware(
 )
 app.include_router(player_comparison_routes.router)
 app.include_router(dashboard_routes.router)
-app.include_router(hand_multiplayer_routes.router)
+app.include_router(multiplayer_routes.router)
 app.include_router(games_routes.router)
 
 Format = Literal["ODI", "Test", "T20I"]

@@ -49,6 +49,16 @@ test("room session parsing tolerates blocked or corrupted storage", () => {
   assert.deepEqual(readRoomSession({ getItem: () => JSON.stringify(session) }), session);
 });
 
+test("auction state updates the price on the same lot without the Hand Cricket delivery merge", () => {
+  const first = { game: "auction", type: "STATE", matchId: "room", version: 10, turn: 2, lot: { price: 2 } };
+  const raised = { ...first, version: 11, lot: { price: 3 } };
+  assert.equal(mergeRoomState(first, raised), raised);
+  assert.equal(mergeRoomState(raised, first), raised);
+  assert.equal(roomProtocolError(raised, "auction"), "");
+  assert.match(roomProtocolError(raised), /out of date/);
+  assert.equal(roomSocketUrl(new URL("https://example.net"), "ABC234", "/api", "auction"), "wss://example.net/api/auction/rooms/ABC234/ws");
+});
+
 test("presence changes preserve delivery identity and stale states cannot rewind a match", () => {
   const first = { type: "STATE", matchId: "match", turn: 1, version: 4, context: { lastBall: { runs: 6 }, history: [{ runs: 6 }] } };
   const next = mergeRoomState(first, { ...first, version: 5, context: structuredClone(first.context) });

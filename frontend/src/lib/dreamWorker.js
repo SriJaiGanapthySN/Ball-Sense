@@ -5,13 +5,13 @@ import { buildLeague, simulateOdds, simulateSeason, strengthOf } from "./dreamSe
 
 const leagues = new Map();
 
-async function leagueFor({ competition, year, user }) {
+async function leagueFor({ competition, year, user, auction }) {
   const model = await loadModel(competition);
-  const key = JSON.stringify([competition, year, user && [user.cardIds, user.slot, user.name, user.captain]]);
+  const key = JSON.stringify([competition, year, user, auction]);
   if (!leagues.has(key)) {
     if (leagues.size > 6) leagues.clear();
     const cards = user ? user.cardIds.map((id) => model.card(id)).filter(Boolean) : null;
-    leagues.set(key, buildLeague(model, year, user ? { cards, slot: user.slot, name: user.name, code: user.code, captain: user.captain } : null));
+    leagues.set(key, buildLeague(model, year, user ? { cards, slot: user.slot, name: user.name, code: user.code, captain: user.captain } : null, auction));
   }
   return leagues.get(key);
 }

@@ -12,23 +12,27 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.hand_multiplayer import MatchError, ROOM_SECONDS, Room
+from src.game_room import MatchError, ROOM_SECONDS
+from src.hand_multiplayer import Room
+from src.ipl_auction import AuctionRoom
 
 
 @dataclass
 class Channel:
-    room: Room
+    room: Room | AuctionRoom
     sockets: dict = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     async def broadcast(self):
-        for side, socket in list(self.sockets.items()):
+        async def send(side, socket):
             try:
                 await asyncio.wait_for(socket.send_json(self.room.snapshot(side)), timeout=2)
             except (RuntimeError, WebSocketDisconnect, OSError, asyncio.TimeoutError):
                 if self.sockets.get(side) is socket:
                     self.sockets.pop(side, None)
                     self.room.connect(side, False)
+
+        await asyncio.gather(*(send(side, socket) for side, socket in self.sockets.items()))
 
 
 channels = {}
@@ -41,7 +45,7 @@ async def maintain_rooms():
         now = time.time()
         for code, channel in list(channels.items()):
             async with channel.lock:
-                if now - channel.room.updated_at > ROOM_SECONDS:
+                if not channel.room.players or now - channel.room.updated_at > ROOM_SECONDS:
                     channels.pop(code, None)
                     for socket in list(channel.sockets.values()):
                         with suppress(RuntimeError, WebSocketDisconnect, OSError):
@@ -64,7 +68,7 @@ async def lifespan(app):
             await task
 
 
-router = APIRouter(prefix="/api/hand", tags=["hand cricket"], lifespan=lifespan)
+router = APIRouter(prefix="/api", tags=["multiplayer"], lifespan=lifespan)
 
 
 class CreateRoom(BaseModel):
@@ -72,11 +76,22 @@ class CreateRoom(BaseModel):
     name: str = Field(min_length=1, max_length=24)
     overs: int = Field(default=2, strict=True)
     wicketLimit: int = Field(default=3, strict=True)
+    you: str = "mi"
+    computer: str = "csk"
+    venue: str = "mumbai"
 
 
 class JoinRoom(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=24)
+
+
+class JoinAuction(JoinRoom):
+    team: str = Field(min_length=1, max_length=4)
+
+
+class CreateAuction(JoinAuction):
+    solo: bool = Field(default=False, strict=True)
 
 
 def allow_attempt(address):
@@ -90,11 +105,13 @@ def allow_attempt(address):
     return True
 
 
-def find_channel(code):
+def find_channel(code, game):
     normalized = code.strip().upper()
-    if not re.fullmatch(r"[A-Z2-9]{6}", normalized) or normalized not in channels:
+    channel = channels.get(normalized)
+    expected = {"hand": Room, "auction": AuctionRoom}.get(game)
+    if not re.fullmatch(r"[A-Z2-9]{6}", normalized) or not channel or not expected or not isinstance(channel.room, expected):
         raise HTTPException(404, "Room not found or expired. Check the code.")
-    return channels[normalized]
+    return channel
 
 
 def check_rate(request):
@@ -102,8 +119,17 @@ def check_rate(request):
         raise HTTPException(429, "Too many room attempts. Try again in a minute.")
 
 
-@router.post("/rooms", status_code=201)
+@router.post("/hand/rooms", status_code=201)
 async def create_room(payload: CreateRoom, request: Request):
+    return open_room(payload, request)
+
+
+@router.post("/auction/rooms", status_code=201)
+async def create_auction(payload: CreateAuction, request: Request):
+    return open_room(payload, request)
+
+
+def open_room(payload: CreateRoom | CreateAuction, request: Request):
     check_rate(request)
     if len(channels) >= 200:
         raise HTTPException(503, "All rooms are busy. Please try again shortly.")
@@ -112,20 +138,40 @@ async def create_room(payload: CreateRoom, request: Request):
     while code in channels:
         code = "".join(secrets.choice(alphabet) for _ in range(6))
     try:
-        room = Room(code, payload.name, payload.overs, payload.wicketLimit)
+        if isinstance(payload, CreateAuction):
+            room = AuctionRoom(code, payload.name, payload.team, payload.solo)
+            seat = payload.team
+        else:
+            room = Room(code, payload.name, payload.overs, payload.wicketLimit,
+                        you=payload.you, computer=payload.computer, venue=payload.venue)
+            seat = "you"
     except MatchError as error:
         raise HTTPException(400, str(error)) from None
     channels[code] = Channel(room)
-    return {"code": code, "token": room.players["you"].token}
+    return {"code": code, "token": room.players[seat].token}
 
 
-@router.post("/rooms/{code}/join")
+@router.post("/hand/rooms/{code}/join")
 async def join_room(code: str, payload: JoinRoom, request: Request):
+    return await join_channel(code, payload, request)
+
+
+@router.post("/auction/rooms/{code}/join")
+async def join_auction(code: str, payload: JoinAuction, request: Request):
+    return await join_channel(code, payload, request)
+
+
+async def join_channel(code: str, payload: JoinRoom, request: Request):
     check_rate(request)
-    channel = find_channel(code)
+    channel = find_channel(code, "auction" if isinstance(payload, JoinAuction) else "hand")
     async with channel.lock:
         try:
-            player = channel.room.join(payload.name)
+            if isinstance(channel.room, AuctionRoom) and isinstance(payload, JoinAuction):
+                player = channel.room.join(payload.name, payload.team)
+            elif isinstance(channel.room, Room):
+                player = channel.room.join(payload.name)
+            else:
+                raise MatchError("Choose an auction franchise.")
         except MatchError as error:
             raise HTTPException(409, str(error)) from None
         await channel.broadcast()
@@ -142,8 +188,8 @@ async def read_message(socket):
     return message
 
 
-@router.websocket("/rooms/{code}/ws")
-async def room_socket(socket: WebSocket, code: str):
+@router.websocket("/{game}/rooms/{code}/ws")
+async def room_socket(socket: WebSocket, game: str, code: str):
     origin = socket.headers.get("origin", "")
     parsed = urlsplit(origin)
     allowed = {value.strip() for value in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")}
@@ -155,7 +201,7 @@ async def room_socket(socket: WebSocket, code: str):
         await socket.close(code=1008)
         return
     try:
-        channel = find_channel(code)
+        channel = find_channel(code, game)
     except HTTPException:
         await socket.accept()
         await socket.close(code=4004, reason="Room not found or expired")
@@ -188,6 +234,7 @@ async def room_socket(socket: WebSocket, code: str):
             async with channel.lock:
                 if channel.sockets.get(side) is not socket:
                     break
+                now = time.time()
                 if channel.room.expire(now):
                     await channel.broadcast()
                 if message.get("type") == "PING":
@@ -197,6 +244,7 @@ async def room_socket(socket: WebSocket, code: str):
                     channel.room.action(side, message, now)
                 except MatchError as error:
                     await socket.send_json({"type": "ERROR", "message": str(error)})
+                    continue
                 await channel.broadcast()
                 if message.get("type") == "LEAVE":
                     await socket.close(code=1000)

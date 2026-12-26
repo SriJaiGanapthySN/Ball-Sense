@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LayoutGrid, Maximize, Minimize, Play, RotateCcw } from "lucide-react";
 import CricketArena from "./CricketArena.jsx";
+import IplMatchup from "./IplMatchup.jsx";
+import { defaultMatch, grounds, inningsPlayers, matchTeams } from "../lib/iplGame.js";
 import { applyChaseBall, CHASE_SCENARIOS, createChaseState, nextBowlerLength, resolveChaseBall, SHOT_MODES } from "../lib/chaseGame.js";
 import { formatOvers } from "../lib/cricketGames.js";
 import { BATTER_HOME, BOWLER_HOME, CATCH_POSITIONS, deliveryShotPlan } from "../lib/cricketPresentation.js";
@@ -37,6 +39,9 @@ function calloutFor(ball) {
 
 export default function ChaseTab({ active = true }) {
   const [scenario, setScenario] = useState(() => CHASE_SCENARIOS.medium[0]);
+  const [match, setMatch] = useState(defaultMatch);
+  const teams = matchTeams(match);
+  const ground = grounds[match.venue];
   const tier = scenario.difficulty;
   const [game, setGame] = useState(null);
   const [pending, setPending] = useState(null);
@@ -106,7 +111,7 @@ export default function ChaseTab({ active = true }) {
     return (
       <section className="cc-wrap cc-hub">
         <div className="cc-intro">
-          <span className="cc-kicker">Nightfall Arena &nbsp; / &nbsp; T20</span>
+          <span className="cc-kicker">{ground.name} &nbsp; / &nbsp; {teams.you.code} vs {teams.computer.code}</span>
           <h2 className="cc-brand">Chase <span>Challenge</span></h2>
           <p>Face the bowler from the crease. Pick a shot for each ball and reach the target before you run out of balls or wickets.</p>
           <button type="button" className="cc-play-now" onClick={launchScenario}>
@@ -114,6 +119,7 @@ export default function ChaseTab({ active = true }) {
           </button>
         </div>
         <div className="cc-picker">
+          <IplMatchup match={match} onChange={setMatch} />
           <div className="cc-hub-head">
             <h3>Pick your chase</h3>
             <div className="cc-tiers" role="group" aria-label="Chase difficulty">
@@ -157,6 +163,7 @@ export default function ChaseTab({ active = true }) {
   const rrr = ballsLeft > 0 ? ((runsNeeded / ballsLeft) * 6).toFixed(2) : "0.00";
   const callout = !pending && calloutFor(game.lastBall);
   const over = game.log.slice(0, game.balls % 6 || 6).reverse();
+  const { striker, partner, bowler } = inningsPlayers(teams.you, teams.computer, game.log.slice().reverse(), { ...scenario, totalBalls: game.totalBalls });
 
   return (
     <section className="cc-wrap cc-stage" ref={stage} aria-label="Chase Challenge">
@@ -170,15 +177,16 @@ export default function ChaseTab({ active = true }) {
         batting="you"
         bowlingLength={nextLength}
         winner={game.finished ? (game.won ? "you" : "computer") : "tie"}
-        teamNames={{ you: "CHASING XI", computer: "TARGET" }}
+        teams={teams}
+        venue={match.venue}
         scoreboard={{ innings: 2, batting: "you", target: scenario.target, history: game.log, scores: { you: game } }}
         onPresentationComplete={completeBall}
       />
 
       <div className="cc-hud-top">
-        <div className="cc-scorebug" aria-live="polite">
+        <div className="cc-scorebug" aria-live="polite" style={{ borderLeftColor: teams.you.color }}>
           <div className="cc-scorebug-main">
-            <strong>YOU {game.runs}/{game.wickets}</strong>
+            <strong>{teams.you.code} {game.runs}/{game.wickets}</strong>
             <span>{formatOvers(game.balls)} / {scenario.totalOvers} ov</span>
           </div>
           <div className="cc-scorebug-sub">
@@ -186,7 +194,8 @@ export default function ChaseTab({ active = true }) {
               ? (game.won ? `Won by ${wicketsLeft} wkt${wicketsLeft === 1 ? "" : "s"}` : `Short by ${runsNeeded} run${runsNeeded === 1 ? "" : "s"}`)
               : `Need ${runsNeeded} off ${ballsLeft} · RRR ${rrr}`}
           </div>
-          <div className="cc-scorebug-sub">Target {scenario.target} · {wicketsLeft} wicket{wicketsLeft === 1 ? "" : "s"} left</div>
+          <div className="cc-scorebug-sub">vs {teams.computer.code} · Target {scenario.target}</div>
+          {!game.finished && <div className="cc-batters"><b aria-label={`On strike: ${striker.name}`}>{striker.name} *</b><span aria-label={`Non-striker: ${partner.name}`}>{partner.name}</span></div>}
           <div className="cc-over" aria-label="Latest over">
             {Array.from({ length: 6 }, (_, index) => {
               const ball = over[index];
@@ -194,7 +203,7 @@ export default function ChaseTab({ active = true }) {
             })}
           </div>
         </div>
-        <div className="cc-pitch-pill">{tier.toUpperCase()} · {scenario.title}</div>
+        <div className="cc-pitch-pill">{ground.name} · {tier.toUpperCase()}</div>
         <div className="cc-bowler-box">
           <div className="cc-controls-mini" role="group" aria-label="Game controls">
             <button type="button" className="cc-mini-btn" onClick={launchScenario} title="Restart" aria-label="Restart"><RotateCcw size={16} /></button>
@@ -206,6 +215,7 @@ export default function ChaseTab({ active = true }) {
             )}
           </div>
           {!game.finished && <div className="cc-bowler-card">
+            <b>{bowler}</b>
             <small>{pending ? "In play" : "Next delivery"}</small>
             <strong>{nextLength}</strong>
           </div>}
@@ -222,7 +232,7 @@ export default function ChaseTab({ active = true }) {
 
       {game.finished ? (
         <div className="cc-result-modal" role="status">
-          <strong>{game.won ? "Chase Complete!" : "Defended!"}</strong>
+          <strong>{game.won ? `${teams.you.code} win the chase!` : `${teams.computer.code} defended!`}</strong>
           <span>
             {game.won
               ? `Reached ${scenario.target} with ${ballsLeft} ball${ballsLeft === 1 ? "" : "s"} and ${wicketsLeft} wicket${wicketsLeft === 1 ? "" : "s"} left.`

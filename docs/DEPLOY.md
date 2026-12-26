@@ -5,7 +5,7 @@ Everything runs in one Firebase project:
 | Part | Where | Why |
 | --- | --- | --- |
 | Website (React build) | **Firebase Hosting** | Global CDN, free tier, `https://<project>.web.app` |
-| API (FastAPI) | **Cloud Run** in the same project | Runs the Docker container, supports Hand Cricket's WebSockets |
+| API (FastAPI) | **Cloud Run** in the same project | Runs the Docker container, supports Hand Cricket and IPL Auction WebSockets |
 
 After the one-time setup below, **every `git push` to `main`** runs `.github/workflows/deploy.yml`:
 
@@ -92,7 +92,7 @@ The API automatically allows requests from `https://<project-id>.web.app` and `h
 | Max instances | 1 | Multiplayer rooms and the live-score cache live in one process's memory |
 | Min instances | 0 | Scales to zero when idle, so it costs nothing when unused |
 | Memory / CPU | 1 GiB / 1 | The player and analytics data are loaded with pandas |
-| Timeout | 3600 s | Lets Hand Cricket WebSockets stay connected for up to an hour |
+| Timeout | 3600 s | Lets multiplayer WebSockets stay connected for up to an hour |
 | Session affinity | On | Keeps a player's reconnects on the same instance |
 
 With min instances at 0, the first request after a quiet spell waits a few seconds while the container starts (far

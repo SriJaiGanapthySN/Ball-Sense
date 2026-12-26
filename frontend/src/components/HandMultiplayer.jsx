@@ -1,23 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Camera, Check, Clapperboard, Clock3, Coins, Copy, Crosshair, Hand, Link, LogOut, Maximize, Minimize, Pause, Play, RotateCcw, Shirt, Target, Users, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
-import useHandMultiplayer from "../hooks/useHandMultiplayer.js";
+import useGameRoom from "../hooks/useGameRoom.js";
 import { formatOvers, handMatchInsights, handInningsLimits, initialHandContext } from "../lib/cricketGames.js";
 import { DELIVERY_MS } from "../lib/cricketOpponent.js";
 import { deliveryLabel, matchSummary } from "../lib/cricketPresentation.js";
 import { inviteCode, multiplayerToss, roomInviteUrl, secondsLeft } from "../lib/handMultiplayer.js";
 import CricketArena from "./CricketArena.jsx";
+import IplMatchup, { HandPlayers } from "./IplMatchup.jsx";
+import { defaultMatch, grounds, matchTeams } from "../lib/iplGame.js";
 import HandScorecard from "./HandScorecard.jsx";
 
 const EMPTY_CONTEXT = initialHandContext();
 
 export default function HandMultiplayer({ active, HandSign }) {
-  const multiplayer = useHandMultiplayer();
+  const multiplayer = useGameRoom("hand");
   const { room, session, connection, now } = multiplayer;
   const [name, setName] = useState("");
   const [code, setCode] = useState(() => inviteCode(window.location.search));
   const [lobbyMode, setLobbyMode] = useState(() => inviteCode(window.location.search) ? "join" : "create");
   const [overs, setOvers] = useState(2);
   const [wicketLimit, setWicketLimit] = useState(3);
+  const [setup, setSetup] = useState(defaultMatch);
+  const match = room?.setup || setup;
+  const teams = matchTeams(match);
   const [selected, setSelected] = useState(null);
   const [cameraView, setCameraView] = useState("director");
   const [motion, setMotion] = useState(true);
@@ -156,7 +161,7 @@ export default function HandMultiplayer({ active, HandSign }) {
   const statusText = !session ? "PRIVATE MATCH" : connection !== "connected" ? connection === "expired" ? "SESSION UNAVAILABLE" : connection === "offline" ? "OFFLINE" : "RECONNECTING" : !room?.players[opponent] ? "WAITING FOR PLAYER" : !bothConnected ? `OPPONENT OFFLINE / ${reconnectRemaining ?? 60}s` : phase === "finished" ? "MATCH COMPLETE" : phase === "lobby" ? "ROOM CONNECTED" : `CONNECTED / ${remaining ?? 45}s`;
 
   return <section ref={matchRef} className="hand-page arena-experience online-hand" data-phase={arenaPhase} data-super-over={context.superOver || 0} data-seat={seat} data-ceremony={ceremony || "none"} data-toss-stage={toss.stage} data-motion={animate ? "on" : "off"} data-outcome={revealing ? "pending" : displayedBall?.wicket ? "wicket" : displayedBall?.runs >= 4 ? "boundary" : "normal"}>
-    <div className="section-toolbar arena-toolbar"><span className="game-label"><Users size={15} />NIGHTFALL / ONLINE 1V1</span><div className="toolbar-actions">
+    <div className="section-toolbar arena-toolbar"><span className="game-label"><Users size={15} />{grounds[match.venue].name} / ONLINE 1V1</span><div className="toolbar-actions">
       <div className="arena-camera-controls" role="group" aria-label="Camera view">{[["broadcast", Camera, "Broadcast camera"], ["pitch", Crosshair, "Pitch camera"], ["director", Clapperboard, "Director camera"]].map(([view, Icon, label]) => <button key={view} className="square-button" aria-label={label} title={label} aria-pressed={cameraView === view} onClick={() => setCameraView(view)}><Icon size={16} /></button>)}</div>
       <button className="square-button" title={animate ? "Pause arena motion" : "Resume arena motion"} aria-label="Arena motion" aria-pressed={animate} disabled={reducedMotion} onClick={() => setMotion(!motion)}>{animate ? <Pause size={16} /> : <Play size={16} />}</button>
       <button className="square-button" title={sound ? "Mute match sound" : "Enable match sound"} aria-label="Match sound" aria-pressed={sound} onClick={toggleSound}>{sound ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
@@ -165,13 +170,14 @@ export default function HandMultiplayer({ active, HandSign }) {
     </div></div>
     {multiplayer.error && <div className="error-banner" role="alert">{multiplayer.error}{connection === "offline" && <button className="text-button" onClick={multiplayer.reconnect}><RotateCcw size={15} />Reconnect</button>}</div>}
     {notice && <div className="hint-banner room-notice" role="status">{notice}<button className="text-button" onClick={() => setNotice("")} aria-label="Dismiss notice"><Check size={15} /></button></div>}
-    {!session && <form className="room-lobby" onSubmit={(event) => { event.preventDefault(); setNotice(""); if (lobbyMode === "create") multiplayer.create({ name: name.trim(), overs, wicketLimit }); else multiplayer.join(code, name.trim()); }}>
+    {!session && <form className="room-lobby" onSubmit={(event) => { event.preventDefault(); setNotice(""); if (lobbyMode === "create") multiplayer.create({ name: name.trim(), overs, wicketLimit, ...setup }); else multiplayer.join(code, { name: name.trim() }); }}>
       <div className="room-lobby-heading"><span className="eyebrow">THE PAVILION / TWO PLAYERS</span><h2>Play with a friend</h2><div className="segmented-control" role="group" aria-label="Room action"><button type="button" className={lobbyMode === "create" ? "selected" : ""} aria-pressed={lobbyMode === "create"} onClick={() => setLobbyMode("create")}>Create room</button><button type="button" className={lobbyMode === "join" ? "selected" : ""} aria-pressed={lobbyMode === "join"} onClick={() => setLobbyMode("join")}>Join room</button></div></div>
       <fieldset className="room-fields" disabled={multiplayer.busy}>
         <label className="room-field">Your name<input autoComplete="nickname" maxLength={24} required value={name} onChange={(event) => setName(event.target.value)} placeholder="Player name" /></label>
         {lobbyMode === "join" ? <label className="room-field">Room code<input className="room-code-input" value={code} onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0, 6))} autoComplete="off" spellCheck="false" maxLength={6} pattern="[A-Z2-9]{6}" required placeholder="ABC234" /></label> : <>
           <div className="room-field"><span>Overs per innings</span><div className="segmented-control">{[1, 2, 5].map((value) => <button type="button" key={value} className={overs === value ? "selected" : ""} aria-pressed={overs === value} onClick={() => setOvers(value)}>{value}</button>)}</div></div>
           <div className="room-field"><span>Wickets per side</span><div className="segmented-control">{[1, 3, 5].map((value) => <button type="button" key={value} className={wicketLimit === value ? "selected" : ""} aria-pressed={wicketLimit === value} onClick={() => setWicketLimit(value)}>{value}</button>)}</div></div>
+          <IplMatchup match={setup} onChange={setSetup} online />
         </>}
         <button className="btn room-enter" disabled={multiplayer.busy || !name.trim() || lobbyMode === "join" && code.length !== 6}><Users size={17} />{multiplayer.busy ? "Connecting..." : lobbyMode === "create" ? "Create private room" : "Join match"}<ArrowRight size={17} /></button>
       </fieldset>
@@ -182,17 +188,18 @@ export default function HandMultiplayer({ active, HandSign }) {
       const playerReady = room.ready.includes(side);
       return <div key={side} className={`room-captain ${side}`} data-connected={!!player?.connected}>
         <span className="captain-kit"><Shirt size={25} strokeWidth={1.6} /></span>
-        <div className="captain-identity"><span>{side === "you" ? "HOME / ROOM CREATOR" : "AWAY / TOSS CALLER"}</span><strong>{player?.name || "Waiting for a friend"}{side === seat && <small>YOU</small>}</strong></div>
+        <div className="captain-identity"><span>{teams[side].code} / {side === "you" ? "ROOM CREATOR" : "TOSS CALLER"}</span><strong>{player?.name || "Waiting for a friend"}{side === seat && <small>YOU</small>}</strong></div>
         <span className={`captain-presence ${player?.connected ? "connected" : ""}`}><i />{!player ? "Open seat" : !player.connected ? "Offline" : playerReady ? "Ready" : "Connected"}</span>
       </div>;
     })}</div>}
     <div className="hand-main">
-      <div className="hand-scoreboard">{["you", "computer"].map((side) => <div key={side} className={`hand-score ${side} ${context.batting === side && ["playing", "reveal"].includes(phase) ? "batting" : ""}`}><span className="team-role">{side === "you" ? "HOME XI" : "AWAY XI"}{context.batting === side && ["playing", "reveal"].includes(phase) && <span className="batting-label">BATTING</span>}</span><span><span className="room-player-name">{names[side]}</span>{side === seat && room && <small>YOU</small>}</span><strong aria-label={`${names[side]} score`}>{context.scores[side].runs}<small>/{context.scores[side].wickets}</small></strong><em>{formatOvers(context.scores[side].balls)} overs</em></div>)}<div className="innings-marker">{roundTitle && <span>{roundTitle}</span>}<span>INNINGS</span><strong>0{context.innings}</strong>{context.target != null && <span>TARGET {context.target}</span>}</div></div>
+      <div className="hand-scoreboard">{["you", "computer"].map((side) => <div key={side} style={{ borderColor: teams[side].color }} className={`hand-score ${side} ${context.batting === side && ["playing", "reveal"].includes(phase) ? "batting" : ""}`}><span className="team-role">{names[side]}{side === seat && room && <small>YOU</small>}</span><span>{teams[side].name}{context.batting === side && ["playing", "reveal"].includes(phase) && <span className="batting-label">BATTING</span>}</span><strong aria-label={`${names[side]} score`}>{context.scores[side].runs}<small>/{context.scores[side].wickets}</small></strong><em>{formatOvers(context.scores[side].balls)} overs</em></div>)}<div className="innings-marker">{roundTitle && <span>{roundTitle}</span>}<span>INNINGS</span><strong>0{context.innings}</strong>{context.target != null && <span>TARGET {context.target}</span>}</div></div>
+      {["playing", "reveal"].includes(phase) && <HandPlayers context={context} teams={teams} limits={limits} pending={fieldBusy} />}
       <div className={`hand-arena ${revealing ? "revealing" : ""}`}>
-        <CricketArena active={active} phase={arenaPhase} lastBall={displayedBall} presentedBall={completedBall} revealing={revealing} cameraView={cameraView} motion={animate} batting={context.batting} bowlingLength={lastBall?.length || "good length"} tossStage={toss.stage} tossCoin={context.coin} tossTiming={phase === "toss" ? { ...room.toss, serverOffset: multiplayer.clockOffset } : null} ceremony={ceremony} winner={context.result?.winner} teamNames={names} scoreboard={context} awardTeams={summary.award.map((entry) => entry.side).join(",")} onPresentationComplete={(delivery) => { if (delivery === lastBall && !revealing) setCompletedBall(delivery); }} onCeremonyComplete={(stage) => setCeremony((previous) => previous !== stage ? previous : stage === "victory" ? "handshakes" : stage === "handshakes" ? "award" : previous)} />
-        <div className="arena-heading"><span className="eyebrow">{ceremony === "award" ? "POST-MATCH PRESENTATION" : phase === "toss" ? "THE TOSS / CAPTAINS AT THE CENTRE" : phase === "setup" ? "THE NIGHTFALL ARENA" : phase === "lobby" ? `${room.context.overs} OVERS / ${room.context.wicketLimit} WICKETS` : `${roundTitle ? `${roundTitle} / ` : ""}${context.batting === seat ? "YOUR XI / BATTING" : "YOUR XI / BOWLING"}`}</span><h2>{ceremony === "award" ? `${summary.award.map((entry) => names[entry.side]).join(" & ")} / Player of the Match` : ceremony === "handshakes" ? "Well played." : headline}</h2></div>
+        <CricketArena teams={teams} venue={match.venue} active={active} phase={arenaPhase} lastBall={displayedBall} presentedBall={completedBall} revealing={revealing} cameraView={cameraView} motion={animate} batting={context.batting} bowlingLength={lastBall?.length || "good length"} tossStage={toss.stage} tossCoin={context.coin} tossTiming={phase === "toss" ? { ...room.toss, serverOffset: multiplayer.clockOffset } : null} ceremony={ceremony} winner={context.result?.winner} scoreboard={context} awardTeams={summary.award.map((entry) => entry.side).join(",")} onPresentationComplete={(delivery) => { if (delivery === lastBall && !revealing) setCompletedBall(delivery); }} onCeremonyComplete={(stage) => setCeremony((previous) => previous !== stage ? previous : stage === "victory" ? "handshakes" : stage === "handshakes" ? "award" : previous)} />
+        <div className="arena-heading"><span className="eyebrow">{ceremony === "award" ? "POST-MATCH PRESENTATION" : phase === "toss" ? "THE TOSS / CAPTAINS AT THE CENTRE" : phase === "setup" ? grounds[match.venue].city : phase === "lobby" ? `${room.context.overs} OVERS / ${room.context.wicketLimit} WICKETS` : `${roundTitle ? `${roundTitle} / ` : ""}${context.batting === seat ? "YOUR XI / BATTING" : "YOUR XI / BOWLING"}`}</span><h2>{ceremony === "award" ? `${summary.award.map((entry) => names[entry.side]).join(" & ")} / Player of the Match` : ceremony === "handshakes" ? "Well played." : headline}</h2></div>
         {!["setup", "lobby", "toss", "ready"].includes(phase) && <div className="hand-duel">{["you", "computer"].map((side, index) => <div key={side} className={`hand-player ${side}`}><HandSign value={revealing ? null : displayedBall?.[side]} /><span>{names[side]}<strong>{revealing ? "?" : displayedBall?.[side] || "--"}</strong></span>{index === 0 && <span className="room-vs">VS</span>}</div>)}</div>}
-        <div className="delivery-announcement" role="status" aria-live="polite">{phase === "finished" ? `${resultText} / ${context.result.margin}` : revealing ? "Both numbers are locked" : phase === "reveal" ? fieldBusy ? deliveryLabel(displayedBall) : "Waiting for both players" : phase === "playing" ? locked ? "Your number is locked" : room.locked.includes(opponent) ? "Opponent ready. Your move." : `${names[context.batting]} batting` : phase === "toss" ? toss.announcement : phase === "superOverBreak" ? `Super Over ${(context.superOver || 0) + 1} / ${context.overs === 1 ? 3 : 6} balls per side` : phase === "inningsBreak" ? `${names[context.battingFirst === "you" ? "computer" : "you"]} needs ${context.target} to win` : phase === "lobby" ? room.players.computer ? `${names.you} vs ${names.computer}` : `Room ${room.code} / Waiting for a challenger` : "NIGHTFALL ARENA"}</div>
+        <div className="delivery-announcement" role="status" aria-live="polite">{phase === "finished" ? `${resultText} / ${context.result.margin}` : revealing ? "Both numbers are locked" : phase === "reveal" ? fieldBusy ? deliveryLabel(displayedBall) : "Waiting for both players" : phase === "playing" ? locked ? "Your number is locked" : room.locked.includes(opponent) ? "Opponent ready. Your move." : `${names[context.batting]} batting` : phase === "toss" ? toss.announcement : phase === "superOverBreak" ? `Super Over ${(context.superOver || 0) + 1} / ${context.overs === 1 ? 3 : 6} balls per side` : phase === "inningsBreak" ? `${names[context.battingFirst === "you" ? "computer" : "you"]} needs ${context.target} to win` : phase === "lobby" ? room.players.computer ? `${names.you} vs ${names.computer}` : `Room ${room.code} / Waiting for a challenger` : grounds[match.venue].name}</div>
       </div>
       {room && <>
         <div className="hand-controls">
@@ -211,7 +218,7 @@ export default function HandMultiplayer({ active, HandSign }) {
           {phase === "finished" && <div className="choice-actions"><button className="btn" disabled={!bothConnected || room.rematch.includes(seat)} onClick={() => multiplayer.send("REMATCH")}><RotateCcw size={17} />{room.rematch.includes(seat) ? "Rematch requested" : room.rematch.includes(opponent) ? "Accept rematch" : "Rematch"}</button><button className="btn btn-secondary" onClick={multiplayer.leave}><LogOut size={17} />Leave room</button></div>}
         </div>
         <div className="arena-telemetry"><div><span>{context.target == null ? "FORMAT" : "RUNS NEEDED"}</span><strong>{context.target == null ? context.superOver ? `${limits.balls} BALLS` : `${context.overs} OVERS` : insights.runsNeeded}</strong></div><div><span>BALLS LEFT</span><strong>{insights.ballsLeft}</strong></div><div><span>{context.target == null ? "CURRENT RATE" : "REQUIRED RATE"}</span><strong>{(context.target == null ? insights.currentRate : insights.requiredRate)?.toFixed(1) ?? "--"}</strong></div><div><span>{locked ? "YOUR PICK" : "TURN CLOCK"}</span><strong>{locked ? "LOCKED" : bothConnected && remaining != null ? `${remaining}s` : "--"}</strong></div></div>
-        <HandScorecard key={`${room.matchId}-${context.superOver || 0}`} context={context} summary={summary} phase={arenaPhase} overs={context.overs} awardVisible={ceremony === "award"} names={names} />
+        <HandScorecard teams={teams} key={`${room.matchId}-${context.superOver || 0}`} context={context} summary={summary} phase={arenaPhase} overs={context.overs} awardVisible={ceremony === "award"} names={names} />
         <div className="room-match-details"><div><span className="eyebrow">YOUR MATCH</span><h3>{names[seat]}</h3></div><div><span>Boundaries</span><strong>{insights.boundaries}</strong></div><div><span>Wickets taken</span><strong>{insights.wicketsTaken}</strong></div><div><span>Best scoring streak</span><strong>{insights.bestStreak} balls</strong></div></div>
       </>}
     </div>

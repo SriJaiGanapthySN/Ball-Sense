@@ -31,6 +31,8 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 ### 3. Nightfall 3D Stadium & Adaptive Hand Cricket Engine
 * **Interactive 3D Arena**: A procedural floodlit stadium built with Three.js featuring instanced crowd animation, dynamic floodlight shadows, realistic player rigs, overarm bowling actions, and directional shot gaps.
 * **Detailed Player Avatars**: Hand Cricket and Chase Challenge share articulated cricketers, panelled kits, helmet grilles, gloves, shaped pads and a willow bat with a flat face, sculpted spine and wrapped grip. These are procedural game characters, not photorealistic scans or player likenesses.
+* **IPL matchups**: Choose any two of the ten franchises and play at Wankhede, Eden Gardens, Chepauk, M. Chinnaswamy, Narendra Modi Stadium or HPCA Stadium. These are stylised grounds, with different stands, skylines and colours. The games show common names from representative 2026 XIs, not live selections. The striker, partner and bowler change as play progresses. Hand Cricket's AI profiles are separate from the playing XIs.
+* **Celebrations**: Both games cut to a team-colour stage on boundaries and wickets. Four performers alternate punches, jump and land in formation. The Hand Cricket boundary routine begins after the umpire's signal.
 * **Chase Challenge**: Choose one of nine T20 finishes on Easy, Medium or Hard. Play from the batter's helmet or switch to Broadcast. Pick a shot with the buttons or keys **1** Defend, **2** Rotate, **3** Attack, **4** Go Big, **5** Leave. The blue ring marks the bounce (none for a full toss). The score and next delivery update after the play, and the field map shows the last scoring shot. Reduced motion and the non-3D fallback skip the animation.
 * **Private Online Duels**: Two-player rooms with invite codes and links, server-controlled toss and scoring, hidden locked picks, reconnect support, turn deadlines, and mutually accepted rematches. Solo mode and its saved record remain separate.
 * **Physics & Presentation Realism**: Features reactive fielders with 4.5 unit/sec chase speeds, two-handed keeper gathers, dislodged bails, precommitted $30\%$ overthrow variations, safe direct hits, boundary cheer squads, fireworks, and Man of the Match trophy presentations.
@@ -68,6 +70,7 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 | **Hand Cricket** | **3D Nightfall Arena** | XState rules engine, 3D stadium graphics, adaptive opponent, camera modes, cheer squads, and ceremony cutscenes. |
 | **Chase Challenge** | **3D T20 finishes** | Nine scenarios, five shot choices, a batter's-eye camera, an end-on broadcast camera and full-screen play. |
 | **Dream XI Sim** | **Spin, Draft, Win** | Ratings and full stats for every IPL, WPL, T20I, ODI and Test player, a spin-the-team-and-year draft with a captain pick, and ball-by-ball season simulations with scorecards, awards and title odds. |
+| **IPL Auction** | **Solo or 2-10 owners** | Bid for an eleven against friends and computer owners, name a captain and play a 74-match season with all ten auction teams. |
 | **Guess the Player** | **Daily Puzzle** | One mystery international from the twelve Test nations a day, new at midnight India time (IST). Each guess shows six clues marked green (match), amber (close) or unlit: country, role, batting hand, bowling, age (arrow towards the answer) and clubs. Eight guesses. Results share as a spoiler-free grid with a link straight to the game. Streak, win rate and guess distribution saved in the browser; the server checks every guess so far on each request, so the answer stays hidden until a win or eight different misses. |
 | **Scores Ticker** | **Match Strip** | Click a score for the full scorecard and player of the match. Chase Challenge hides the strip to leave more room for the pitch. |
 
@@ -216,8 +219,8 @@ Open **http://localhost:5173** in your browser. The Vite dev server automaticall
 
 ### Play Hand Cricket With a Friend
 
-1. Open **Hand Cricket > Online 1v1**. Enter a name, choose overs and wickets, and create a private room. The creator is the **Home captain**, wearing blue.
-2. Share the six-character room code or the invite link. Your friend joins as the **Away captain**, wearing yellow. Both screens show the captains, their roles, and their connection/readiness status.
+1. Open **Hand Cricket > Online 1v1**. Enter a name, choose overs, wickets, the two IPL teams and stadium, and create a private room. The creator is the **Home captain**.
+2. Share the six-character room code or the invite link. Your friend joins as the **Away captain**. Both screens show the same teams, venue, captains and connection/readiness status.
 3. Both players select **Ready for toss**. Only the **Away captain** calls **Heads** or **Tails**. Both watch the same server-timed coin flip, landing, and result. Each selects **Continue**, the captains shake hands, and only then can the toss winner choose **Bat first** or **Bowl first**. Both players confirm they are ready to play.
 4. Each player locks a number from 1 to 6. The server reveals neither pending number until both have submitted. Matching numbers take a wicket; otherwise the batter's number scores. The existing five rule is preserved: four batting runs plus one counted no-ball extra, without a free hit.
 5. Both players confirm the innings change. After the result, either can request a rematch; both must accept before the game resets.
@@ -242,6 +245,13 @@ Room sessions use private, randomly generated seat tokens stored in `sessionStor
 
 Solo and multiplayer share the upgraded stadium: covered spectator stands, textured turf, boundary advertising, and in-ground screens displaying the actual team names and scores. A separate broadcast score strip keeps totals clear of the pitch. Broadcast, pitch, and director cameras, reduced motion, sound, and fullscreen remain available.
 
+### Play an IPL Auction
+
+1. Open **IPL Auction**. Choose **Solo** for nine computer opponents, or **Create room** and share the six-character code. Friends select **Join room**, enter the code and claim different franchises. The host starts with 2-10 connected owners. Both modes need the API.
+2. Bid in 1 Cr increments or pass. Each franchise has a **100 Cr virtual purse** for **11 players**: one keeper, five batting slots and five full bowling options, with at most four overseas players. The pool uses each eligible player's latest 2024-26 card. These are quick game rules, not official IPL squad or pricing rules. No real money is involved.
+3. The server reserves 2 Cr per remaining place. Computers bid up to private limits. Uncontested lots resolve automatically; unsold domestic players fill any gaps at base price. **Auto-finish my XI** delegates your remaining bids, not your captain choice. Solo has no bid timer. Online each raise resets a 12-second clock. Refresh the same tab to reconnect; after a minute offline, the computer takes over your bids.
+4. Choose a captain from your XI. In private rooms the highest-rated player is selected after 90 seconds if you don't choose. Once all ten XIs are locked, **Start season** plays 70 league matches, Qualifier 1, the Eliminator, Qualifier 2 and the final. Every owner gets the same squads, captains and seed. Each browser simulates the same season and can reveal matches independently. The original **Dream XI Sim** spin draft remains separate.
+
 **Hosting limits:** This version uses in-memory rooms in **one Uvicorn worker**, with up to 200 rooms and 15-minute inactive-room expiry. Server restarts remove rooms; there are no accounts, public matchmaking, permanent leaderboards, or database-backed match history. No cricket-data API or AI key is needed for multiplayer itself. For internet play, deploy the frontend and backend behind HTTPS with WebSocket upgrades (`wss://`), allow the exact frontend origins in `CORS_ORIGINS`, and apply edge rate/connection limits. Do not expose the Vite development server as a public production service. Multiple workers or persistent rooms require a shared store and coordination, such as Redis.
 
 #### Deployment (Firebase Hosting + Cloud Run, automatic on push)
@@ -253,14 +263,14 @@ One-time setup and settings: [docs/DEPLOY.md](docs/DEPLOY.md).
 The API runs as a single Cloud Run instance with session affinity and a 60-minute request timeout, so the in-memory
 multiplayer rooms and WebSockets work. Its allowed origins (`CORS_ORIGINS`) are set by the workflow to the project's
 `web.app` and `firebaseapp.com` domains. The site is built with `VITE_API_BASE` set to the deployed API URL, so room
-sockets connect straight to Cloud Run (`wss://<service>.run.app/api/hand/rooms/{code}/ws`). Vite's development proxy
+sockets connect straight to Cloud Run (`wss://<service>.run.app/api/{game}/rooms/{code}/ws`, where `game` is `hand` or `auction`). Vite's development proxy
 (`VITE_API_PROXY_TARGET`) only applies to `npm run dev`.
 
 Focused multiplayer verification:
 
 ```powershell
-python -m unittest discover -s tests -p test_hand_multiplayer.py -v
-node --test frontend/src/lib/handMultiplayer.test.js frontend/src/lib/cricketAvatar.test.js
+python -m unittest tests.test_hand_multiplayer tests.test_ipl_auction
+node --test frontend/src/lib/handMultiplayer.test.js frontend/src/lib/cricketAvatar.test.js frontend/src/lib/cricketGames.test.js frontend/src/lib/dreamSeason.test.js
 ```
 
 ---
@@ -311,6 +321,8 @@ python -m src.build_dream_data --download
 python -m src.build_dream_data ipl wpl --no-meta
 ```
 *Output*: Generates `frontend/src/lib/dream/{ipl,wpl,t20i,odi,test}.json` (about 5 MB in total). Raw downloads land in `dataset/cricsheet/` (git-ignored). Cricsheet data is licensed ODC-BY.
+
+After changing the IPL data, run `node frontend/scripts/buildIplGame.js` at the repository root to regenerate `data/ipl_game.json`. Ship this small roster and auction catalogue with both the API and frontend. The catalogue uses 2026 representative XIs and only includes auction cards that qualify as a top-seven batter, a top-seven keeper or a four-over bowler.
 
 Captain records are not in Cricsheet. `--download` also fetches Wikipedia's captain lists (CC BY-SA; the IPL list and each Full Member's Test, ODI and T20I captains), cached in `dataset/cricsheet/_captains.json`, and `src/dream_captains.py` matches them to players by name (an ambiguous name is left unmatched, never guessed). The Women's Premier League has no such list, so its 2023-26 season captains are a small table in that file. Counts can include matches from before the data begins.
 

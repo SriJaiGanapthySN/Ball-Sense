@@ -7,7 +7,55 @@ import { returnTimeline, overthrowFrame, victoryFrame, VICTORY_MS, deliveryRunni
 import { BATTER_HOME, NON_STRIKER_HOME, deliveryBattingEnds, strikerIndexForDelivery } from "./cricketPresentation.js";
 import { DISMISSALS, FIELD_POSITIONS, CATCH_POSITIONS, KEEPER_INDEX, CHEER_MS, TEAM_COLORS, FIELDER_SPEED, CHEER_STAGE_CENTRES, CEREMONY_ORIGIN, inCheerStageBay, shotPlan, chaseFrame, handshakeLineFrame, awardFrame, cheeringTeam, presentationDuration, matchSummary, tossFrame, dismissalFrame, outcomeDuration, runningFrame, samplePresentation } from "./cricketPresentation.js";
 import { opponentPlan, sampleOpponent, training } from "./cricketOpponent.js";
-import { formatOvers, handCricketMachine, handMatchInsights, handInningsLimits, oversToBalls, SCENARIO_PRESETS, scenarioFromMatch, simulateChase, validateScenario } from "./cricketGames.js";
+import { formatOvers, handCricketMachine, handMatchInsights, handInningsLimits, initialHandContext, oversToBalls, SCENARIO_PRESETS, scenarioFromMatch, simulateChase, validateScenario } from "./cricketGames.js";
+import { defaultMatch, handPlayers, inningsPlayers, IPL, matchTeams } from "./iplGame.js";
+import { chasePlayback, cheerPose, cheerProgress } from "./cricketPresentation.js";
+
+test("named batters rotate for singles and overs but not the counted no-ball, then reset each innings and Super Over", () => {
+  const teams = matchTeams(defaultMatch);
+  const context = initialHandContext();
+  const limits = handInningsLimits(context);
+  const read = (side = "you", round = 0) => handPlayers(context, teams, side, round, limits);
+  const opening = read();
+  context.history = [1, 5, 2, 0, 2, 2].map((runs, i) => ({
+    batting: "you", innings: 1, ball: i + 1, runs, batRuns: runs === 5 ? 4 : runs,
+    wicket: i === 3, dismissal: i === 3 ? "runout" : null,
+  }));
+  const end = read();
+  assert.equal(end.striker.name, opening.striker.name);
+  assert.equal(end.partner.name, IPL.players[teams.you.xi[2]].name);
+  assert.deepEqual(end.batters.map((p) => p.runs), [1, 6, 4]);
+  assert.deepEqual(end.bowlers[0], { name: opening.bowler, balls: 6, runs: 12, wickets: 0 });
+  assert.notEqual(end.bowler, opening.bowler);
+  assert.notEqual(read("computer").striker.name, opening.striker.name);
+  assert.deepEqual(read("you", 1), opening);
+  assert.equal(strikerIndexForDelivery(context), 0);
+});
+
+test("a late chase starts with the surviving opener and never introduces a twelfth player", () => {
+  const { you, computer } = matchTeams(defaultMatch);
+  const setup = { startBalls: 114, startWickets: 8 };
+  const deliveries = [115, 116].map((ball) => ({ ball, wicket: true, runs: 0, batRuns: 0, dismissal: "caught" }));
+  const card = inningsPlayers(you, computer, deliveries, setup);
+  assert.deepEqual(card.batters.map((line) => line.name), [0, 9, 10].map((slot) => IPL.players[you.xi[slot]].name));
+  assert.equal(card.bowlers[0].wickets, 2);
+});
+
+test("the cheer starts after the signal or Chase follow-through, and finishes before another delivery", () => {
+  for (const ball of [{ batting: "you", runs: 6 }, { batting: "you", wicket: true, dismissal: "bowled" }]) {
+    const start = outcomeDuration(ball) + (ball.wicket ? 0 : UMPIRE_SIGNAL_MS);
+    assert.equal(cheerProgress(ball, start - 1), null);
+    assert.equal(cheerProgress(ball, start), 0);
+    assert.equal(cheerProgress(ball, start + CHEER_MS), null);
+    const chase = Array.from({ length: 65 }, (_, i) => chasePlayback(ball, i * 100));
+    assert.ok(chase.some((frame) => frame.cheer !== null));
+    assert.ok(chase.filter((frame) => frame.cheer !== null).every((frame) => !frame.bowling && !frame.complete));
+    assert.equal(chase.at(-1).complete, true);
+  }
+  assert.notDeepEqual(cheerPose(0, 0.16, false).hands, cheerPose(2, 0.16, false).hands);
+  assert.ok(cheerPose(1, 0.64, false).jump > 0.2);
+  assert.equal(cheerPose(1, 1, false).hands.every(([, y]) => y > 2), true);
+});
 
 function startGame({ overs = 1, wicketLimit = 1, choice = "bat" } = {}) {
   const actor = createActor(handCricketMachine).start();

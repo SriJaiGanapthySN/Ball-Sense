@@ -16,6 +16,7 @@ const HandCricketTab = lazy(() => import("./components/HandCricketTab.jsx"));
 const BookCricketTab = lazy(() => import("./components/BookCricketTab.jsx"));
 const WhatIfTab = lazy(() => import("./components/WhatIfTab.jsx"));
 const DreamTab = lazy(() => import("./components/DreamTab.jsx"));
+const IplAuctionTab = lazy(() => import("./components/IplAuctionTab.jsx"));
 const GuessPlayerTab = lazy(() => import("./components/GuessPlayerTab.jsx"));
 const FoursTab = lazy(() => import("./components/FoursTab.jsx"));
 const ChaseTab = lazy(() => import("./components/ChaseTab.jsx"));
@@ -30,12 +31,13 @@ const PAGES = {
   bookcricket: { title: "Book Cricket", category: "The Pavilion" },
   whatif: { title: "What If Lab", category: "The Pavilion" },
   dream: { title: "Dream XI Season Sim", category: "The Pavilion" },
+  auction: { title: "IPL Auction", category: "The Pavilion" },
   guess: { title: "Daily Game", category: "The Pavilion" },
   fours: { title: "Cricket Fours", category: "The Pavilion" },
   chase: { title: "Chase Challenge", category: "The Pavilion" },
 };
 
-const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream", "chase"];
+const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream", "auction", "chase"];
 
 // A room invite opens Hand Cricket; a shared page link (?tab=guess) opens that page.
 const firstTab = () => (inviteCode(window.location.search) ? "handcricket" : linkedTab(window.location.search, PAGES) || "home");
@@ -47,7 +49,7 @@ export default function App() {
   const [importedScenario, setImportedScenario] = useState(null);
   const [openMatch, setOpenMatch] = useState(null);
   // The ticker runs everywhere except the 3D/animated games, where a background refresh isn't worth the jank.
-  const live = useLiveMatches(!["handcricket", "bookcricket", "dream", "chase"].includes(tab));
+  const live = useLiveMatches(!["handcricket", "bookcricket", "dream", "auction", "chase"].includes(tab));
 
   function setTab(next) {
     if (!PAGES[next]) return;
@@ -102,6 +104,7 @@ export default function App() {
           <div key="bookcricket" className="content" hidden={tab !== "bookcricket"}>{openedGames.includes("bookcricket") && <BookCricketTab active={tab === "bookcricket"} />}</div>
           <div key="whatif" className="content" hidden={tab !== "whatif"}>{openedGames.includes("whatif") && <WhatIfTab importedScenario={importedScenario} active={tab === "whatif"} />}</div>
           <div key="dream" className="content" hidden={tab !== "dream"}>{openedGames.includes("dream") && <DreamTab />}</div>
+          <div key="auction" className="content" hidden={tab !== "auction"}>{openedGames.includes("auction") && <IplAuctionTab />}</div>
           <div key="chase" className="content" hidden={tab !== "chase"}>{openedGames.includes("chase") && <ChaseTab active={tab === "chase"} />}</div>
           </Suspense>
         </main>

@@ -3,7 +3,8 @@
 import {
   calibrateEnv, enginePlayer, makeEnv, makeRng, oversText, playMatch, prepareTeam, realTargets,
 } from "./dreamMatch.js";
-import { rulesFor, usualXI } from "./dreamRules.js";
+import { orderXI, rulesFor, usualXI, validateXI } from "./dreamRules.js";
+import { IPL } from "./iplGame.js";
 
 export const USER = "user";
 const envs = new WeakMap();
@@ -30,23 +31,47 @@ export function seasonEnv(model, year) {
   return cache.get(year);
 }
 
+function auctionLineups(model, year, auction) {
+  const keys = model.season(year).teams;
+  if (model.id !== "ipl" || year !== IPL.year || !keys.includes(auction.seat)) throw new Error("This auction requires the current IPL data.");
+  const taken = new Set();
+  const lineups = {};
+  for (const key of keys) {
+    const cards = Object.keys(auction.squads[key] || {}).map((pid) => {
+      const entry = IPL.players[pid];
+      const card = entry?.slot && model.card(`${pid}:${entry.year}`);
+      if (!card || taken.has(pid)) throw new Error("An auction player is missing or already belongs to another franchise.");
+      taken.add(pid);
+      return { ...card, player: { ...card.player, name: entry.name, country: entry.country } };
+    });
+    // The server already charged auction prices. Historical spin-card prices do not apply.
+    const verdict = validateXI(cards, { ...rulesFor(model), cap: Infinity });
+    if (!verdict.ok) throw new Error(`${model.teamCode(key)}: ${verdict.errors.join(" ")}`);
+    if (!cards.some((card) => card.pid === auction.captains[key])) throw new Error(`Missing captain for ${model.teamCode(key)}.`);
+    lineups[key] = orderXI(cards);
+  }
+  return lineups;
+}
+
 /**
  * League for a reference season. `user` = { cards, slot (team key to replace), name, captain (player id, optional) } or null
  * for the real league. The captain only gets a "(c)" in scorecards and tables: he does not change how the XI plays.
  * One person, one team: anyone in the user's XI is replaced in the real sides by the next most-used player.
  */
-export function buildLeague(model, year, user = null) {
+export function buildLeague(model, year, user = null, auction = null) {
   const rules = rulesFor(model);
+  const lineups = auction && auctionLineups(model, year, auction);
   const env = seasonEnv(model, year);
   const taken = new Set(user ? user.cards.map((card) => card.pid) : []);
   const teams = model.season(year).teams.map((key) => {
     const isUser = user && key === user.slot;
-    const cards = isUser ? user.cards : usualXI(model, key, year, rules, taken);
-    const players = cards.map((card) => enginePlayer(card, model.players[card.pid]));
-    const captain = isUser ? players.find((player) => player.pid === user.captain) : null;
+    const cards = lineups ? lineups[key] : isUser ? user.cards : usualXI(model, key, year, rules, taken);
+    const players = cards.map((card) => enginePlayer(card, card.player));
+    const captainId = auction ? auction.captains[key] : isUser ? user.captain : null;
+    const captain = players.find((player) => player.pid === captainId);
     if (captain) captain.name = `${captain.name} (c)`;
     return prepareTeam(env, {
-      id: isUser ? USER : key, key, name: isUser ? user.name : model.teamName(key, year), code: isUser ? (user.code || "XI") : model.teamCode(key), user: !!isUser,
+      id: isUser ? USER : key, key, name: isUser ? user.name : model.teamName(key, year), code: isUser ? (user.code || "XI") : model.teamCode(key), user: !!isUser || key === auction?.seat,
       players, captain: captain?.name,
     });
   });

@@ -423,14 +423,15 @@ class HandMultiplayerTransportTests(unittest.TestCase):
     def test_two_websockets_share_results_without_pending_pick_leaks(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from backend.routes import hand_multiplayer as routes
+        from backend.routes import multiplayer as routes
 
         routes.channels.clear()
         routes.attempts.clear()
         app = FastAPI()
         app.include_router(routes.router)
         with TestClient(app) as client:
-            host = client.post("/api/hand/rooms", json={"name": "Host", "overs": 1, "wicketLimit": 1}).json()
+            setup = {"you": "rcb", "computer": "kkr", "venue": "kolkata"}
+            host = client.post("/api/hand/rooms", json={"name": "Host", "overs": 1, "wicketLimit": 1, **setup}).json()
             code = host["code"]
             guest = client.post(f"/api/hand/rooms/{code}/join", json={"name": "Guest"}).json()
             self.assertEqual(client.post(f"/api/hand/rooms/{code}/join", json={"name": "Third"}).status_code, 409)
@@ -440,7 +441,8 @@ class HandMultiplayerTransportTests(unittest.TestCase):
                 with client.websocket_connect(f"/api/hand/rooms/{code}/ws") as guest_socket:
                     guest_socket.send_json({"type": "AUTH", "token": guest["token"]})
                     state = host_socket.receive_json()
-                    guest_socket.receive_json()
+                    self.assertEqual(guest_socket.receive_json()["setup"], setup)
+                    self.assertEqual(state["setup"], setup)
 
                     def send(socket, event, **values):
                         socket.send_json({"type": event, "matchId": state["matchId"], "phase": state["phase"], "turn": state["turn"], **values})
@@ -486,7 +488,7 @@ class HandMultiplayerTransportTests(unittest.TestCase):
     def test_validation_missing_rooms_and_origin_rejection(self):
         from fastapi import FastAPI, WebSocketDisconnect
         from fastapi.testclient import TestClient
-        from backend.routes import hand_multiplayer as routes
+        from backend.routes import multiplayer as routes
 
         routes.channels.clear()
         routes.attempts.clear()
@@ -495,6 +497,8 @@ class HandMultiplayerTransportTests(unittest.TestCase):
         with TestClient(app) as client:
             self.assertEqual(client.post("/api/hand/rooms", json={"name": "", "overs": 1}).status_code, 422)
             self.assertEqual(client.post("/api/hand/rooms", json={"name": "Test", "overs": 10}).status_code, 400)
+            self.assertEqual(client.post("/api/hand/rooms", json={"name": "Test", "you": "csk", "computer": "csk"}).status_code, 400)
+            self.assertEqual(client.post("/api/hand/rooms", json={"name": "Test", "venue": "elsewhere"}).status_code, 400)
             self.assertEqual(client.post("/api/hand/rooms", json={"name": "Test", "call": "heads"}).status_code, 422)
             self.assertEqual(client.post("/api/hand/rooms/ABC234/join", json={"name": "Test"}).status_code, 404)
             with self.assertRaises(WebSocketDisconnect):

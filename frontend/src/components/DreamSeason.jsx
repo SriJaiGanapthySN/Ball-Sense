@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronsRight, Crown, Dices, FastForward, Info, Loader2, Lock, Play, RotateCcw, SkipForward, StepForward, Star, Trophy } from "lucide-react";
 import { fmt, ordinal, oversOf, pct, ROLE_LABEL, signed } from "../lib/dreamFormat.js";
 import { computeTable, leagueFormat, seasonStory } from "../lib/dreamSeason.js";
@@ -271,6 +271,7 @@ const AWARDS = (overs) => [
 ];
 
 export function Awards({ model, result }) {
+  const mine = result.teams.find((team) => team.user)?.id;
   return (
     <div className="dr-cols-2 dr-se-awards">
       {AWARDS(result.overs).map(([key, title, cap, columns, note]) => {
@@ -287,7 +288,7 @@ export function Awards({ model, result }) {
                   </thead>
                   <tbody>
                     {lines.map((line, position) => (
-                      <tr key={line.key} className={line.team === "user" ? "dr-row-user" : ""}>
+                      <tr key={line.key} className={line.team === mine ? "dr-row-user" : ""}>
                         <th scope="row"><span className="dr-se-rank">{position + 1}</span><span className="dr-se-name"><strong>{line.name}</strong><small>{line.teamName}</small></span></th>
                         {columns.map(([label, value], index) => <td key={label} className={`num ${index === 0 ? "dr-se-strong" : ""}`}>{value(line)}</td>)}
                       </tr>
@@ -362,7 +363,8 @@ const SQUAD = [
 ];
 
 export function Squad({ model, result }) {
-  const lines = result.lines.filter((line) => line.team === "user").sort((a, b) => b.points - a.points);
+  const mine = result.teams.find((team) => team.user)?.id;
+  const lines = result.lines.filter((line) => line.team === mine).sort((a, b) => b.points - a.points);
   if (!lines.length) return <div className="dr-empty">No player lines for your XI.</div>;
   const leader = (key) => lines.reduce((top, line) => (line[key] > top[key] ? line : top), lines[0]);
   const badges = (line) => [
@@ -383,7 +385,7 @@ export function Squad({ model, result }) {
         </thead>
         <tbody>
           {lines.map((line) => {
-            const player = model.players[line.pid];
+            const player = { ...model.players[line.pid], name: line.name.replace(/ \(c\)$/, "") };
             return (
               <tr key={line.key}>
                 <th scope="row"><Person player={player} size={28} sub={<>{ROLE_LABEL[player.role]} {badges(line)}</>} /></th>
@@ -400,6 +402,7 @@ export function Squad({ model, result }) {
 
 /** A simulated season: reveal controls, live table, results, bracket, awards, records and the user's player lines. */
 export function Results({ model, result, onOpen, restored = false, onNew }) {
+  const idPrefix = useId();
   const total = result.matches.length;
   const [shown, setShown] = useState(restored ? total : 0);
   const [tab, setTab] = useState("table");
@@ -413,7 +416,7 @@ export function Results({ model, result, onOpen, restored = false, onNew }) {
   const showAll = () => setShown(total);
   const last = result.matches[shown - 1];
   const status = shown === 0 ? `Season not started · ${total} matches` : done ? `Season complete · ${total} matches` : `Match ${shown} of ${total} · ${stageOf(last)}`;
-  const slot = result.teams.find((team) => team.user)?.key;
+  const mine = result.teams.find((team) => team.user);
 
   useEffect(() => { heading.current.focus({ preventScroll: true }); }, []);
   function onTabKey(event) {
@@ -422,14 +425,14 @@ export function Results({ model, result, onOpen, restored = false, onNew }) {
     if (target == null) return;
     event.preventDefault();
     setTab(TABS[target][0]);
-    document.getElementById(`dr-se-tab-${TABS[target][0]}`)?.focus();
+    document.getElementById(`${idPrefix}-tab-${TABS[target][0]}`)?.focus();
   }
 
   return (
-    <section className="dr-panel dr-se-results" aria-labelledby="dr-se-results-title">
+    <section className="dr-panel dr-se-results" aria-labelledby={`${idPrefix}-results-title`}>
       <div className="dr-panel-head">
-        <h3 id="dr-se-results-title" ref={heading} tabIndex={-1}>{result.year} season</h3>
-        <span className="dr-sub">{slot ? `Your XI took the place of ${model.teamName(slot, result.year)}` : ""}{result.teams.find((team) => team.user)?.captain ? ` / captain ${result.teams.find((team) => team.user).captain.replace(" (c)", "")}` : ""}</span>
+        <h3 id={`${idPrefix}-results-title`} ref={heading} tabIndex={-1}>{result.year} season</h3>
+        <span className="dr-sub">{mine?.key && (mine.id === mine.key ? `Your franchise: ${mine.name}` : `Your XI took the place of ${model.teamName(mine.key, result.year)}`)}{mine?.captain && ` / captain ${mine.captain.replace(" (c)", "")}`}</span>
       </div>
       <div className="dr-actions dr-se-controls">
         <button type="button" className="btn" onClick={showAll} disabled={done}><ChevronsRight size={16} aria-hidden="true" />{shown ? "Skip to the end" : "Show the whole season"}</button>
@@ -448,10 +451,10 @@ export function Results({ model, result, onOpen, restored = false, onNew }) {
       {done && <Banner model={model} result={result} onNew={onNew} />}
       <div className="dr-tabs" role="tablist" aria-label="Season views" onKeyDown={onTabKey}>
         {TABS.map(([id, label]) => (
-          <button key={id} id={`dr-se-tab-${id}`} type="button" role="tab" className="dr-tab" aria-selected={tab === id} aria-controls="dr-se-panel" tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
+          <button key={id} id={`${idPrefix}-tab-${id}`} type="button" role="tab" className="dr-tab" aria-selected={tab === id} aria-controls={`${idPrefix}-panel`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
-      <div id="dr-se-panel" role="tabpanel" aria-labelledby={`dr-se-tab-${tab}`}>
+      <div id={`${idPrefix}-panel`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${tab}`}>
         {tab === "table" && <Table model={model} rows={table} format={result.format} overs={result.overs} champion={done ? result.champion : undefined} />}
         {tab === "results" && <ResultsTab model={model} result={result} matches={revealed} onOpen={onOpen} />}
         {tab === "playoffs" && <Playoffs model={model} result={result} shown={shown} table={table} leagueDone={leagueDone} onOpen={onOpen} />}

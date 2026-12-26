@@ -2,8 +2,8 @@ import { CanvasTexture, SRGBColorSpace } from "three";
 import seedrandom from "seedrandom";
 
 // Paint once, in ground coordinates. Camera motion must not move the mowing lines or crease marks.
-export function cricketSurfaces(anisotropy) {
-  const random = seedrandom("nightfall-ground");
+export function cricketSurfaces(anisotropy, venue) {
+  const random = seedrandom(`nightfall-${venue}`);
   function paint(width, height, draw) {
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -18,11 +18,27 @@ export function cricketSurfaces(anisotropy) {
   const sky = paint(3072, 512, (ctx, w, h) => {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, "#060e1a");
-    sky.addColorStop(0.32, "#14263f");
-    sky.addColorStop(0.5, "#8696af");
+    const mountains = venue === "dharamshala";
+    const sunset = venue === "chennai" || venue === "ahmedabad";
+    sky.addColorStop(0.32, mountains ? "#4777ae" : sunset ? "#613c63" : "#14263f");
+    sky.addColorStop(0.5, mountains ? "#c0e3fc" : sunset ? "#ffa475" : "#8696af");
     sky.addColorStop(1, "#1e3240");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
+    if (mountains) {
+      for (let x = -60; x <= w; x += 68) {
+        const peak = 125 + random() * 74;
+        const ridge = (fill, points) => {
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          for (const [dx, dy] of points) ctx.lineTo(x + dx, peak + dy);
+          ctx.fill();
+        };
+        ridge("#47617f", [[-130, 158], [-54, 61], [-37, 55], [0, 0], [55, 62], [63, 59], [151, 159]]);
+        ridge("#cbe0ef", [[-60, 70], [-37, 55], [0, 0], [28, 33], [6, 22], [-13, 63], [-8, 30]]);
+        ridge("#f2fbff", [[0, 0], [55, 62], [25, 41], [39, 65], [0, 18], [-16, 35]]);
+      }
+    }
     for (const [level, color] of [[233, "#495e77"], [260, "#2d465b"], [282, "#172f36"]]) {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -34,18 +50,58 @@ export function cricketSurfaces(anisotropy) {
       ctx.lineTo(w, h);
       ctx.fill();
     }
+    if (venue === "mumbai" || venue === "bengaluru") {
+      for (let x = 0; x < w;) {
+        const width = 10 + random() * 25;
+        const top = 276 - random() ** 2 * (venue === "mumbai" ? 91 : 58);
+        ctx.fillStyle = random() > 0.5 ? "#192c46" : "#203650";
+        ctx.fillRect(x, top, width, 310 - top);
+        ctx.fillRect(x + 4, top - 4, width / 2, 5);
+        for (let y = top + 3; y < 294; y += 5) {
+          for (let dx = 2; dx < width - 2; dx += 4) {
+            if (random() < 0.6) continue;
+            ctx.fillStyle = random() < 0.6 ? "#ffdda2" : "#8bc8f3";
+            ctx.fillRect(x + dx, y, 2, 2);
+          }
+        }
+        x += width + random() * 8;
+      }
+    } else if (venue === "kolkata") {
+      ctx.strokeStyle = "#273049";
+      ctx.lineWidth = 4;
+      for (let x = 0; x < w; x += w / 4) {
+        ctx.beginPath();
+        for (let i = -10; i <= 10; i++) {
+          const top = 244 - 50 * Math.exp(-((Math.abs(i) - 6) ** 2) / 6);
+          ctx.lineTo(x + i * 23, top);
+          ctx.lineTo(x + i * 23 + 11, 258);
+          ctx.lineTo(x + i * 23 + 23, top);
+        }
+        ctx.stroke();
+        ctx.fillStyle = "#ffce72";
+        ctx.fillRect(x - 230, 258, 460, 3);
+      }
+    }
     ctx.fillStyle = "#ffda99";
     for (let i = 0; i < 180; i++) ctx.fillRect(random() * w, 265 + random() * 35, 1.5, 1);
   });
 
   const turf = paint(1024, 1024, (ctx, w, h) => {
     const light = ctx.createRadialGradient(w / 2, h / 2, 80, w / 2, h / 2, w / 2);
-    light.addColorStop(0, "#81b34b");
-    light.addColorStop(0.68, "#5a9c3f");
+    light.addColorStop(0, venue === "dharamshala" ? "#74ba60" : "#81b34b");
+    light.addColorStop(0.68, venue === "kolkata" ? "#419047" : "#5a9c3f");
     light.addColorStop(1, "#2a6d35");
     ctx.fillStyle = light;
     ctx.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 128) {
+    if (venue === "ahmedabad" || venue === "chennai") {
+      ctx.lineWidth = 50;
+      ctx.strokeStyle = "#163d202d";
+      for (let r = 65; r <= w / 2; r += 100) {
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else for (let x = 0; x < w; x += 128) {
       ctx.fillStyle = "#163d2050";
       ctx.fillRect(x + 32, 0, 64, h);
       ctx.fillStyle = "#e2fc961c";
@@ -173,5 +229,26 @@ export function cricketSurfaces(anisotropy) {
       ctx.stroke();
     }
   });
-  return { sky, turf, pitch, willow, grip, tracker };
+  const stage = paint(1024, 512, (ctx, w, h) => {
+    const wash = ctx.createRadialGradient(512, 440, 16, 512, 440, 570);
+    wash.addColorStop(0, "#2c6191");
+    wash.addColorStop(0.65, "#12223b");
+    wash.addColorStop(1, "#06101e");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#b6e8ff24";
+    for (let x = 0; x < w; x += 8) for (let y = 0; y < h; y += 8) ctx.fillRect(x, y, 3, 3);
+    for (const x of [70, 328, 696, 954]) {
+      const beam = ctx.createLinearGradient(0, 485, 0, 100);
+      beam.addColorStop(0, "#b7ecff99");
+      beam.addColorStop(1, "#9ce1ff00");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(x, 490);
+      ctx.lineTo(x * 0.65 + 90, 112);
+      ctx.lineTo(x * 0.65 + 270, 112);
+      ctx.fill();
+    }
+  });
+  return { sky, turf, pitch, willow, grip, tracker, stage };
 }

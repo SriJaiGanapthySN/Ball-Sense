@@ -94,7 +94,35 @@ function fieldPlayer(template, palette, index, resources) {
   return player;
 }
 
-export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet, lip, numberMap, trousers = kit, shoe = white, padded = false, keeper = false, cap = true, index = 0, resources = new Set(), fieldModels }) {
+// Folded foil strips in two material groups, shared by every pom-pom.
+export function createPomGeometry() {
+  const geometry = new THREE.BufferGeometry();
+  const positions = [];
+  const indices = [];
+  for (let i = 0; i < 180; i++) {
+    const y = ((i * 37) % 180 + 0.5) / 90 - 1;
+    const angle = i * 2.399963;
+    const radius = Math.sqrt(1 - y * y);
+    const axis = new THREE.Vector3(Math.sin(angle) * radius, y, Math.cos(angle) * radius);
+    const across = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
+    const length = 0.19 + Math.cos(i * 5) * 0.034;
+    for (let fold = 0; fold <= 3; fold++) {
+      const base = positions.length / 3;
+      const centre = axis.clone().multiplyScalar(length * fold / 3);
+      across.applyAxisAngle(axis, 0.9);
+      for (const edge of [-1, 1]) positions.push(...centre.clone().addScaledVector(across, edge * 0.019 + (fold % 2) * 0.025).toArray());
+      if (fold) indices.push(base - 2, base - 1, base, base, base - 1, base + 1);
+    }
+  }
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.addGroup(0, indices.length / 2, 0);
+  geometry.addGroup(indices.length / 2, indices.length / 2, 1);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet, lip, numberMap, trousers = kit, shoe = white, padded = false, keeper = false, cap = true, cheer = false, index = 0, resources = new Set(), fieldModels }) {
   const printing = numberMap && new THREE.MeshStandardMaterial({ map: numberMap, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 });
   if (printing) resources.add(printing);
   const models = !padded && cap && printing ? fieldModels : null;
@@ -171,6 +199,14 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
   part(torso, loft([[-0.346, 0.217, 0.14], [-0.31, 0.219, 0.141]]), dark);
   part(torso, loft([[0.346, 0.126, 0.098], [0.379, 0.121, 0.09], [0.401, 0.108, 0.084]]), dark);
   tube(torso, [[-0.107, 0.377, -0.049], [0, 0.255, -0.15], [0.107, 0.377, -0.049]], 0.016, trim);
+  if (cheer) {
+    for (const side of [-1, 1]) {
+      for (const [height, surface] of [[0.14, white], [0.08, dark]]) {
+        tube(torso, [[0, height - 0.14, -0.16], [side * 0.14, height - 0.06, -0.133], [side * 0.25, height, -0.054]], 0.027, surface);
+      }
+    }
+    part(torso, loft([[-0.32, 0.22, 0.143], [-0.26, 0.22, 0.146]]), white);
+  }
   if (numberMap) {
     for (const side of [-1, 1]) {
       tube(torso, [[side * 0.12, 0.35, -0.057], [side * 0.226, 0.302, -0.091], [side * 0.227, 0.175, -0.08],
@@ -205,10 +241,25 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     tube(head, [[side * 0.027, 0.048, -0.112], [side * 0.05, 0.053, -0.108], [side * 0.078, 0.045, -0.092]], 0.0045, hair);
     tube(head, [[side * 0.024, 0.034, -0.109], [side * 0.052, 0.038, -0.114], [side * 0.079, 0.029, -0.094]], 0.003, skin);
   }
-  tube(head, [[-0.031, -0.078, -0.106], [0, -0.074, -0.115], [0.031, -0.078, -0.106]], 0.0035, lip);
+  if (cheer) tube(head, [[-0.041, -0.063, -0.106], [0, -0.078, -0.115], [0.041, -0.063, -0.106]], 0.006, lip);
+  else tube(head, [[-0.031, -0.078, -0.106], [0, -0.074, -0.115], [0.031, -0.078, -0.106]], 0.0035, lip);
   tube(head, [[-0.025, -0.084, -0.107], [0, -0.085, -0.112], [0.025, -0.084, -0.107]], 0.003, skin);
   part(head, new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.43), hair, [0, 0.024, 0.012], [0.133, 0.135, 0.118]);
-  if (index % 3 !== 0) {
+  if (cheer) {
+    ellipsoid(head, [0.158, 0.167, 0.132], [0, 0.023, 0.051], hair);
+    part(head, loft([[0.058, 0.14, 0.13], [0.085, 0.13, 0.121]]), kit);
+    for (const side of [-1, 1]) {
+      tube(head, [[side * 0.107, 0.09, -0.052], [side * 0.136, 0, -0.048], [side * 0.142, -0.11, 0.02], [side * 0.115, -0.19, 0.042]], 0.025, hair);
+      ellipsoid(head, [0.063, 0.053, 0.028], [side * 0.058, 0.194, 0.104], white);
+    }
+    ellipsoid(head, [0.042, 0.039, 0.037], [0, 0.178, 0.092], kit);
+    const tail = new THREE.Group();
+    tail.position.set(0, 0.181, 0.155);
+    head.add(tail);
+    const sweep = index % 2 ? -1 : 1;
+    tube(tail, [[0, 0, 0], [sweep * 0.136, -0.07, 0.076], [sweep * 0.173, -0.23, 0.113], [sweep * 0.19, -0.37, 0.082]], 0.059, hair);
+    head.userData.tail = tail;
+  } else if (index % 3 !== 0) {
     for (const side of [-1, 1]) tube(head, [[side * 0.107, -0.048, -0.07], [side * 0.093, -0.108, -0.075], [side * 0.04, -0.139, -0.068], [0, -0.142, -0.073]], 0.007, hair);
     tube(head, [[-0.026, -0.062, -0.119], [0, -0.06, -0.124], [0.026, -0.062, -0.119]], 0.005, hair);
   }
@@ -282,6 +333,10 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     leg.add(knee);
     player.add(leg);
     limb(leg, knee, [[0.055, 0.083, 0.099], [0.015, 0.124, 0.139], [-0.1, 0.128, 0.14], [-0.22, 0.118, 0.125], [-0.34, 0.1, 0.102], [-0.42, 0.088, 0.091], [-0.49, 0.091, 0.097], [-0.57, 0.103, 0.105], [-0.66, 0.103, 0.103], [-0.77, 0.086, 0.085], [-0.88, 0.064, 0.065], [-0.925, 0.063, 0.065]], 0.46);
+    if (cheer) {
+      part(knee, new THREE.CylinderGeometry(0.091, 0.083, 0.063, 16), kit, [0, -0.32, 0]);
+      part(knee, new THREE.CylinderGeometry(0.083, 0.078, 0.02, 16), white, [0, -0.362, 0]);
+    }
     const foot = new THREE.Group();
     foot.position.y = -0.423;
     knee.add(foot);

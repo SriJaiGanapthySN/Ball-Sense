@@ -2,18 +2,13 @@ import copy
 import secrets
 import time
 import uuid
-from dataclasses import dataclass, field
+from src.game_room import GameRoom, IPL, MatchError, Player, RECONNECT_SECONDS
 
 
 SIDES = ("you", "computer")
 TURN_SECONDS = 45
-RECONNECT_SECONDS = 60
-ROOM_SECONDS = 900
 TOSS_STAGE_SECONDS = {"flipping": 2.2, "landed": 0.9, "handshake": 2.0}
-
-
-class MatchError(ValueError):
-    pass
+VENUES = ("mumbai", "kolkata", "chennai", "bengaluru", "ahmedabad", "dharamshala")
 
 
 def other_side(side):
@@ -37,52 +32,28 @@ def innings_limits(context):
     return context["overs"] * 6, context["wicketLimit"]
 
 
-@dataclass
-class Player:
-    name: str
-    token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
-    connected: bool = False
-    disconnected_at: float = field(default_factory=time.time)
-
-
-class Room:
-    def __init__(self, code, name, overs=2, wicket_limit=3, now=None):
+class Room(GameRoom):
+    def __init__(self, code, name, overs=2, wicket_limit=3, now=None, *, you="mi", computer="csk", venue="mumbai"):
         if type(overs) is not int or overs not in (1, 2, 5):
             raise MatchError("Choose 1, 2, or 5 overs.")
         if type(wicket_limit) is not int or wicket_limit not in (1, 3, 5):
             raise MatchError("Choose 1, 3, or 5 wickets.")
-        self.code = code
+        if you not in IPL["teams"] or computer not in IPL["teams"] or you == computer:
+            raise MatchError("Choose two different IPL franchises.")
+        if venue not in VENUES:
+            raise MatchError("Choose an available stadium.")
+        super().__init__(code, "you", name, now)
+        self.setup = {"you": you, "computer": computer, "venue": venue}
         self.call = None
         self.toss_stage = "none"
         self.toss_coin = None
         self.toss_started_at = None
         self.toss_stage_started_at = None
-        self.players = {"you": Player(self.clean_name(name))}
         self.context = initial_context(overs, wicket_limit)
-        self.phase = "lobby"
-        self.match_id = uuid.uuid4().hex
-        self.version = 0
-        self.turn = 0
         self.pending = {}
         self.ready = set()
         self.rematch = set()
-        self.deadline = None
         self.after_reveal = None
-        self.updated_at = time.time() if now is None else now
-        self.players["you"].disconnected_at = self.updated_at
-
-    @staticmethod
-    def clean_name(name):
-        if not isinstance(name, str):
-            raise MatchError("Enter a player name.")
-        cleaned = " ".join(name.split())
-        if not 1 <= len(cleaned) <= 24 or any(ord(char) < 32 for char in cleaned):
-            raise MatchError("Player names must contain 1 to 24 characters.")
-        return cleaned
-
-    def touch(self, now):
-        self.version += 1
-        self.updated_at = now
 
     def join(self, name, now=None):
         if len(self.players) >= 2 or self.phase != "lobby":
@@ -92,14 +63,6 @@ class Room:
         self.players["computer"] = player
         self.touch(now)
         return player
-
-    def authenticate(self, token):
-        if not isinstance(token, str) or not token.isascii():
-            raise MatchError("Your room session is invalid.")
-        for side, player in self.players.items():
-            if secrets.compare_digest(player.token, token):
-                return side
-        raise MatchError("Your room session has expired. Join a new room.")
 
     def connect(self, side, connected, now=None):
         now = time.time() if now is None else now
@@ -318,7 +281,7 @@ class Room:
         return {
             "type": "STATE", "code": self.code, "seat": side, "matchId": self.match_id,
             "version": self.version, "turn": self.turn, "phase": self.phase,
-            "context": copy.deepcopy(self.context), "call": self.call,
+            "context": copy.deepcopy(self.context), "call": self.call, "setup": self.setup.copy(),
             "toss": {"stage": self.toss_stage, "caller": "computer",
                 "startedAt": None if self.toss_started_at is None else int(self.toss_started_at * 1000),
                 "stageStartedAt": None if self.toss_stage_started_at is None else int(self.toss_stage_started_at * 1000),
