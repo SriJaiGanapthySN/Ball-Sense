@@ -1,0 +1,327 @@
+.fours {
+  background: #ffffff;
+  color: #1f1b18;
+  border-radius: 18px;
+  padding: clamp(20px, 4vw, 38px) clamp(14px, 3vw, 32px);
+  font-family: var(--font-body, system-ui), system-ui, sans-serif;
+}
+
+.fours-wrap {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.fours-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.fours-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #1f1b18;
+  font-family: var(--font-body, system-ui), system-ui, sans-serif;
+}
+
+.fours-title span {
+  color: #8c7b70;
+  font-weight: 600;
+}
+
+.fours-subtitle {
+  margin: 0 0 18px;
+  text-align: center;
+  color: #4f463f;
+  font-size: 0.95rem;
+}
+
+.fours-toast {
+  margin: 0 auto 12px;
+  width: fit-content;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #1f1b18;
+  color: #fff;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.fours-solved {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.fours-group {
+  border-radius: 12px;
+  padding: 14px 16px;
+  text-align: center;
+  color: #1f1b18;
+}
+
+.fours-group.tier-0 { background: #f9df6d; }
+.fours-group.tier-1 { background: #a0c35a; }
+.fours-group.tier-2 { background: #b0c4ef; }
+.fours-group.tier-3 { background: #ba81c5; color: #fff; }
+
+.fours-group-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+
+.fours-group-players {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.fours-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.fours-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 82px;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: #f6efe9;
+  color: #1f1b18;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+  user-select: none;
+}
+
+.fours-card:hover:not(:disabled) {
+  background: #efe3d9;
+  transform: translateY(-1px);
+}
+
+.fours-card.selected {
+  background: #5c4b41;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(31, 27, 24, 0.22);
+}
+
+.fours-card .first {
+  font-size: 0.88rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.fours-card .last {
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.fours-bust {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.fours-bust-boxes {
+  display: flex;
+  gap: 8px;
+}
+
+.fours-bust-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1.5px solid #ded5ce;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #b7aba2;
+  background: #fff;
+  transition: all 0.2s ease;
+}
+
+.fours-bust-box.lit {
+  background: #f2563f;
+  border-color: #d33d27;
+  color: #fff;
+}
+
+.fours-bust-caption {
+  font-size: 0.82rem;
+  color: #7c7068;
+}
+
+.fours-actions {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.fours-btn {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1.5px solid #d5cbc4;
+  background: #fff;
+  color: #1f1b18;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.fours-btn:hover:not(:disabled) {
+  background: #f6efe9;
+}
+
+.fours-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fours-btn.submit {
+  background: #ff8e47;
+  border-color: #ff8e47;
+  color: #fff;
+}
+
+.fours-btn.submit:hover:not(:disabled) {
+  background: #f37b30;
+}
+
+.fours-done {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #f6efe9;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fours-record {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #ece3dc;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  text-align: center;
+}
+
+.fours-record dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7c7068;
+}
+
+.fours-record dd {
+  margin: 4px 0 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #1f1b18;
+}
+
+.fours-how-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: 1px solid #ded5ce;
+  border-radius: 999px;
+  background: #f6efe9;
+  color: #4f463f;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fours-how-btn:hover {
+  background: #efe3d9;
+}
+
+.fours-guide {
+  margin-top: 26px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: #f6efe9;
+  color: #1f1b18;
+}
+
+.fours-guide h3 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #1f1b18;
+  font-family: var(--font-body, system-ui), system-ui, sans-serif;
+}
+
+.fours-guide-list {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: #3d352f;
+}
+
+.fours-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fours-tier {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1f1b18;
+}
+
+.fours-tier.tier-0 { background: #f9df6d; }
+.fours-tier.tier-1 { background: #a0c35a; }
+.fours-tier.tier-2 { background: #b0c4ef; }
+.fours-tier.tier-3 { background: #ba81c5; color: #fff; }
+
+@media (max-width: 540px) {
+  .fours-grid {
+    gap: 6px;
+  }
+  .fours-card {
+    min-height: 68px;
+    padding: 6px 4px;
+  }
+  .fours-card .first { font-size: 0.76rem; }
+  .fours-card .last { font-size: 0.82rem; }
+  .fours-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .fours-btn.submit {
+    grid-column: 1 / -1;
+  }
+}

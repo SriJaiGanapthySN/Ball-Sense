@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, X } from "lucide-react";
+import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, ExternalLink, Film, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
 import TeamBadge from "./TeamBadge.jsx";
 import { getMatchDetail } from "../api.js";
 import { countBy, dayLabel, filterMatches, formatLabel, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "../lib/liveMatches.js";
@@ -149,10 +149,114 @@ function AwardBanner({ award }) {
   );
 }
 
+function ballBadge(ball) {
+  if (ball.is_wicket) return { label: "W", cls: "wicket" };
+  if (ball.is_six) return { label: "6", cls: "six" };
+  if (ball.is_four) return { label: "4", cls: "four" };
+  if (ball.is_wide) return { label: `${ball.runs || ""}Wd`, cls: "extra" };
+  if (ball.is_noball) return { label: `${ball.runs || ""}Nb`, cls: "extra" };
+  return { label: String(ball.runs ?? 0), cls: ball.runs ? "run" : "dot" };
+}
+
+function BallByBall({ balls, live }) {
+  if (!balls?.length) {
+    return (
+      <p className="muted">
+        {live
+          ? "Ball-by-ball commentary is not yet available from the live feed for this match — refreshes automatically every minute."
+          : "Ball-by-ball commentary will appear once deliveries are bowled."}
+      </p>
+    );
+  }
+  return (
+    <section className="ball-by-ball" aria-label="Ball-by-ball commentary">
+      <ol className="comm-list">
+        {balls.map((ball, index) => {
+          const badge = ballBadge(ball);
+          return (
+            <li key={ball.id || index} className={`comm-ball ${badge.cls}`}>
+              <div className="comm-over">
+                <strong>{ball.over}</strong>
+                <span className={`comm-badge ${badge.cls}`}>{badge.label}</span>
+              </div>
+              <div className="comm-body">
+                <div className="comm-head">
+                  <strong>{ball.title}</strong>
+                  {ball.home_score && <span className="comm-score">{ball.home_score}</span>}
+                </div>
+                {ball.text && <p>{ball.text}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function formatDuration(seconds) {
+  if (!seconds) return null;
+  const mins = Math.floor(seconds / 60);
+  const secs = String(seconds % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+function MatchVideos({ videos }) {
+  if (!videos?.length) return null;
+  return (
+    <section className="match-videos" aria-label="Match videos">
+      {videos.map((video) => (
+        <article key={video.id} className="match-video-card">
+          {video.mp4 ? (
+            <video controls preload="none" poster={video.thumbnail || undefined} src={video.mp4} />
+          ) : video.thumbnail ? (
+            <img src={video.thumbnail} alt="" loading="lazy" />
+          ) : null}
+          <div className="match-video-body">
+            <div className="match-video-meta">
+              <Film size={13} />
+              <strong>{video.headline}</strong>
+              {video.duration ? <span>{formatDuration(video.duration)}</span> : null}
+            </div>
+            {video.description && <p>{video.description}</p>}
+            {video.url && (
+              <a className="watch-link" href={video.url} target="_blank" rel="noopener noreferrer">
+                Watch on ESPN<ExternalLink size={12} />
+              </a>
+            )}
+          </div>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function WhereToWatch({ info }) {
+  if (!info?.channels?.length && !info?.match_url) return null;
+  return (
+    <section className="watch-box" aria-label="Where to watch">
+      <div className="watch-head"><Tv size={14} /><strong>Where to watch live</strong></div>
+      {info.channels?.length > 0 && (
+        <ul className="watch-list">
+          {info.channels.map((entry) => (
+            <li key={`${entry.region}-${entry.channels}`}><span>{entry.region}</span><strong>{entry.channels}</strong></li>
+          ))}
+        </ul>
+      )}
+      {info.match_url && (
+        <a className="watch-link" href={info.match_url} target="_blank" rel="noopener noreferrer">
+          Live commentary & match centre on ESPNcricinfo<ExternalLink size={13} />
+        </a>
+      )}
+    </section>
+  );
+}
+
 export function MatchDetail({ match, onClose }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [view, setView] = useState(() => (matchState(match) === "live" ? "balls" : "scorecard"));
   const [inningsTab, setInningsTab] = useState("all");
 
   useEffect(() => {
@@ -186,20 +290,40 @@ export function MatchDetail({ match, onClose }) {
         </div>
         {detail?.awards?.map((award) => <AwardBanner key={`${award.award}-${award.player}`} award={award} />)}
         <MatchCard match={current} compact />
+        <WhereToWatch info={detail?.where_to_watch} />
         {current.toss_winner && <p className="match-detail-meta"><Coins size={13} />{current.toss_winner} won the toss and chose to {current.toss_choice}</p>}
         {detail?.notes?.length > 0 && <ul className="match-detail-notes">{detail.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
         {error && <div className="error-banner" role="alert">{error}</div>}
         {!detail && !error && <div className="skeleton-block" role="status" aria-label="Loading scorecard" />}
-        {detail?.scorecard.length > 1 && (
-          <div className="segmented-control innings-tabs" aria-label="Innings">
-            {[["all", "All innings"], ...detail.scorecard.map((innings) => [String(innings.innings), `${innings.batting_team || "Innings"} ${detail.scorecard.filter((other) => other.batting_team === innings.batting_team).length > 1 ? `(${detail.scorecard.filter((other) => other.batting_team === innings.batting_team).indexOf(innings) + 1})` : ""}`.trim()])].map(([value, label]) => (
-              <button key={value} className={inningsTab === value ? "selected" : ""} aria-pressed={inningsTab === value} onClick={() => setInningsTab(value)}>{label}</button>
-            ))}
+        {detail && (live || detail.balls?.length > 0 || detail.scorecard.length > 0 || detail.videos?.length > 0) && (
+          <div className="segmented-control innings-tabs" aria-label="Match view">
+            {(live || detail.balls?.length > 0) && (
+              <button className={view === "balls" ? "selected" : ""} aria-pressed={view === "balls"} onClick={() => setView("balls")}>Ball-by-ball</button>
+            )}
+            <button className={view === "scorecard" || (!live && !detail.balls?.length && view !== "videos") ? "selected" : ""} aria-pressed={view === "scorecard" || (!live && !detail.balls?.length && view !== "videos")} onClick={() => setView("scorecard")}>Scorecard</button>
+            {detail.videos?.length > 0 && (
+              <button className={view === "videos" ? "selected" : ""} aria-pressed={view === "videos"} onClick={() => setView("videos")}>Videos ({detail.videos.length})</button>
+            )}
           </div>
         )}
-        {detail && (detail.scorecard.length
-          ? detail.scorecard.filter((innings) => inningsTab === "all" || String(innings.innings) === inningsTab).map((innings) => <Scorecard key={innings.innings} innings={innings} />)
-          : <p className="muted">{matchState(current) === "upcoming" ? "The scorecard appears once the match starts." : "No scorecard published for this match yet."}</p>)}
+        {detail && view === "videos" && detail.videos?.length > 0 ? (
+          <MatchVideos videos={detail.videos} />
+        ) : detail && view === "balls" && (live || detail.balls?.length > 0) ? (
+          <BallByBall balls={detail.balls} live={live} />
+        ) : (
+          <>
+            {detail?.scorecard.length > 1 && (
+              <div className="segmented-control innings-tabs" aria-label="Innings">
+                {[["all", "All innings"], ...detail.scorecard.map((innings) => [String(innings.innings), `${innings.batting_team || "Innings"} ${detail.scorecard.filter((other) => other.batting_team === innings.batting_team).length > 1 ? `(${detail.scorecard.filter((other) => other.batting_team === innings.batting_team).indexOf(innings) + 1})` : ""}`.trim()])].map(([value, label]) => (
+                  <button key={value} className={inningsTab === value ? "selected" : ""} aria-pressed={inningsTab === value} onClick={() => setInningsTab(value)}>{label}</button>
+                ))}
+              </div>
+            )}
+            {detail && (detail.scorecard.length
+              ? detail.scorecard.filter((innings) => inningsTab === "all" || String(innings.innings) === inningsTab).map((innings) => <Scorecard key={innings.innings} innings={innings} />)
+              : <p className="muted">{matchState(current) === "upcoming" ? "The scorecard appears once the match starts." : "No scorecard published for this match yet."}</p>)}
+          </>
+        )}
         {detail?.officials?.length > 0 && <p className="data-footnote">Officials: {detail.officials.join(", ")}</p>}
         <p className="data-footnote">Source: {detail?.source || "ESPNcricinfo"}. Full scorecard{live ? "; refreshes every minute while live" : ""}.</p>
       </aside>

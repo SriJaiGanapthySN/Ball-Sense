@@ -1,79 +1,154 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Clock, Copy, HelpCircle, Loader2, X } from "lucide-react";
-import PlayerSearchSelect from "./PlayerSearchSelect.jsx";
-import { flagUrl } from "./countryFlags.js";
-import { getGuessPuzzle, submitGuess } from "../api.js";
-import { deductions, formatCountdown, GUESS_STORAGE_KEY, loadGuessRecord, msUntilNextPuzzle, puzzleDay, recordGuess, shareText } from "../lib/guessPlayer.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getGuessPlayers, getGuessPuzzle, submitGuess } from "../api.js";
+import { currentStreak, findPlayers, formatCountdown, GUESS_STORAGE_KEY, initials, loadGuessRecord, msUntilNextPuzzle, puzzleDay, recordGuess, shareText } from "../lib/guessPlayer.js";
 import { pageLink } from "../lib/siteLinks.js";
+import "./GuessPlayer.css";
 
 function readRecord() {
   try { return loadGuessRecord(window.localStorage); } catch { return loadGuessRecord({ getItem: () => null }); }
 }
 
-const NUMBER_TILES = [["age", "Age"], ["debut", "Debut"], ["matches", "Matches"], ["runs", "Runs"], ["wickets", "Wkts"]];
+const ARROWS = { up: "↑", down: "↓" };
+const STATE_WORDS = { hit: "match", near: "close", miss: "miss" };
 
-function range([low, high], format = (value) => value.toLocaleString()) {
-  if (low == null && high == null) return "?";
-  if (low != null && high != null) return low === high ? format(low) : `${format(low)} to ${format(high)}`;
-  return low != null ? `${format(low)}+` : `under ${format(high + 1)}`;
-}
+const EXAMPLE = {
+  name: "Example guess", country: "England", correct: false,
+  tiles: [
+    { clue: "country", label: "Country", value: "England", state: "hit" },
+    { clue: "role", label: "Role", value: "All-rounder", state: "near" },
+    { clue: "bats", label: "Bats", value: "Right", state: "hit" },
+    { clue: "bowls", label: "Bowls", value: "Right-arm fast-medium", state: "near", note: "Both pace" },
+    { clue: "age", label: "Age", value: 24, state: "miss", arrow: "up" },
+    { clue: "clubs", label: "Clubs", value: ["Surrey", "Rajasthan Royals"], shared: ["Rajasthan Royals"], state: "near" },
+  ],
+};
 
-function Over({ guesses, max, won }) {
+function Portrait({ name, photo, className }) {
+  const [broken, setBroken] = useState(false);
   return (
-    <ol className="over" aria-label={`${guesses.length} of ${max} guesses used`}>
-      {Array.from({ length: max }, (_, index) => {
-        const guess = guesses[index];
-        const state = !guess ? "fresh" : guess.correct ? "hit" : "miss";
-        return <li key={index} className={`ball ${state} ${won && guess?.correct ? "winner" : ""}`}><span>{index + 1}</span></li>;
-      })}
-    </ol>
+    <span className={className}>
+      {photo && !broken ? <img src={photo} alt="" loading="lazy" onError={() => setBroken(true)} /> : <span className="gtp-initials">{initials(name)}</span>}
+    </span>
   );
 }
 
-function FeedbackTiles({ feedback }) {
-  if (!feedback) return <span className="tile-row muted">No career data for this player</span>;
+function TileValue({ tile }) {
+  if (tile.clue === "clubs") {
+    if (!tile.value?.length) return <span className="value">None</span>;
+    return <span className="value">{tile.value.map((club) => <span key={club} className={tile.shared?.includes(club) ? "shared" : undefined}>{club}</span>)}</span>;
+  }
+  if (tile.clue === "age") return <span className="value">{tile.value}{tile.arrow ? ` ${ARROWS[tile.arrow]}` : ""}</span>;
+  return <span className="value">{tile.value}</span>;
+}
+
+function Attempt({ guess, animate = true, example = false }) {
   return (
-    <span className="tile-row">
-      <span className={`tile ${feedback.country.match ? "match" : "miss"}`} title="Country">
-        {flagUrl(feedback.country.value, 40) && <img src={flagUrl(feedback.country.value, 40)} alt="" />}{feedback.country.value}
-      </span>
-      <span className={`tile ${feedback.role.match ? "match" : "miss"}`} title="Role">{feedback.role.value}</span>
-      {NUMBER_TILES.filter(([key]) => feedback[key]).map(([key, label]) => {
-        const { value, direction } = feedback[key];
-        if (value == null) return null;
-        const Icon = direction === "higher" ? ArrowUp : direction === "lower" ? ArrowDown : Check;
-        return (
-          <span key={key} className={`tile number ${direction === "same" ? "match" : direction}`} title={direction === "same" ? `${label}: exact` : `${label}: the answer is ${direction}`}>
-            <small>{label}</small>{key === "debut" ? value : value?.toLocaleString()}<Icon size={13} />
-          </span>
-        );
-      })}
-    </span>
+    <li className={`gtp-attempt ${guess.correct ? "solved" : ""} ${animate ? "flip" : ""}`}>
+      <p className="gtp-guessed">
+        {!example && <Portrait className="gtp-mug" name={guess.name} photo={guess.photo} />}
+        <span className="gtp-who-is"><span>{guess.name}</span><span className="gtp-from">{guess.country}</span></span>
+      </p>
+      <ul className="gtp-tiles">
+        {guess.tiles.map((tile) => (
+          <li key={tile.clue} className={`gtp-tile ${tile.state}`} data-clue={tile.clue}>
+            <span className="label">{tile.label}</span>
+            <TileValue tile={tile} />
+            {tile.note && <span className="note">{tile.note}</span>}
+            <span className="gtp-vh">, {STATE_WORDS[tile.state]}</span>
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+function PlayerFinder({ players, exclude, placeholder, busy, onPick }) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [open, setOpen] = useState(false);
+  const matches = useMemo(() => findPlayers(players, query, exclude), [players, query, exclude]);
+  const showList = open && query.trim() !== "";
+
+  function pick(player) {
+    if (busy) return;
+    setQuery("");
+    setOpen(false);
+    onPick(player);
+  }
+
+  function onKeyDown(event) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setOpen(true);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((index) => (matches.length ? (index + step + matches.length) % matches.length : 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (showList && matches[active]) pick(matches[active]);
+    } else if (event.key === "Escape") {
+      setOpen(false);
+    }
+  }
+
+  return (
+    <div className="gtp-add">
+      <label className="gtp-vh" htmlFor="gtp-find">Guess a player</label>
+      <input id="gtp-find" className="gtp-find" type="search" placeholder={placeholder} autoComplete="off" spellCheck={false}
+        role="combobox" aria-expanded={showList} aria-controls="gtp-found" aria-autocomplete="list" aria-busy={busy}
+        aria-activedescendant={showList && matches[active] ? `gtp-found-${active}` : undefined}
+        value={query} onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
+        onKeyDown={onKeyDown} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} />
+      {showList && (
+        <ul className="gtp-found" id="gtp-found" role="listbox" aria-label="Players">
+          {matches.length ? matches.map((player, index) => (
+            <li key={player.id} id={`gtp-found-${index}`} role="option" aria-selected={index === active}
+              onMouseDown={(event) => { event.preventDefault(); pick(player); }} onMouseEnter={() => setActive(index)}>
+              <b>{player.name}</b><span className="gtp-dim">{player.country} · born {player.born}</span>
+            </li>
+          )) : <li className="none">No player by that name</li>}
+        </ul>
+      )}
+    </div>
   );
 }
 
 export default function GuessPlayerTab() {
   const [puzzle, setPuzzle] = useState(null);
+  const [players, setPlayers] = useState(null);
   const [record, setRecord] = useState(readRecord);
-  const [guess, setGuess] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [party, setParty] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const howRef = useRef(null);
 
   useEffect(() => {
     getGuessPuzzle().then(setPuzzle).catch((failure) => setError(failure.message));
+    getGuessPlayers().then(setPlayers).catch((failure) => setError(failure.message));
+  }, []);
+
+  // Saved after every change; another tab playing the same game updates this one rather than racing it.
+  useEffect(() => {
+    try { window.localStorage.setItem(GUESS_STORAGE_KEY, JSON.stringify(record)); } catch { /* progress just won't persist */ }
+  }, [record]);
+  useEffect(() => {
+    const sync = (event) => { if (event.key === GUESS_STORAGE_KEY) setRecord(readRecord()); };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, []);
 
   const game = puzzle ? record.games[puzzle.day] : null;
-  const guesses = game?.guesses || [];
-  const known = useMemo(() => deductions(guesses), [guesses]);
-  const inProgress = guesses.length > 0 && !game?.finished;
-  const newPlayerReady = Boolean(puzzle) && puzzleDay(now) > puzzle.day;
+  const guesses = useMemo(() => game?.guesses || [], [game]);
+  const guessedIds = useMemo(() => guesses.map((guess) => guess.id), [guesses]);
+  const finished = Boolean(game?.finished);
+  const inProgress = guesses.length > 0 && !finished;
+  const today = puzzleDay(now);
+  const newPlayerReady = Boolean(puzzle) && today > puzzle.day;
+  const maxGuesses = puzzle?.max_guesses || 8;
 
-  // At midnight India time the next player starts and loads by itself (retrying for a few minutes in case this clock
-  // runs ahead of the server's). A game still being played is left alone so it can be finished; one finished after
-  // midnight keeps its result on screen and offers "Play today's player" instead.
+  // At midnight India time the next player loads by itself (retrying for a few minutes in case this clock runs ahead
+  // of the server's). A game still being played is left alone so it can be finished.
   useEffect(() => {
     if (!puzzle || inProgress || puzzleDay() > puzzle.day) return undefined;
     let timer;
@@ -85,26 +160,24 @@ export default function GuessPlayerTab() {
   }, [puzzle, inProgress]);
 
   useEffect(() => {
-    if (!game?.finished) return undefined;
+    if (!finished) return undefined;
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
-  }, [game?.finished]);
+  }, [finished]);
 
-  async function handleGuess(event) {
-    event.preventDefault();
-    if (!guess || busy || game?.finished) return;
-    if (guesses.some((previous) => (previous.key || previous.name) === guess)) {
+  async function guessPlayer(player) {
+    if (!puzzle || busy || finished) return;
+    if (guessedIds.includes(player.id)) {
       setError("You've already tried that player.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const result = await submitGuess({ day: puzzle.day, guess, attempt: guesses.length + 1 });
-      const next = recordGuess(record, puzzle.day, guess, result);
-      setRecord(next);
-      try { window.localStorage.setItem(GUESS_STORAGE_KEY, JSON.stringify(next)); } catch { /* progress just won't persist */ }
-      setGuess("");
+      const day = puzzle.day;
+      const result = await submitGuess({ day, guesses: [...guessedIds, player.id] });
+      setRecord((previous) => recordGuess(previous, day, result));
+      if (result.correct) setParty(true);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -114,11 +187,12 @@ export default function GuessPlayerTab() {
 
   function playToday() {
     setError(null);
+    setParty(false);
     getGuessPuzzle().then(setPuzzle).catch((failure) => setError(failure.message));
   }
 
   async function share() {
-    const text = shareText(puzzle.number, game, puzzle.max_guesses, pageLink(window.location, "guess"));
+    const text = shareText(puzzle.number, game, maxGuesses, pageLink(window.location, "guess"));
     // Phones get the share sheet (WhatsApp and friends); elsewhere the result is copied.
     if (navigator.share && window.matchMedia?.("(pointer: coarse)").matches) {
       try { await navigator.share({ text }); return; } catch (failure) { if (failure?.name === "AbortError") return; }
@@ -131,105 +205,130 @@ export default function GuessPlayerTab() {
   }
 
   const answer = game?.answer;
-  const countryFlag = flagUrl(answer?.country || known.country || "", 80);
+  const streak = currentStreak(record, today);
+  const most = Math.max(1, ...Object.values(record.distribution));
 
   return (
-    <div className={`guess-page ${game?.finished && game.won ? "celebrate" : ""}`}>
-      <header className="guess-hero">
-        <div>
-          <span className="kicker">Daily game / No. {puzzle?.number ?? "--"}</span>
-          <h2><em>Guess</em> the player</h2>
-          <p>One current international a day, no clues. Every miss is scored against the mystery player and tells you which way to look.</p>
-        </div>
-        {puzzle && <Over guesses={guesses} max={puzzle.max_guesses} won={game?.won} />}
-      </header>
+    <div className={`gtp ${party ? "party" : ""}`}>
+      <div className="gtp-wrap">
+        <header className="gtp-head">
+          <p className="gtp-eyebrow"><span>Games</span></p>
+          <h2 className="gtp-title">Guess the player</h2>
+          <button type="button" className="gtp-how-link" onClick={() => howRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>How to play</button>
+        </header>
 
-      <div className="guess-layout">
-        <div className="guess-main">
-          <section className={`mystery-card ${answer ? "revealed" : ""} ${game?.finished ? (game.won ? "won" : "lost") : ""}`} aria-label="Mystery player">
-            <div className="mystery-portrait">
-              {answer?.image_url ? <img src={answer.image_url} alt={answer.player} /> : <span className="silhouette" aria-hidden="true">?</span>}
-              {countryFlag && <img className="mystery-flag" src={countryFlag} alt="" />}
-            </div>
-            <div className="mystery-body">
-              <span className="kicker">{answer ? (game.won ? `Out! Got it in ${guesses.length}` : "Not out. The answer was") : "Scouting report"}</span>
-              <h3>{answer ? answer.player : guesses.length ? "Closing in" : "Unknown player"}</h3>
-              <dl className="scouting">
-                <div className={answer || known.country ? "known" : ""}><dt>Country</dt><dd>{answer?.country || known.country || (known.notCountries.length ? `Not ${known.notCountries.join(", ")}` : "?")}</dd></div>
-                <div className={answer || known.role ? "known" : ""}><dt>Role</dt><dd>{answer?.role || known.role || (known.notRoles.length ? `Not ${known.notRoles.join(" or ")}` : "?")}</dd></div>
-                <div><dt>Age</dt><dd>{answer ? (answer.age ?? "?") : range(known.age, String)}</dd></div>
-                <div><dt>Debut</dt><dd>{answer ? answer.debut : range(known.debut, String)}</dd></div>
-                <div><dt>Matches</dt><dd>{answer ? answer.matches : range(known.matches)}</dd></div>
-                <div><dt>Runs</dt><dd>{answer ? answer.runs.toLocaleString() : range(known.runs)}</dd></div>
-                <div><dt>Wickets</dt><dd>{answer ? answer.wickets : range(known.wickets)}</dd></div>
-              </dl>
-              {game?.finished && (
-                <div className="mystery-actions">
-                  <button className="pill-button primary" onClick={share}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Share result"}</button>
-                  {newPlayerReady
-                    ? <button className="pill-button" onClick={playToday}><Clock size={15} />Play today's player</button>
-                    : <span className="next-puzzle"><Clock size={15} />Next player in <strong>{formatCountdown(msUntilNextPuzzle(now))}</strong></span>}
-                </div>
-              )}
-            </div>
-            {game?.won && <span className="confetti" aria-hidden="true">{Array.from({ length: 14 }, (_, index) => <i key={index} style={{ "--i": index }} />)}</span>}
-          </section>
-
-          {!game?.finished && puzzle && (
-            <form className="guess-form" onSubmit={handleGuess}>
-              <PlayerSearchSelect label={`Your guess / ${puzzle.max_guesses - guesses.length} left`} value={guess} onChange={setGuess} activeOnly />
-              <button className="pill-button primary" type="submit" disabled={!guess || busy}>{busy ? <Loader2 size={15} className="spin" /> : null}Bowl it</button>
-            </form>
-          )}
-          {!puzzle && !error && <div className="skeleton-block" role="status" aria-label="Loading puzzle" />}
-          {error && <div className="error-banner" role="alert">{error}</div>}
-
-          {guesses.length > 0 && (
-            <section className="guess-history" aria-label="Your guesses">
-              <div className="guess-history-head"><span>Guess</span><span>Country / Role / Age / Debut / Matches / Runs / Wickets</span></div>
-              <ol>
-                {guesses.map((entry, index) => (
-                  <li key={entry.name} className={entry.correct ? "hit" : "miss"} style={{ "--delay": `${index * 30}ms` }}>
-                    <span className="guess-who">
-                      <em>{index + 1}</em>
-                      {entry.image ? <img src={entry.image} alt="" /> : <span className="guess-avatar">{entry.correct ? <Check size={14} /> : <X size={14} />}</span>}
-                      <strong>{entry.name.replace(/\s*\([^)]*\)$/, "")}</strong>
-                    </span>
-                    {entry.correct ? <span className="tile-row"><span className="tile match wide"><Check size={14} />That's the one</span></span> : <FeedbackTiles feedback={entry.feedback} />}
-                  </li>
-                ))}
-              </ol>
-              <p className="tile-legend"><span className="tile match">Match</span><span className="tile miss">No match</span><span className="tile number higher">Answer is higher<ArrowUp size={12} /></span><span className="tile number lower">Answer is lower<ArrowDown size={12} /></span></p>
-            </section>
-          )}
-        </div>
-
-        <aside className="guess-aside">
-          <section className="record-card" aria-label="Your record">
-            <h3>Your record</h3>
-            <dl>
-              <div><dt>Played</dt><dd>{record.played}</dd></div>
-              <div><dt>Win %</dt><dd>{record.played ? Math.round((record.won / record.played) * 100) : 0}</dd></div>
-              <div><dt>Streak</dt><dd>{record.streak}</dd></div>
-              <div><dt>Best</dt><dd>{record.best}</dd></div>
-            </dl>
-            <div className="distribution" aria-label="Guess distribution">
-              {Array.from({ length: puzzle?.max_guesses || 8 }, (_, index) => index + 1).map((count) => {
-                const value = record.distribution[count] || 0;
-                const max = Math.max(1, ...Object.values(record.distribution));
-                return <div key={count} className={game?.won && guesses.length === count ? "today" : ""}><span>{count}</span><i style={{ width: `${Math.max(8, (value / max) * 100)}%` }}>{value}</i></div>;
+        <section className="gtp-stage gtp-marquee" aria-label="Today's puzzle">
+          <div className="gtp-plate"><span className="gtp-tag">Puzzle</span><span className="gtp-num">{puzzle?.number ?? "–"}</span></div>
+          <div className="gtp-used">
+            <span className="gtp-tag">Guesses</span>
+            <ol className="gtp-bulbs" aria-label={`${guesses.length} of ${maxGuesses} guesses used`}>
+              {Array.from({ length: maxGuesses }, (_, index) => {
+                const guess = guesses[index];
+                return <li key={index} className={`gtp-bulb ${guess ? (guess.correct ? "win" : "red") : ""}`} style={{ "--n": index }} />;
               })}
+            </ol>
+          </div>
+        </section>
+
+        {!puzzle || !players ? (
+          !error && <div className="gtp-loading" role="status" aria-label="Loading today's puzzle" />
+        ) : !finished && newPlayerReady ? (
+          <section className="gtp-stage gtp-done">
+            <p className="gtp-verdict">Today's new player is ready</p>
+            <div className="gtp-after">
+              <button type="button" className="gtp-pill lit" onClick={playToday}>Play today's player</button>
             </div>
           </section>
-          <section className="how-card">
-            <h3><HelpCircle size={16} />How it works</h3>
-            <ul>
-              <li>Every answer is a current international, so only active players are suggested. Eight balls, one over.</li>
-              <li>Each miss scores your player against the mystery one: green matches, arrows point to the answer.</li>
-              <li>A new player at 12:00 am India time (IST), the same for everyone. Figures cover ODIs and T20Is, 2003 to 2024.</li>
-            </ul>
+        ) : !finished && (
+          <PlayerFinder players={players} exclude={guessedIds} busy={busy} onPick={guessPlayer}
+            placeholder={`Guess ${guesses.length + 1} of ${maxGuesses}`} />
+        )}
+        {error && <p className="gtp-error" role="alert">{error}</p>}
+
+        {finished && (
+          <section className={`gtp-stage gtp-done ${game.won ? "won" : "lost"}`} aria-live="polite">
+            {answer && (
+              <div className="gtp-reveal">
+                <Portrait className="gtp-face" name={answer.name} photo={answer.photo} />
+                <div className="gtp-who">
+                  <p className="gtp-verdict">{game.won ? `Got him in ${guesses.length}` : "Out of guesses. It was"}</p>
+                  <p className="gtp-name">{answer.name}</p>
+                  <p className="gtp-dim">{[answer.country, answer.role, answer.age != null ? `${answer.age} years old` : null].filter(Boolean).join(" · ")}</p>
+                </div>
+              </div>
+            )}
+            <div className="gtp-after">
+              <button type="button" className="gtp-pill" onClick={share}>{copied ? "Copied" : "Share"}</button>
+              {newPlayerReady
+                ? <button type="button" className="gtp-pill lit" onClick={playToday}>Play today's player</button>
+                : <p className="gtp-dim">Next player in <strong>{formatCountdown(msUntilNextPuzzle(now))}</strong></p>}
+            </div>
           </section>
-        </aside>
+        )}
+
+        <ol className="gtp-tries" aria-label="Your guesses">
+          {[...guesses].reverse().map((guess) => <Attempt key={guess.id} guess={guess} />)}
+        </ol>
+
+        <section className="gtp-stage gtp-mine" aria-labelledby="gtp-record-head">
+          <h2 id="gtp-record-head">Your record</h2>
+          <p className="gtp-kept">Kept in this browser, on this device.</p>
+          <dl className="gtp-record">
+            <div><dt>Played</dt><dd>{record.played}</dd></div>
+            <div><dt>Won</dt><dd>{record.played ? `${Math.round((record.won / record.played) * 100)}%` : "–"}</dd></div>
+            <div><dt>Streak</dt><dd>{streak}</dd></div>
+            <div><dt>Best streak</dt><dd>{record.best}</dd></div>
+          </dl>
+          <h3 className="gtp-spread-head">Guesses to win</h3>
+          <ol className="gtp-spread">
+            {Array.from({ length: maxGuesses }, (_, index) => index + 1).map((count) => {
+              const value = record.distribution[count] || 0;
+              const isToday = game?.won && guesses.length === count;
+              return (
+                <li key={count} className={isToday ? "today" : value ? "some" : ""}>
+                  <span className="n">{count}</span>
+                  <span className="bar"><span className="fill" style={{ "--w": value / most }} />{value}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section className="gtp-how" ref={howRef} aria-labelledby="gtp-how-head">
+          <h2 id="gtp-how-head">How to play</h2>
+          <ol className="gtp-tries gtp-example" aria-label="An example guess"><Attempt guess={EXAMPLE} animate={false} example /></ol>
+          <ul className="gtp-key">
+            <li><span className="gtp-swatch hit" aria-hidden="true" />Same country and batting hand.</li>
+            <li><span className="gtp-swatch near" aria-hidden="true" />Close: he's a specialist rather than an all-rounder, bowls pace but not right-arm fast-medium, and plays for Rajasthan Royals but not Surrey.</li>
+            <li><span className="gtp-swatch" aria-hidden="true" />Off: he's older than 24, as the arrow shows.</li>
+          </ul>
+          <div className="gtp-faq">
+            <div>
+              <h3>How do you play Guess the player?</h3>
+              <p>Type a men's international cricketer's name and pick him from the list. Each guess shows six clues about him: country, role, batting hand, bowling, age and clubs, each marked against the day's player. Use them to narrow it down. You have {maxGuesses} guesses.</p>
+            </div>
+            <div>
+              <h3>What do the colours mean?</h3>
+              <p>Green is a match. Amber is close: a role that shares a skill (an all-rounder beside a batter or a bowler, a wicketkeeper beside a batter), the same kind of bowling (both pace or both spin, whichever arm), or at least one club in common, with the clubs you share lit green and the rest struck out. An unlit tile is a miss. Age is green only for the same age; otherwise the arrow points to the day's player: ↑ means he's older than your guess, ↓ younger.</p>
+            </div>
+            <div>
+              <h3>Who can the answer be?</h3>
+              <p>A current men's international from one of the twelve Test nations: Afghanistan, Australia, Bangladesh, England, India, Ireland, New Zealand, Pakistan, South Africa, Sri Lanka, West Indies and Zimbabwe. He has played at least 25 internationals since 2018 and one in the past year or so. You can guess any of more than a thousand men who have played for those nations since 2018, and each one shows his clues.</p>
+            </div>
+            <div>
+              <h3>When is there a new player?</h3>
+              <p>Every day at midnight India time (IST). Everyone gets the same player on the same date.</p>
+            </div>
+            <div>
+              <h3>How do streaks work?</h3>
+              <p>Your streak counts the days in a row you've found the player. Miss a day, or run out of guesses, and it goes back to nought. Your record stays in this browser, so it won't follow you to another phone or computer.</p>
+            </div>
+            <div>
+              <h3>Where do the clues come from?</h3>
+              <p>Cricsheet's records of every men's Test, ODI and T20 international since 2018 (Wikipedia's for Afghanistan, whose matches Cricsheet holds back), and ESPNcricinfo's player profiles for batting hand, bowling style and age. Role comes from how often a player bats and bowls for his side: a bowler bowls a fair share of the overs, a batter averages over 22 and an all-rounder does both. Bowling shows only for players who bowl, so a batter who sends down the odd over shows as not bowling. Clubs are the last four club sides he has played for.</p>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );

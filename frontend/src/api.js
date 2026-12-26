@@ -52,4 +52,8 @@ export const getDashboardTeamPerformance = (team = "") => request(`/dashboard/te
 export const getDashboardTeams = () => request("/dashboard/teams");
 
 export const getGuessPuzzle = () => request("/games/guess-player");
+export const getGuessPlayers = () => request("/games/guess-player/players");
 export const submitGuess = (payload) => request("/games/guess-player/guess", { method: "POST", body: JSON.stringify(payload) });
+
+export const getFoursPuzzle = () => request("/games/fours");
+export const submitFoursGuess = (payload) => request("/games/fours/guess", { method: "POST", body: JSON.stringify(payload) });

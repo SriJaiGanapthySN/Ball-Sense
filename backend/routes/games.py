@@ -1,22 +1,30 @@
 """Daily games (Guess the Player)."""
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from src import daily_game
+from src import daily_game, fours_game
 
 router = APIRouter(prefix="/api/games", tags=["games"])
 
 
 class GuessRequest(BaseModel):
     day: date
-    guess: str = Field(min_length=1, max_length=120)
-    attempt: int = Field(ge=1, le=daily_game.MAX_GUESSES)
+    # Every guess so far, oldest first, so the server can check the whole game rather than trust a guess count.
+    guesses: list[str] = Field(min_length=1, max_length=daily_game.MAX_GUESSES)
+
+
+class FoursGuessRequest(BaseModel):
+    day: date
+    guess: list[str] = Field(min_length=4, max_length=4)
+    solved: list[str] = Field(default_factory=list, max_length=16)
+    misses: int = Field(default=0, ge=0, le=fours_game.MAX_MISSES)
 
 
 def _check_day(day: date) -> None:
-    if abs((day - daily_game.today()).days) > 1:
+    # Only today's puzzle is playable; past and future days are rejected.
+    if day != daily_game.today():
         raise HTTPException(400, "That puzzle is not available.")
 
 
@@ -27,8 +35,31 @@ def guess_player(response: Response):
     return daily_game.public_puzzle(daily_game.today())
 
 
+@router.get("/guess-player/players")
+def guess_player_players(response: Response):
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return daily_game.guessable_players()
+
+
 @router.post("/guess-player/guess")
 def guess_player_answer(req: GuessRequest):
-    # The client sends its own puzzle day so a game started just before midnight IST can finish.
     _check_day(req.day)
-    return daily_game.check_guess(req.day, req.guess, req.attempt)
+    try:
+        return daily_game.check_guesses(req.day, req.guesses)
+    except daily_game.GuessError as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@router.get("/fours")
+def fours_puzzle(response: Response):
+    response.headers["Cache-Control"] = f"public, max-age={min(300, daily_game.seconds_until_next_puzzle())}"
+    return fours_game.public_puzzle(daily_game.today())
+
+
+@router.post("/fours/guess")
+def fours_guess(req: FoursGuessRequest):
+    _check_day(req.day)
+    try:
+        return fours_game.check_guess(req.day, req.guess, req.solved, req.misses)
+    except fours_game.FoursError as error:
+        raise HTTPException(400, str(error)) from error

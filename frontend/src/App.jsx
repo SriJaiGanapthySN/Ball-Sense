@@ -17,6 +17,7 @@ const BookCricketTab = lazy(() => import("./components/BookCricketTab.jsx"));
 const WhatIfTab = lazy(() => import("./components/WhatIfTab.jsx"));
 const DreamTab = lazy(() => import("./components/DreamTab.jsx"));
 const GuessPlayerTab = lazy(() => import("./components/GuessPlayerTab.jsx"));
+const FoursTab = lazy(() => import("./components/FoursTab.jsx"));
 
 const PAGES = {
   home: { title: "Match Centre", category: "Your cricket workspace" },
@@ -29,6 +30,7 @@ const PAGES = {
   whatif: { title: "What If Lab", category: "The Pavilion" },
   dream: { title: "Dream XI Season Sim", category: "The Pavilion" },
   guess: { title: "Daily Game", category: "The Pavilion" },
+  fours: { title: "Cricket Fours", category: "The Pavilion" },
 };
 
 const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream"];
@@ -91,6 +93,7 @@ export default function App() {
               {tab === "compare" && <PlayerComparisonTab />}
               {tab === "dashboard" && <DashboardTab />}
               {tab === "guess" && <GuessPlayerTab />}
+              {tab === "fours" && <FoursTab />}
             </div>
           ) : null}
           <div key="handcricket" className="content" hidden={tab !== "handcricket"}>{openedGames.includes("handcricket") && <HandCricketTab active={tab === "handcricket"} />}</div>

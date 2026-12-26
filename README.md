@@ -66,7 +66,7 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 | **What If Lab** | **Monte Carlo Chase Lab** | 10,000 matched simulations, interactive scenario controls, user prediction challenges, and score progression charts. |
 | **Hand Cricket** | **3D Nightfall Arena** | XState rules engine, 3D stadium graphics, adaptive opponent, camera modes, cheer squads, and ceremony cutscenes. |
 | **Dream XI Sim** | **Spin, Draft, Win** | Ratings and full stats for every IPL, WPL, T20I, ODI and Test player, a spin-the-team-and-year draft with a captain pick, and ball-by-ball season simulations with scorecards, awards and title odds. |
-| **Guess the Player** | **Daily Puzzle** | One current international a day, new at midnight India time (IST), no clues: every wrong guess is scored against the answer (country, role, age, debut, matches, runs, wickets), eight guesses. Results share with a link straight to the game. Streak, win rate and guess distribution saved in the browser; answers stay server-side until the game ends. |
+| **Guess the Player** | **Daily Puzzle** | One mystery international from the twelve Test nations a day, new at midnight India time (IST). Each guess shows six clues marked green (match), amber (close) or unlit: country, role, batting hand, bowling, age (arrow towards the answer) and clubs. Eight guesses. Results share as a spoiler-free grid with a link straight to the game. Streak, win rate and guess distribution saved in the browser; the server checks every guess so far on each request, so the answer stays hidden until a win or eight different misses. |
 | **Scores Ticker** | **Always-On Strip** | Live scores, the latest results and the next fixtures run under every page header; click any score for the full scorecard and player of the match. |
 
 ---
@@ -117,7 +117,8 @@ Cricket/
 │   ├── build_dream_data.py     # Cricsheet JSON -> compact Dream XI data for 5 competitions
 │   ├── build_player_bios.py    # Everyday names, birth dates & roles (Wikipedia + Cricinfo) -> data/player_bios.json
 │   ├── live_scores.py          # Keyless ESPN live feed + scorecards, normalised & cached
-│   ├── daily_game.py           # Guess the Player: daily pick, guess feedback and answer checking
+│   ├── build_guess_players.py  # Guess the Player data (Cricsheet + Wikipedia + ESPNcricinfo) -> data/guess_players.json
+│   ├── daily_game.py           # Guess the Player: daily pick, clue tiles and answer checking
 │   ├── dream_captains.py       # Wikipedia captain lists -> matches captained per player (Dream XI)
 │   ├── player_stats.py         # Player search, profile canonicalization & stats merging
 │   ├── series_predictor.py     # Series Predictor feature engineering & training
@@ -310,6 +311,13 @@ python -m src.build_dream_data ipl wpl --no-meta
 *Output*: Generates `frontend/src/lib/dream/{ipl,wpl,t20i,odi,test}.json` (about 5 MB in total). Raw downloads land in `dataset/cricsheet/` (git-ignored). Cricsheet data is licensed ODC-BY.
 
 Captain records are not in Cricsheet. `--download` also fetches Wikipedia's captain lists (CC BY-SA; the IPL list and each Full Member's Test, ODI and T20I captains), cached in `dataset/cricsheet/_captains.json`, and `src/dream_captains.py` matches them to players by name (an ambiguous name is left unmatched, never guessed). The Women's Premier League has no such list, so its 2023-26 season captains are a small table in that file. Counts can include matches from before the data begins.
+
+### 5. Rebuild the Guess the Player Data
+Refreshes the players behind the daily game (needs internet, no API keys):
+```powershell
+python -m src.build_guess_players
+```
+*Output*: Writes `data/guess_players.json` (about 1,000 men who have played Tests, ODIs or T20Is for the twelve Test nations since 2018; the possible answers are the regulars who've played lately). Cricsheet's yearly files supply who played, how much they bat and bowl (role) and their recent club sides. Cricsheet withholds Afghanistan's matches, so Afghanistan's players come from Wikipedia's lists of Afghanistan Test, ODI and T20I cricketers (linked to ESPNcricinfo through Wikidata). ESPNcricinfo's player records supply names, birth dates, batting hand, bowling style and photos. Downloads are cached in `dataset/cricsheet/` (git-ignored); commit the new JSON to ship it.
 
 ---
 

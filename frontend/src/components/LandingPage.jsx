@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, BarChart3, BookOpen, FlaskConical, Hand, LayoutDashboard, Radio, Trophy, Users, UserSearch } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BarChart3, BookOpen, FlaskConical, Grid2x2, Hand, LayoutDashboard, Radio, Trophy, Users, UserSearch } from "lucide-react";
 import { FeedStatus, MatchCard } from "./LiveTab.jsx";
 import { matchState, orderMatches } from "../lib/liveMatches.js";
 import Wordmark from "./Wordmark.jsx";
@@ -6,6 +6,7 @@ import Wordmark from "./Wordmark.jsx";
 const GAMES = [
   { id: "dream", icon: Trophy, kicker: "Season sim", title: "Dream XI Season Sim", blurb: "Spin a team and a year, draft your eleven with a captain, then play the whole season ball by ball.", action: "Pick, simulate, win" },
   { id: "guess", icon: UserSearch, kicker: "Daily game", title: "Guess the Player", blurb: "One current international a day, new at midnight India time.", action: "Today's puzzle" },
+  { id: "fours", icon: Grid2x2, kicker: "Daily game", title: "Cricket Fours", blurb: "Make four groups of four Test-nation players. Four misses spell BUST.", action: "Play Fours" },
   { id: "handcricket", icon: Hand, kicker: "You vs computer", title: "Hand Cricket", action: "Play a match" },
   { id: "bookcricket", icon: BookOpen, kicker: "Between the pages", title: "Book Cricket", action: "Open the book" },
   { id: "whatif", icon: FlaskConical, kicker: "Alternate outcomes", title: "What If Lab", action: "Set the scenario" },
@@ -93,7 +94,7 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
       </section>
 
       <section className="home-pavilion">
-        <div className="section-toolbar"><h2 className="home-heading">The pavilion</h2><span className="quiet-label">5 games / no sign-up</span></div>
+        <div className="section-toolbar"><h2 className="home-heading">The pavilion</h2><span className="quiet-label">6 games / no sign-up</span></div>
         <div className="bento">
           {GAMES.map(({ id, icon: Icon, kicker, title, blurb, action }) => (
             <button key={id} className={`bento-tile ${id}`} onClick={() => onNavigate(id)}>

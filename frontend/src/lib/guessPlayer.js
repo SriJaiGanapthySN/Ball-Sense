@@ -1,29 +1,38 @@
-export const GUESS_STORAGE_KEY = "ballsense-guess-player-v1";
+export const GUESS_STORAGE_KEY = "ballsense-guess-player-v2";
+const OLD_STORAGE_KEY = "ballsense-guess-player-v1";
+const TOTALS = ["played", "won", "streak", "best", "lastWonDay", "distribution"];
 
-const EMPTY = { games: {}, played: 0, won: 0, streak: 0, best: 0, lastWonDay: null, distribution: {} };
+const empty = () => ({ games: {}, played: 0, won: 0, streak: 0, best: 0, lastWonDay: null, distribution: {} });
 
-function previousDay(day) {
+export function previousDay(day) {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
 }
 
-export function loadGuessRecord(storage) {
+function read(storage, key) {
   try {
-    const saved = JSON.parse(storage.getItem(GUESS_STORAGE_KEY) || "null");
-    if (!saved || typeof saved !== "object" || typeof saved.games !== "object") return structuredClone(EMPTY);
-    return { ...structuredClone(EMPTY), ...saved };
+    const saved = JSON.parse(storage.getItem(key) || "null");
+    return saved && typeof saved === "object" && saved.games && typeof saved.games === "object" ? saved : null;
   } catch {
-    return structuredClone(EMPTY);
+    return null;
   }
 }
 
-/** Record a guess for `day`. Wins and losses update totals once; a streak survives only consecutive daily wins. */
-export function recordGuess(record, day, guess, result) {
+/** The record kept in this browser. Totals from the old version of the game carry over; its games don't. */
+export function loadGuessRecord(storage) {
+  const saved = read(storage, GUESS_STORAGE_KEY);
+  if (saved) return { ...empty(), ...saved };
+  const old = read(storage, OLD_STORAGE_KEY);
+  return old ? { ...empty(), ...Object.fromEntries(TOTALS.filter((key) => key in old).map((key) => [key, old[key]])) } : empty();
+}
+
+/** Record the server's verdict on a guess for `day`. A finished game updates the totals once. */
+export function recordGuess(record, day, result) {
   const game = record.games[day] || { guesses: [], finished: false, won: false, answer: null };
-  if (game.finished) return record;
-  const entry = { name: result.guess?.name || result.guess?.player || guess, key: result.guess?.player || guess, correct: result.correct, feedback: result.feedback || null, image: result.guess?.image_url || null };
-  const next = { ...game, guesses: [...game.guesses, entry] };
+  if (game.finished || game.guesses.some((guess) => guess.id === result.guess.id)) return record;
+  const { id, name, country, photo } = result.guess;
+  const next = { ...game, guesses: [...game.guesses, { id, name, country, photo, correct: result.correct, tiles: result.tiles }] };
   const updated = { ...record, games: { ...record.games, [day]: next } };
   if (!result.finished) return updated;
   next.finished = true;
@@ -44,10 +53,40 @@ export function recordGuess(record, day, guess, result) {
   return updated;
 }
 
-export function shareText(number, game, maxGuesses, link) {
-  const marks = game.guesses.map((guess) => (guess.correct ? "🟩" : "🟥")).join("");
-  return [`Ballsense Guess the Player #${number} ${game.won ? game.guesses.length : "X"}/${maxGuesses}`, marks, link].filter(Boolean).join("\n");
+/** The streak as it stands on `today`: a day without a win since the last one breaks it. */
+export function currentStreak(record, today) {
+  return record.lastWonDay === today || record.lastWonDay === previousDay(today) ? record.streak : 0;
 }
+
+const SQUARES = { hit: "🟩", near: "🟨", miss: "⬜" };
+
+/** A spoiler-free result: one row of coloured squares per guess, like the tiles. */
+export function shareText(number, game, maxGuesses, link) {
+  const rows = game.guesses.map((guess) => (guess.tiles || []).map((tile) => SQUARES[tile.state] || SQUARES.miss).join(""));
+  return [`Ballsense Guess the Player #${number} ${game.won ? game.guesses.length : "X"}/${maxGuesses}`, ...rows, link].filter(Boolean).join("\n");
+}
+
+export const fold = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").trim();
+
+/** Players matching what's typed: every typed word starts a word of the name ("rash kh" finds Rashid Khan),
+ * full-name prefixes first. Players already guessed are left out. */
+export function findPlayers(players, query, exclude = [], limit = 8) {
+  const typed = fold(query);
+  if (!typed) return [];
+  const words = typed.split(/\s+/);
+  const skip = new Set(exclude);
+  const scored = [];
+  for (const player of players) {
+    if (skip.has(player.id)) continue;
+    const name = fold(player.name);
+    const parts = name.split(/\s+/);
+    if (!words.every((word) => parts.some((part) => part.startsWith(word)))) continue;
+    scored.push([name.startsWith(typed) ? 0 : parts.some((part) => part.startsWith(typed)) ? 1 : 2, player]);
+  }
+  return scored.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, limit).map(([, player]) => player);
+}
+
+export const initials = (name) => String(name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("");
 
 // India Standard Time is UTC+5:30 all year; a new player starts at midnight IST.
 const IST_OFFSET_MS = 330 * 60 * 1000;
@@ -66,25 +105,4 @@ export function msUntilNextPuzzle(now = new Date()) {
 export function formatCountdown(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
   return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60].map((part) => String(part).padStart(2, "0")).join(":");
-}
-
-/** What the guesses so far prove about the answer: confirmed country/role and the tightest numeric bounds. */
-export function deductions(guesses) {
-  const known = { country: null, role: null, notCountries: [], notRoles: [], age: [null, null], debut: [null, null], runs: [null, null], wickets: [null, null], matches: [null, null] };
-  for (const { feedback } of guesses) {
-    if (!feedback) continue;
-    if (feedback.country.match) known.country = feedback.country.value;
-    else if (!known.notCountries.includes(feedback.country.value)) known.notCountries.push(feedback.country.value);
-    if (feedback.role.match) known.role = feedback.role.value;
-    else if (!known.notRoles.includes(feedback.role.value)) known.notRoles.push(feedback.role.value);
-    for (const key of ["age", "debut", "runs", "wickets", "matches"]) {
-      if (!feedback[key] || feedback[key].value == null) continue;
-      const { value, direction } = feedback[key];
-      const [low, high] = known[key];
-      if (direction === "same") known[key] = [value, value];
-      else if (direction === "higher" && (low == null || value >= low)) known[key] = [value + 1, high];
-      else if (direction === "lower" && (high == null || value <= high)) known[key] = [low, value - 1];
-    }
-  }
-  return known;
 }

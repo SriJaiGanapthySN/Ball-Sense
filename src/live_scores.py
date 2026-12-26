@@ -512,8 +512,144 @@ def _partnerships(payload: dict) -> dict[int, list[dict]]:
     return found
 
 
+def _clean_comm_text(raw: str | None) -> str:
+    if not raw:
+        return ""
+    text = re.sub(r"<[^>]+>", " ", str(raw))
+    return " ".join(html.unescape(text).split())
+
+
+def _normalize_ball(item: dict) -> dict | None:
+    over = item.get("over") or {}
+    if over.get("overs") is None:
+        return None
+    play_type = ((item.get("playType") or {}).get("description") or "").lower()
+    runs = _number(item.get("scoreValue"), int)
+    if runs is None:
+        runs = 0
+    is_wicket = bool((item.get("dismissal") or {}).get("dismissal")) or "out" in play_type or "wicket" in play_type
+    is_wide = bool(over.get("wide"))
+    is_noball = bool(over.get("noBall"))
+    return {
+        "id": str(item.get("id") or f"{item.get('period')}-{over.get('overs')}"),
+        "over": over.get("overs"),
+        "over_number": over.get("number"),
+        "ball": over.get("ball"),
+        "period": item.get("period"),
+        "period_text": item.get("periodText") or "",
+        "title": html.unescape(item.get("shortText") or ""),
+        "text": _clean_comm_text(item.get("text")),
+        "runs": runs,
+        "is_wicket": is_wicket,
+        "is_four": play_type == "four" or (runs == 4 and not is_wide and not is_noball),
+        "is_six": play_type == "six" or (runs == 6 and not is_wide and not is_noball),
+        "is_wide": is_wide,
+        "is_noball": is_noball,
+        "home_score": item.get("homeScore"),
+        "away_score": item.get("awayScore"),
+        "complete": bool(over.get("complete")),
+        "over_runs": over.get("runs"),
+    }
+
+
+def _play_by_play(league_id: str, event_id: str) -> list[dict]:
+    """Latest balls from ESPN's play-by-play feed, newest first."""
+    try:
+        first = _get(f"{league_id}/playbyplay", {"event": event_id, "page": 1})
+    except LiveScoresError:
+        return []
+    comm = first.get("commentary") or {}
+    page_count = _number(comm.get("pageCount"), int) or 1
+    if page_count <= 1:
+        raw_items = comm.get("items") or []
+    else:
+        pages_to_fetch = [page_count - 1, page_count] if page_count >= 2 else [page_count]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda p: _get(f"{league_id}/playbyplay", {"event": event_id, "page": p}), pages_to_fetch))
+        raw_items = [item for res in results for item in ((res.get("commentary") or {}).get("items") or [])]
+    balls = [ball for item in raw_items if (ball := _normalize_ball(item)) is not None]
+    balls.reverse()
+    return balls[:60]
+
+
+_LEAGUE_WATCH = (
+    (re.compile(r"indian premier league|\bipl\b", re.I), [{"region": "India", "channels": "JioHotstar / Star Sports"}, {"region": "UK", "channels": "Sky Sports"}, {"region": "USA", "channels": "Willow TV"}]),
+    (re.compile(r"women'?s premier league|\bwpl\b", re.I), [{"region": "India", "channels": "JioHotstar / Sports18"}, {"region": "UK", "channels": "Sky Sports"}]),
+    (re.compile(r"big bash|\bbbl\b", re.I), [{"region": "Australia", "channels": "Fox Cricket / Kayo / Channel 7"}, {"region": "India", "channels": "JioHotstar / Star Sports"}, {"region": "UK", "channels": "Sky Sports"}]),
+    (re.compile(r"pakistan super league|\bpsl\b", re.I), [{"region": "Pakistan", "channels": "A Sports / PTV Sports / Tamasha"}, {"region": "India", "channels": "FanCode"}, {"region": "UK", "channels": "Sky Sports"}]),
+    (re.compile(r"sa20", re.I), [{"region": "South Africa", "channels": "SuperSport"}, {"region": "India", "channels": "JioHotstar / Sports18"}, {"region": "UK", "channels": "Sky Sports"}]),
+    (re.compile(r"caribbean premier league|\bcpl\b", re.I), [{"region": "West Indies", "channels": "SportsMax / Flow"}, {"region": "India", "channels": "FanCode"}, {"region": "UK", "channels": "TNT Sports"}]),
+    (re.compile(r"hundred", re.I), [{"region": "UK", "channels": "Sky Sports / BBC"}, {"region": "India", "channels": "SonyLIV / FanCode"}]),
+    (re.compile(r"ilt20|international league t20", re.I), [{"region": "UAE", "channels": "Zee / CricLife"}, {"region": "India", "channels": "Zee5 / Zee Cinema"}]),
+    (re.compile(r"icc|world cup|champions trophy", re.I), [{"region": "India", "channels": "JioHotstar / Star Sports"}, {"region": "UK", "channels": "Sky Sports"}, {"region": "Australia", "channels": "Prime Video"}, {"region": "USA", "channels": "Willow TV"}]),
+)
+
+_HOST_WATCH = {
+    "india": [{"region": "India", "channels": "JioHotstar / Star Sports / Sports18"}, {"region": "UK", "channels": "TNT Sports / Sky Sports"}, {"region": "USA", "channels": "Willow TV"}],
+    "australia": [{"region": "Australia", "channels": "Fox Cricket / Kayo / Channel 7"}, {"region": "India", "channels": "JioHotstar / Star Sports"}, {"region": "UK", "channels": "TNT Sports"}],
+    "england": [{"region": "UK", "channels": "Sky Sports Cricket"}, {"region": "India", "channels": "SonyLIV / Sony Sports"}],
+    "united kingdom": [{"region": "UK", "channels": "Sky Sports Cricket"}, {"region": "India", "channels": "SonyLIV / Sony Sports"}],
+    "south africa": [{"region": "South Africa", "channels": "SuperSport"}, {"region": "India", "channels": "JioHotstar / Sports18"}, {"region": "UK", "channels": "Sky Sports"}],
+    "new zealand": [{"region": "New Zealand", "channels": "TVNZ+ / Sky Sport NZ"}, {"region": "India", "channels": "SonyLIV / Prime Video"}, {"region": "UK", "channels": "TNT Sports"}],
+    "pakistan": [{"region": "Pakistan", "channels": "PTV Sports / A Sports / Tamasha"}, {"region": "India", "channels": "FanCode / SonyLIV"}, {"region": "UK", "channels": "Sky Sports"}],
+    "sri lanka": [{"region": "Sri Lanka", "channels": "Supreme TV / Ten Cricket"}, {"region": "India", "channels": "SonyLIV / FanCode"}],
+    "bangladesh": [{"region": "Bangladesh", "channels": "T Sports / GTV / Rabbitholebd"}, {"region": "India", "channels": "FanCode"}],
+    "west indies": [{"region": "West Indies", "channels": "Flow Sports / ESPN+"}, {"region": "India", "channels": "FanCode"}, {"region": "UK", "channels": "TNT Sports"}],
+    "zimbabwe": [{"region": "Zimbabwe", "channels": "ZBC / SuperSport"}, {"region": "India", "channels": "FanCode"}],
+    "ireland": [{"region": "Ireland / UK", "channels": "TNT Sports"}, {"region": "India", "channels": "FanCode"}],
+    "united arab emirates": [{"region": "UAE", "channels": "CricLife / StarzPlay"}, {"region": "India", "channels": "FanCode / SonyLIV"}],
+}
+
+
+def _where_to_watch(payload: dict, match: dict) -> dict:
+    header = payload.get("header") or {}
+    comp = (header.get("competitions") or [{}])[0]
+    channels: list[dict] = []
+    for b in comp.get("broadcasts") or []:
+        names = [n for n in (b.get("names") or []) if n]
+        if names:
+            channels.append({"region": (b.get("market") or {}).get("type") or "TV", "channels": ", ".join(names)})
+    for b in comp.get("geoBroadcasts") or []:
+        name = (b.get("media") or {}).get("shortName")
+        market = (b.get("market") or {}).get("type") or "Stream"
+        if name:
+            channels.append({"region": market, "channels": name})
+    if not channels:
+        series_text = " ".join(filter(None, [match.get("series"), match.get("name")]))
+        for pattern, entries in _LEAGUE_WATCH:
+            if pattern.search(series_text):
+                channels = list(entries)
+                break
+    if not channels:
+        host = (((payload.get("gameInfo") or {}).get("venue") or {}).get("address") or {}).get("country") or ""
+        channels = list(_HOST_WATCH.get(host.lower(), []))
+    link = next((l.get("href") for l in (header.get("links") or []) if l.get("href")), None)
+    return {"channels": channels, "match_url": link}
+
+
+def _videos(payload: dict) -> list[dict]:
+    items = []
+    for v in payload.get("videos") or []:
+        links = v.get("links") or {}
+        source = links.get("source") or {}
+        mp4 = (source.get("HD") or {}).get("href") or source.get("href")
+        url = (links.get("web") or {}).get("href")
+        if not (mp4 or url):
+            continue
+        items.append({
+            "id": str(v.get("id") or len(items)),
+            "headline": v.get("headline") or "Match video",
+            "description": v.get("description") or "",
+            "duration": _number(v.get("duration"), int),
+            "thumbnail": v.get("thumbnail"),
+            "mp4": mp4,
+            "url": url,
+        })
+    return items
+
+
 def get_match_detail(league_id: str, event_id: str) -> dict:
-    """Score summary, toss, officials, awards and the full scorecard (every innings) for one match."""
+    """Score summary, toss, officials, awards, ball-by-ball commentary and the full scorecard for one match."""
     if not re.fullmatch(r"\d{1,12}", str(league_id)) or not re.fullmatch(r"\d{1,12}", str(event_id)):
         raise LiveScoresError("Unknown match.", 404)
 
@@ -535,12 +671,16 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
             scorecard = _matchcard_scorecard(payload)
         for card in scorecard:
             card["partnerships"] = card.get("partnerships") or _partnerships(payload).get(card["innings"], [])
+        balls = _play_by_play(league_id, event_id) if match["match_started"] else []
         return {
             "match": match,
             "awards": _awards(payload, scorecard, players),
             "notes": [note.get("text") for note in notes if note.get("type") in ("seriesnote", "matchdays", "matchnumber", "season") and note.get("text")],
             "officials": [official.get("displayName") for official in game_info.get("officials") or [] if official.get("displayName")],
             "scorecard": scorecard,
+            "balls": balls,
+            "videos": _videos(payload),
+            "where_to_watch": _where_to_watch(payload, match),
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "source": SOURCE,
             "refresh_after_seconds": DETAIL_TTL,
