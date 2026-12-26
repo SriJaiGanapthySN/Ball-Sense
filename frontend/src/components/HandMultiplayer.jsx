@@ -92,7 +92,7 @@ export default function HandMultiplayer({ active, HandSign }) {
 
   useEffect(() => {
     if (phase === "reveal" && lastBall && completedBall === lastBall && bothConnected && !ready) multiplayer.send("READY");
-  }, [phase, lastBall, completedBall, bothConnected, ready, now]);
+  }, [phase, lastBall, completedBall, bothConnected, ready]);
 
   useEffect(() => {
     if (phase === "finished" && context.result?.reason === "completed" && completedBall === lastBall) setCeremony((previous) => previous || "victory");

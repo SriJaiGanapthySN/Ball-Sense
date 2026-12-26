@@ -1,3 +1,5 @@
+import { FIELD_POSITIONS } from "./cricketPresentation.js";
+
 export const CHASE_SCENARIOS = {
   easy: [
     { id: "easy-1", title: "Steady Finish", subtitle: "24 needed off 18 balls", target: 165, startRuns: 141, startWickets: 4, wicketLimit: 10, totalOvers: 20, startBalls: 102, difficulty: "easy" },
@@ -115,6 +117,7 @@ export function applyChaseBall(state, ballOutcome, rng = Math.random) {
   const lost = !won && (wickets >= state.scenario.wicketLimit || balls >= state.totalBalls);
   const finished = won || lost;
   const delivery = {
+    shot: ballOutcome.shot,
     runs: ballOutcome.runs,
     wicket: ballOutcome.wicket,
     batting: "you",
@@ -123,7 +126,7 @@ export function applyChaseBall(state, ballOutcome, rng = Math.random) {
     length: ballOutcome.length,
     dismissal: ballOutcome.dismissal,
     side: rng() < 0.5 ? -1 : 1,
-    fielderIndex: Math.floor(rng() * 8),
+    fielderIndex: Math.floor(rng() * FIELD_POSITIONS.length),
     batRuns: ballOutcome.runs,
     extras: 0,
     noBall: false,

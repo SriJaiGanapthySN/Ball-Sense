@@ -1,8 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { createCricketAvatar } from "./cricketAvatar.js";
+import { createBatGeometry, createCricketAvatar } from "./cricketAvatar.js";
 import { bowlingFrame, BOWLER_HOME, UMPIRE_HOME } from "./cricketPresentation.js";
+
+test("the blade meets the handle and has a flat hitting face opposite a tapered spine", () => {
+  const { blade, grip } = createBatGeometry();
+  blade.computeBoundingBox();
+  grip.computeBoundingBox();
+  assert.ok(grip.boundingBox.min.y <= blade.boundingBox.max.y, "no daylight below the grip");
+  const bat = new THREE.Mesh(blade, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const section = (x) => {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, -0.7, -1), new THREE.Vector3(0, 0, 1));
+    const hits = ray.intersectObject(bat);
+    assert.equal(hits.length, 2, "just one face and one back");
+    return hits.map((hit) => hit.point.z);
+  };
+  const [face, spine] = section(0.001);
+  for (const side of [-1, 1]) {
+    const [, midBack] = section(side * 0.03);
+    const [outerFace, outerBack] = section(side * 0.06);
+    assert.ok(Math.abs(outerFace - face) < 0.001);
+    assert.ok(spine > midBack && midBack > outerBack);
+  }
+  bat.material.dispose();
+  blade.dispose();
+  grip.dispose();
+});
 
 test("the bowler clears the umpire and stumps before a centred release", () => {
   assert.equal(UMPIRE_HOME[0], 0);
@@ -34,6 +58,7 @@ test("anatomical avatars have continuous skinned limbs, valid normals, and stabl
         for (let vertex = 0; vertex < weights.count; vertex++) assert.ok(Math.abs(weights.getX(vertex) + weights.getY(vertex) - 1) < 0.00001);
       }
     });
+
     assert.equal(limbs.length, 4);
     assert.equal(avatar.userData.hands.length, 2);
     assert.equal(avatar.userData.head.position.y, 1.975);
@@ -55,4 +80,31 @@ test("anatomical avatars have continuous skinned limbs, valid normals, and stabl
     for (const resource of resources) resource.dispose();
     material.dispose();
   }
+});
+
+test("players sharing field geometry can move independently and wear different kits", () => {
+  const resources = new Set();
+  const common = { resources, fieldModels: new Map() };
+  for (const part of ["white", "dark", "trim", "helmet", "hair", "lip"]) common[part] = new THREE.MeshStandardMaterial();
+  const outfit = () => ({
+    kit: new THREE.MeshStandardMaterial(), trousers: new THREE.MeshStandardMaterial(),
+    skin: new THREE.MeshStandardMaterial(), numberMap: new THREE.Texture(),
+  });
+  const blue = outfit(), gold = outfit();
+  const first = createCricketAvatar({ ...common, ...blue, index: 2 });
+  const second = createCricketAvatar({ ...common, ...gold, index: 5 });
+  const sleeve = first.getObjectByName("continuous-arm");
+  const other = second.getObjectByName("continuous-arm");
+  assert.equal(other.geometry, sleeve.geometry);
+  assert.notEqual(other.skeleton, sleeve.skeleton);
+  assert.equal(other.material[0], gold.kit);
+  assert.equal(other.material[1], gold.skin);
+  assert.equal(second.getObjectByName("continuous-trousers").material, gold.trousers);
+  assert.ok(second.userData.torso.children.some((part) => part.material.map === gold.numberMap));
+  const position = (model) => model.userData.hands[0].getWorldPosition(new THREE.Vector3());
+  const before = position(first);
+  second.userData.elbows[0].rotation.x = 1.1;
+  assert.ok(position(second).distanceTo(before) > 0.3);
+  assert.deepEqual(position(first), before);
+  for (const resource of resources) resource.dispose();
 });

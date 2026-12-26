@@ -47,7 +47,7 @@ export default function App() {
   const [importedScenario, setImportedScenario] = useState(null);
   const [openMatch, setOpenMatch] = useState(null);
   // The ticker runs everywhere except the 3D/animated games, where a background refresh isn't worth the jank.
-  const live = useLiveMatches(!["handcricket", "bookcricket", "dream"].includes(tab));
+  const live = useLiveMatches(!["handcricket", "bookcricket", "dream", "chase"].includes(tab));
 
   function setTab(next) {
     if (!PAGES[next]) return;
@@ -72,7 +72,7 @@ export default function App() {
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <Navbar tab={tab} setTab={setTab} />
-      <div className="workspace-main">
+      <div className={`workspace-main${tab === "chase" ? " chase-workspace" : ""}`}>
         <header className="workspace-header">
           <div>
             <span className="workspace-eyebrow">{PAGES[tab].category}</span>
@@ -83,7 +83,7 @@ export default function App() {
             {new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" }).format(new Date())}
           </div>
         </header>
-        <ScoreTicker live={live} onOpen={setOpenMatch} />
+        {tab !== "chase" && <ScoreTicker live={live} onOpen={setOpenMatch} />}
         <main id="main-content" tabIndex={-1}>
           <Suspense fallback={<div className="content"><div className="skeleton-block" role="status" aria-label="Loading section" /></div>}>
           {tab === "home" ? (

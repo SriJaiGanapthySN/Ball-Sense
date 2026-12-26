@@ -30,7 +30,8 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 
 ### 3. Nightfall 3D Stadium & Adaptive Hand Cricket Engine
 * **Interactive 3D Arena**: A procedural floodlit stadium built with Three.js featuring instanced crowd animation, dynamic floodlight shadows, realistic player rigs, overarm bowling actions, and directional shot gaps.
-* **Detailed Player Avatars**: Anatomical proportions, sculpted faces, varied skin tones, fingers, helmet grilles, shaped pads and shoes, numbered fabric jerseys, and continuous skinned limbs. These are procedural game characters, not photorealistic scans or player likenesses.
+* **Detailed Player Avatars**: Hand Cricket and Chase Challenge share articulated cricketers, panelled kits, helmet grilles, gloves, shaped pads and a willow bat with a flat face, sculpted spine and wrapped grip. These are procedural game characters, not photorealistic scans or player likenesses.
+* **Chase Challenge**: Choose one of nine T20 finishes on Easy, Medium or Hard. Play from the batter's helmet or switch to Broadcast. Pick a shot with the buttons or keys **1** Defend, **2** Rotate, **3** Attack, **4** Go Big, **5** Leave. The blue ring marks the bounce (none for a full toss). The score and next delivery update after the play, and the field map shows the last scoring shot. Reduced motion and the non-3D fallback skip the animation.
 * **Private Online Duels**: Two-player rooms with invite codes and links, server-controlled toss and scoring, hidden locked picks, reconnect support, turn deadlines, and mutually accepted rematches. Solo mode and its saved record remain separate.
 * **Physics & Presentation Realism**: Features reactive fielders with 4.5 unit/sec chase speeds, two-handed keeper gathers, dislodged bails, precommitted $30\%$ overthrow variations, safe direct hits, boundary cheer squads, fireworks, and Man of the Match trophy presentations.
 * **Adaptive AI Opponent**: Trained on **286,000+ T20 deliveries** to learn opponent hand patterns, adapt to required run rates, and optimize boundary prevention.
@@ -65,9 +66,10 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 | **Player Comparison** | **Head-to-Head Comparison** | Side-by-side batting/bowling career metrics with visual Recharts cards and in-browser Notebook storage. |
 | **What If Lab** | **Monte Carlo Chase Lab** | 10,000 matched simulations, interactive scenario controls, user prediction challenges, and score progression charts. |
 | **Hand Cricket** | **3D Nightfall Arena** | XState rules engine, 3D stadium graphics, adaptive opponent, camera modes, cheer squads, and ceremony cutscenes. |
+| **Chase Challenge** | **3D T20 finishes** | Nine scenarios, five shot choices, a batter's-eye camera, an end-on broadcast camera and full-screen play. |
 | **Dream XI Sim** | **Spin, Draft, Win** | Ratings and full stats for every IPL, WPL, T20I, ODI and Test player, a spin-the-team-and-year draft with a captain pick, and ball-by-ball season simulations with scorecards, awards and title odds. |
 | **Guess the Player** | **Daily Puzzle** | One mystery international from the twelve Test nations a day, new at midnight India time (IST). Each guess shows six clues marked green (match), amber (close) or unlit: country, role, batting hand, bowling, age (arrow towards the answer) and clubs. Eight guesses. Results share as a spoiler-free grid with a link straight to the game. Streak, win rate and guess distribution saved in the browser; the server checks every guess so far on each request, so the answer stays hidden until a win or eight different misses. |
-| **Scores Ticker** | **Always-On Strip** | Live scores, the latest results and the next fixtures run under every page header; click any score for the full scorecard and player of the match. |
+| **Scores Ticker** | **Match Strip** | Click a score for the full scorecard and player of the match. Chase Challenge hides the strip to leave more room for the pitch. |
 
 ---
 

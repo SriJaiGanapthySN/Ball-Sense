@@ -1,22 +1,33 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import seedrandom from "seedrandom";
 import * as THREE from "three";
-import { createCricketAvatar } from "../lib/cricketAvatar.js";
+import { createBatGeometry, createCricketAvatar } from "../lib/cricketAvatar.js";
+import { cricketSurfaces } from "../lib/cricketSurfaces.js";
 import { synchronizedElapsed } from "../lib/handMultiplayer.js";
 import { DELIVERY_MS } from "../lib/cricketOpponent.js";
-import { returnTimeline, overthrowFrame, victoryFrame, VICTORY_MS, deliveryShotPlan, deliveryRunningFrame, RECOVERY_MS, recoveryFrame, bowlingFrame, movementFacing, UMPIRE_HOME, BOWLER_HOME, BALL_RADIUS, UMPIRE_SIGNAL_MS, umpireSignalFrame } from "../lib/cricketPresentation.js";
-import { BATTER_HOME, NON_STRIKER_HOME, deliveryBattingEnds, strikerIndexForDelivery } from "../lib/cricketPresentation.js";
-import { FIELD_POSITIONS, KEEPER_INDEX, TEAM_COLORS, FIELDER_SPEED, CHEER_STAGE_CENTRES, CEREMONY_ORIGIN, inCheerStageBay, TOSS_MS, HANDSHAKE_MS, POST_MATCH_MS, shotPlan, chaseFrame, handshakeLineFrame, awardFrame, cheeringTeam, presentationDuration, tossFrame, dismissalFrame, outcomeDuration, runningFrame } from "../lib/cricketPresentation.js";
+import {
+  BALL_RADIUS, BATTER_HOME, BOWLER_HOME, CEREMONY_ORIGIN, CHEER_STAGE_CENTRES, FIELD_POSITIONS,
+  FIELDER_SPEED, HANDSHAKE_MS, KEEPER_INDEX, NON_STRIKER_HOME, POST_MATCH_MS, RECOVERY_MS,
+  TEAM_COLORS, TOSS_MS, UMPIRE_HOME, UMPIRE_SIGNAL_MS, VICTORY_MS, awardFrame, bowlingFrame, chaseFrame,
+  chasePlayback, cheeringTeam, deliveryBattingEnds, deliveryRunningFrame, deliveryShotPlan, dismissalFrame,
+  handshakeLineFrame, inCheerStageBay, movementFacing, outcomeDuration, overthrowFrame, pitchPoint,
+  presentationDuration, recoveryFrame, returnTimeline, shotPosition, strikerIndexForDelivery, tossFrame,
+  umpireSignalFrame, victoryFrame,
+} from "../lib/cricketPresentation.js";
 
-export default function CricketArena({ active, phase, lastBall, presentedBall = null, revealing, cameraView, motion, batting, bowlingLength = "good length", showPitchMarker = false, tossStage = "none", tossCoin = null, tossTiming = null, ceremony = null, awardTeams = "", winner = "tie", teamNames = null, scoreboard = null, onPresentationComplete, onCeremonyComplete }) {
+const STANCE_ANGLE = 1.32;
+const BAT_HAND_SPACING = 0.125;
+
+export default function CricketArena({ active, phase, lastBall, presentedBall = null, revealing = false, cameraView, motion, batting, bowlingLength = "good length", chase = false, tossStage = "none", tossCoin = null, tossTiming = null, ceremony = null, awardTeams = "", winner = "tie", teamNames = null, scoreboard = null, onPresentationComplete, onCeremonyComplete }) {
   const hostRef = useRef(null);
-  const stateRef = useRef({ phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, showPitchMarker, tossStage, tossCoin, ceremony, awardTeams });
+  const stateRef = useRef(null);
   const engineRef = useRef(null);
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
-    stateRef.current = { phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, showPitchMarker, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete };
-    engineRef.current?.render();
-  }, [phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, showPitchMarker, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete]);
+    stateRef.current = { active, phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete };
+    engineRef.current?.();
+  }, [active, phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete]);
 
   useEffect(() => {
     if (!active || (!unavailable && motion) || revealing || (!ceremony && (!lastBall || lastBall === presentedBall))) return;
@@ -27,7 +38,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     return () => window.clearTimeout(timer);
   }, [active, unavailable, motion, revealing, lastBall, presentedBall, ceremony]);
 
-  useEffect(() => {
+  const createArena = useCallback(() => {
     const host = hostRef.current;
     let renderer;
     try {
@@ -39,7 +50,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.3;
+    renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.setAttribute("aria-label", "Interactive 3D cricket stadium");
@@ -47,10 +58,13 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#080f15");
-    scene.fog = new THREE.Fog("#080f15", 60, 130);
-    const camera = new THREE.PerspectiveCamera(43, 1, 0.1, 180);
+    const textures = cricketSurfaces(renderer.capabilities.getMaxAnisotropy());
+    scene.background = new THREE.Color("#060e1a");
+    scene.fog = new THREE.Fog("#273b54", 48, 122);
+    const camera = new THREE.PerspectiveCamera(43, 1, 0.05, 180);
+    scene.add(camera);
     const resources = new Set();
+    Object.values(textures).forEach((texture) => resources.add(texture));
     const material = (color, options = {}) => {
       const value = new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...options });
       resources.add(value);
@@ -66,12 +80,13 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       return mesh;
     };
     const box = (size, surface, position, parent) => addMesh(new THREE.BoxGeometry(...size), surface, position, parent);
+    const skyline = new THREE.MeshBasicMaterial({ map: textures.sky, side: THREE.BackSide, toneMapped: false, fog: false });
+    resources.add(skyline);
+    const horizon = addMesh(new THREE.CylinderGeometry(88, 88, 96, 96, 1, true), skyline, [0, 15, 0]);
+    horizon.castShadow = horizon.receiveShadow = false;
     const charcoal = material("#1f303c");
-    const pitchMaterial = material("#b5ac8a");
-    const chalk = material("#e5f3df", { emissive: "#839478", emissiveIntensity: 0.2 });
-    const mint = material("#79edc4", { emissive: "#37b991", emissiveIntensity: 1.6 });
+    const chalk = material("#fcfff6", { emissive: "#9eaab2", emissiveIntensity: 0.15 });
     const amber = material("#f0c77b", { emissive: "#b17a2d", emissiveIntensity: 1 });
-    const blue = material("#83b9ed", { emissive: "#447ab0", emissiveIntensity: 0.5 });
     const red = material("#fc795e", { emissive: "#c83922", emissiveIntensity: 0.8 });
     const whiteLight = material("#efffff", { emissive: "#b8e1ec", emissiveIntensity: 3 });
     const sparkCount = 4 * 64 * 3;
@@ -106,16 +121,17 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     weave.repeat.set(5, 5);
     weave.needsUpdate = true;
     resources.add(weave);
-    const fabric = { roughness: 0.94, bumpMap: weave, bumpScale: 0.006 };
+    const fabric = { roughness: 0.88, bumpMap: weave, bumpScale: 0.004 };
     const teamKits = { you: material(TEAM_COLORS.you, fabric), computer: material(TEAM_COLORS.computer, fabric) };
     const battingKit = material(TEAM_COLORS.you, fabric);
     const bowlingKit = material(TEAM_COLORS.computer, fabric);
     const umpireKit = material("#ffffff");
-    const helmetMaterial = material("#192e3e", { roughness: 0.3, metalness: 0.12 });
+    const helmetMaterial = material("#122945", { roughness: 0.26, metalness: 0.15 });
+    const fieldTrousers = material("#123849", fabric);
     const skinTones = ["#b87850", "#8b543b", "#d49b76", "#67432f", "#bb8766", "#e0b290"].map((color) => material(color, { roughness: 0.62, bumpMap: weave, bumpScale: 0.0009 }));
     const lipTones = ["#895645", "#674035", "#ad7767", "#51382e", "#916453", "#b78270"].map((color) => material(color, { roughness: 0.7 }));
     const hairTones = ["#191815", "#35251e", "#24221e"].map((color) => material(color, { roughness: 0.98 }));
-    const trim = material("#cad4d8", { roughness: 0.83 });
+    const trim = material("#abbecd", { roughness: 0.48 });
     const jerseyNumbers = Array.from({ length: 11 }, (_, index) => {
       const canvas = document.createElement("canvas");
       canvas.width = 256;
@@ -123,82 +139,90 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const drawing = canvas.getContext("2d");
       drawing.fillStyle = "#edf3ed";
       drawing.textAlign = "center";
-      drawing.font = "600 25px 'Barlow Condensed', sans-serif";
+      drawing.font = "bold 30px sans-serif";
       drawing.fillText("NIGHTFALL", 128, 55);
-      drawing.font = "700 190px 'Barlow Condensed', sans-serif";
+      drawing.font = "900 202px sans-serif";
+      drawing.lineWidth = 8;
+      drawing.strokeStyle = "#162c4a";
+      drawing.strokeText(String(index + 1), 128, 242);
       drawing.fillText(String(index + 1), 128, 242);
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace;
       resources.add(texture);
       return texture;
     });
-    const leather = material("#563c2a");
 
-    scene.add(new THREE.HemisphereLight("#d9e8ee", "#283c30", 1.9));
-    const floodlight = new THREE.DirectionalLight("#fff2df", 2.6);
-    floodlight.position.set(-12, 32, 10);
+    scene.add(new THREE.HemisphereLight("#d9eaff", "#657456", 1.55));
+    const floodlight = new THREE.DirectionalLight("#fff4df", 2.45);
+    floodlight.position.set(-19, 33, 12);
     floodlight.castShadow = true;
-    floodlight.shadow.mapSize.set(2048, 2048);
+    const shadowSize = host.clientWidth <= 640 ? 1024 : 2048;
+    floodlight.shadow.mapSize.set(shadowSize, shadowSize);
     Object.assign(floodlight.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 85 });
-    floodlight.shadow.bias = -0.001;
-    floodlight.shadow.normalBias = 0.08;
+    floodlight.shadow.bias = -0.00035;
+    floodlight.shadow.normalBias = 0.018;
+    resources.add(floodlight.shadow);
     scene.add(floodlight);
-    const rimlight = new THREE.DirectionalLight("#9ebfd6", 1.4);
+    const rimlight = new THREE.DirectionalLight("#b5d8ff", 1.65);
     rimlight.position.set(24, 12, -25);
     scene.add(rimlight);
-    const faceLight = new THREE.DirectionalLight("#edf4ff", 0.8);
-    faceLight.position.set(-4, 6, 18);
+    const faceLight = new THREE.DirectionalLight("#ffeedd", 1.15);
+    faceLight.position.set(-6, 3, -15);
     scene.add(faceLight);
 
-    const grassTexture = weave.clone();
-    grassTexture.repeat.set(420, 420);
-    resources.add(grassTexture);
-    const grassSurface = { bumpMap: grassTexture, bumpScale: 0.025, roughness: 1 };
-    const turf = addMesh(new THREE.CylinderGeometry(33, 33, 0.6, 96), material("#28613d", grassSurface), [0, -0.4, 0]);
-    turf.scale.z = 0.86;
-    const mownGrass = [material("#36774c", grassSurface), material("#307046", grassSurface)];
-    for (let stripe = -4; stripe <= 4; stripe++) {
-      const depth = 2 * Math.sqrt(31 * 31 - (stripe * 6) ** 2) * 0.86;
-      box([3, 0.03, depth], mownGrass[Math.abs(stripe) % 2], [stripe * 6, -0.07, 0]);
-    }
+    const turf = addMesh(new THREE.CircleGeometry(35, 128), material("#ffffff", { map: textures.turf, roughness: 1 }), [0, 0.066, 0]);
+    turf.rotation.x = -Math.PI / 2;
+    turf.scale.y = 0.86;
+    turf.castShadow = false;
     const ring = (radius, thickness, surface, height) => {
       const mesh = addMesh(new THREE.TorusGeometry(radius, thickness, 6, 120), surface, [0, height, 0]);
       mesh.rotation.x = -Math.PI / 2;
       mesh.scale.y = 0.86;
       return mesh;
     };
-    ring(31.2, 0.065, chalk, 0.06);
-    ring(19, 0.045, chalk, 0.04);
-    box([4.4, 0.12, 19], pitchMaterial, [0, 0.02, 0]);
+    ring(31.2, 0.073, chalk, 0.115);
+    ring(19, 0.022, chalk, 0.075);
+    const pitch = addMesh(new THREE.PlaneGeometry(3.8, 19.6), material("#ffffff", { map: textures.pitch, roughness: 1 }), [0, 0.08, 0]);
+    pitch.rotation.x = -Math.PI / 2;
+    pitch.castShadow = false;
     for (const end of [-1, 1]) {
-      box([6, 0.04, 0.07], chalk, [0, 0.11, end * 7.3]);
-      box([3.1, 0.04, 0.07], chalk, [0, 0.11, end * 8.4]);
-      for (const side of [-1, 1]) box([0.06, 0.04, 2.2], chalk, [side * 1.55, 0.11, end * 7.7]);
+      box([4.4, 0.005, 0.06], chalk, [0, 0.085, end * 7.3]);
+      box([2.7, 0.005, 0.05], chalk, [0, 0.085, end * 8.4]);
+      for (const side of [-1, 1]) {
+        box([0.055, 0.005, 2.3], chalk, [side * 1.35, 0.085, end * 8.45]);
+        box([0.035, 0.005, 1.1], chalk, [side * 0.95, 0.085, end * 7.85]);
+      }
     }
     const pitchMarkerGroup = new THREE.Group();
-    pitchMarkerGroup.position.set(0, 0.1, 2.8);
     pitchMarkerGroup.visible = false;
     scene.add(pitchMarkerGroup);
-    const markerCore = addMesh(new THREE.CircleGeometry(0.42, 24), material("#38bdf8", { emissive: "#38bdf8", emissiveIntensity: 1.8, transparent: true, opacity: 0.75 }), [0, 0, 0], pitchMarkerGroup);
-    markerCore.rotation.x = -Math.PI / 2;
-    const markerRing = addMesh(new THREE.RingGeometry(0.55, 0.72, 24), material("#bae6fd", { emissive: "#7dd3fc", emissiveIntensity: 2.0, side: THREE.DoubleSide }), [0, 0.01, 0], pitchMarkerGroup);
-    markerRing.rotation.x = -Math.PI / 2;
+    const markerInk = new THREE.MeshBasicMaterial({ color: "#0bc8ed", transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+    resources.add(markerInk);
+    const markerRing = addMesh(new THREE.RingGeometry(0.34, 0.43, 48), markerInk, [0, 0, 0], pitchMarkerGroup);
+    const markerCore = addMesh(new THREE.CircleGeometry(0.16, 32), markerInk, [0, 0, 0], pitchMarkerGroup);
+    for (const marker of [markerCore, markerRing]) {
+      marker.rotation.x = -Math.PI / 2;
+      marker.castShadow = false;
+    }
 
-    const wicketGroups = [];
+    const wickets = [];
     const bails = [];
     for (const end of [-1, 1]) {
       const group = new THREE.Group();
       group.position.z = end * 8.4;
       scene.add(group);
-      wicketGroups.push(group);
-      for (const offset of [-0.35, 0, 0.35]) {
-        box([0.09, 1.25, 0.09], amber, [offset, 0.69, 0], group);
-        box([0.098, 0.06, 0.098], mint, [offset, 1.31, 0], group);
+      const lights = [];
+      wickets.push({ group, lights });
+      for (const offset of [-0.15, 0, 0.15]) {
+        addMesh(new THREE.CylinderGeometry(0.029, 0.032, 0.86, 12), helmetMaterial, [offset, 0.51, 0], group);
+        addMesh(new THREE.CylinderGeometry(0.031, 0.031, 0.14, 12), chalk, [offset, 0.75, 0], group);
+        lights.push(addMesh(new THREE.CylinderGeometry(0.031, 0.031, 0.08, 12), amber, [offset, 0.94, 0], group));
       }
-      for (const offset of [-0.18, 0.18]) {
-        const bail = box([0.37, 0.09, 0.1], chalk, [offset, 1.37, 0], group);
+      for (const offset of [-0.075, 0.075]) {
+        const bail = addMesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 10), amber, [offset, 0.99, 0], group);
         bail.userData.homeX = offset;
         bails.push(bail);
+        lights.push(bail);
       }
     }
 
@@ -206,35 +230,61 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     scene.add(stands);
     const standGeometry = new THREE.BoxGeometry(1, 1, 1);
     resources.add(standGeometry);
-    const seating = new THREE.InstancedMesh(standGeometry, material("#ffffff"), 132);
-    const canopy = new THREE.InstancedMesh(standGeometry, material("#aeb9b4", { roughness: 0.55, metalness: 0.25 }), 44);
-    const canopyTrim = new THREE.InstancedMesh(standGeometry, material("#dcdfd5", { emissive: "#869b91", emissiveIntensity: 0.35 }), 44);
+    const seating = new THREE.InstancedMesh(standGeometry, material("#ffffff"), 44 * 8);
+    const canopy = new THREE.InstancedMesh(standGeometry, material("#365065", { roughness: 0.55, metalness: 0.25 }), 44);
+    const canopyTrim = new THREE.InstancedMesh(standGeometry, material("#b4ceea", { emissive: "#5e819d", emissiveIntensity: 0.6 }), 88);
     const roofSupports = new THREE.InstancedMesh(standGeometry, charcoal, 22);
     for (const structure of [seating, canopy, canopyTrim, roofSupports]) {
       structure.count = 0;
-      structure.castShadow = true;
-      structure.receiveShadow = true;
       stands.add(structure);
       resources.add(structure);
     }
     const standTransform = new THREE.Object3D();
-    const seatColors = [new THREE.Color("#344e61"), new THREE.Color("#485950"), new THREE.Color("#5d6765")];
-    for (let tier = 0; tier < 3; tier++) {
+    const random = seedrandom("pavilion");
+    const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material("#ffffff", { flatShading: true }), 128);
+    for (let index = 0; index < trees.count; index++) {
+      const angle = (index + random()) * Math.PI * 2 / trees.count;
+      const radius = 48 + random() * 6;
+      const size = 1.6 + random() * 2;
+      standTransform.position.set(Math.sin(angle) * radius, 5 + random() * 2, Math.cos(angle) * radius * 0.86);
+      standTransform.scale.set(size, size * 1.12, size);
+      standTransform.rotation.y = angle;
+      standTransform.updateMatrix();
+      trees.setMatrixAt(index, standTransform.matrix);
+      trees.setColorAt(index, new THREE.Color("#284f39").multiplyScalar(0.45 + random() * 0.7));
+    }
+    stands.add(trees);
+    resources.add(trees);
+    resources.add(trees.geometry);
+    const stageBay = (x, z, margin) => !chase && inCheerStageBay(x, z, margin);
+    const seatColors = [new THREE.Color("#153045"), new THREE.Color("#224966"), new THREE.Color("#25485c")];
+    const seatRadius = (row) => 35.1 + row * 0.78;
+    const seatLevel = (row) => 0.95 + row * 0.56 + (row >= 4 ? 0.45 : 0);
+    for (let row = 0; row < 8; row++) {
       for (let section = 0; section < 44; section++) {
         const angle = section / 44 * Math.PI * 2;
-        const radius = 35.5 + tier * 2;
-        if (inCheerStageBay(Math.sin(angle) * radius, Math.cos(angle) * radius * 0.86, 2.7)) continue;
-        standTransform.position.set(Math.sin(angle) * radius, 1 + tier * 1.4, Math.cos(angle) * radius * 0.86);
-        standTransform.rotation.set(0, angle, 0);
-        standTransform.scale.set(4.8, 1.7, 2.4);
+        const radius = seatRadius(row);
+        const x = Math.sin(angle) * radius;
+        const z = Math.cos(angle) * radius * 0.86;
+        if (stageBay(x, z, 2.7)) continue;
+        standTransform.position.set(x, seatLevel(row) - 0.56, z);
+        standTransform.rotation.set(0, Math.atan2(0.86 * Math.sin(angle), Math.cos(angle)), 0);
+        standTransform.scale.set(radius * 0.146, 1.12, 1.05);
         standTransform.updateMatrix();
         seating.setMatrixAt(seating.count, standTransform.matrix);
-        seating.setColorAt(seating.count++, seatColors[(section + tier) % 3]);
+        seating.setColorAt(seating.count++, seatColors[section % 3]);
+        if (row === 4) {
+          standTransform.position.y += 0.35;
+          standTransform.scale.set(radius * 0.146, 0.13, 1.12);
+          standTransform.updateMatrix();
+          canopyTrim.setMatrixAt(canopyTrim.count++, standTransform.matrix);
+        }
       }
     }
     for (let section = 0; section < 44; section++) {
       const angle = section / 44 * Math.PI * 2;
-      if (inCheerStageBay(Math.sin(angle) * 38.6, Math.cos(angle) * 33.2, 3.5)) continue;
+      if (chase && Math.cos(angle) < -0.54) continue;
+      if (stageBay(Math.sin(angle) * 38.6, Math.cos(angle) * 33.2, 3.5)) continue;
       standTransform.position.set(Math.sin(angle) * 38.6, 7.1, Math.cos(angle) * 33.2);
       standTransform.rotation.set(0, angle, 0);
       standTransform.rotateX(-0.12);
@@ -253,27 +303,35 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         roofSupports.setMatrixAt(roofSupports.count++, standTransform.matrix);
       }
     }
-    const crowdGeometry = new THREE.CapsuleGeometry(0.16, 0.24, 2, 6);
-    const headGeometry = new THREE.SphereGeometry(0.115, 6, 4);
+    const crowdGeometry = new THREE.CylinderGeometry(0.19, 0.14, 0.46, 6);
+    const headGeometry = new THREE.IcosahedronGeometry(0.122);
     resources.add(crowdGeometry);
     resources.add(headGeometry);
-    const crowd = new THREE.InstancedMesh(crowdGeometry, material("#ffffff"), 1056);
-    const crowdHeads = new THREE.InstancedMesh(headGeometry, material("#c79c7c"), 1056);
+    const crowd = new THREE.InstancedMesh(crowdGeometry, material("#ffffff"), 8 * 440);
+    const crowdHeads = new THREE.InstancedMesh(headGeometry, material("#ffffff"), 8 * 440);
     const crowdTransform = new THREE.Object3D();
-    const crowdColors = [new THREE.Color("#d9e0da"), new THREE.Color("#e3be4e"), new THREE.Color("#3c88c9"), new THREE.Color("#cb7768")];
+    const crowdColors = ["#d9e0da", "#e3be4e", "#3c88c9", "#cb7768", "#153957", "#469372", "#919cc6"].map((color) => new THREE.Color(color));
+    const color = new THREE.Color();
     let visibleSpectators = 0;
-    for (let spectator = 0; spectator < 1056; spectator++) {
-      const tier = Math.floor(spectator / 352);
-      const angle = (spectator % 352) / 352 * Math.PI * 2;
-      crowdTransform.position.set(Math.sin(angle) * (35.5 + tier * 2), 2.15 + tier * 1.4, Math.cos(angle) * (35.5 + tier * 2) * 0.86);
-      if (inCheerStageBay(crowdTransform.position.x, crowdTransform.position.z, 2.7)) continue;
-      crowdTransform.scale.set(1, 1, 1);
+    for (let spectator = 0; spectator < 8 * 440; spectator++) {
+      if (spectator % 20 === 0 || random() < 0.08) continue;
+      const row = Math.floor(spectator / 440);
+      const angle = (spectator % 440 + random() * 0.3 + (row % 2) * 0.5) / 440 * Math.PI * 2;
+      const height = 0.8 + random() * 0.45;
+      const radius = seatRadius(row);
+      crowdTransform.position.set(Math.sin(angle) * radius, seatLevel(row) + height * 0.23, Math.cos(angle) * radius * 0.86);
+      if (stageBay(crowdTransform.position.x, crowdTransform.position.z, 2.7)) continue;
+      crowdTransform.rotation.y = angle;
+      crowdTransform.scale.set(1.15, height, 0.9);
       crowdTransform.updateMatrix();
       crowd.setMatrixAt(visibleSpectators, crowdTransform.matrix);
-      crowd.setColorAt(visibleSpectators, crowdColors[spectator % 4]);
-      crowdTransform.position.y += 0.34;
+      const shirt = random() < 0.36 ? (Math.floor(spectator / 40) % 2) + 1 : Math.floor(random() * crowdColors.length);
+      crowd.setColorAt(visibleSpectators, color.copy(crowdColors[shirt]).multiplyScalar(0.35 + random() * 0.65));
+      crowdTransform.position.y += height * 0.23 + 0.1;
+      crowdTransform.scale.set(1, 1.16, 1);
       crowdTransform.updateMatrix();
       crowdHeads.setMatrixAt(visibleSpectators, crowdTransform.matrix);
+      crowdHeads.setColorAt(visibleSpectators, skinTones[Math.floor(random() * skinTones.length)].color);
       visibleSpectators++;
     }
     crowd.count = visibleSpectators;
@@ -285,24 +343,32 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     boundaryCanvas.width = 512;
     boundaryCanvas.height = 128;
     const boundaryDrawing = boundaryCanvas.getContext("2d");
-    boundaryDrawing.fillStyle = "#153126";
+    boundaryDrawing.fillStyle = "#f4f7f2";
     boundaryDrawing.fillRect(0, 0, 512, 128);
-    boundaryDrawing.fillStyle = "#ddeddf";
-    boundaryDrawing.font = "600 62px 'Barlow Condensed', sans-serif";
+    boundaryDrawing.fillStyle = "#061625";
+    boundaryDrawing.font = "italic 900 65px sans-serif";
     boundaryDrawing.textAlign = "center";
-    boundaryDrawing.fillText("BALLSENSE", 256, 84);
-    boundaryDrawing.fillStyle = "#8bbaa1";
+    boundaryDrawing.fillText("BALLSENSE", 256, 86, 462);
     boundaryDrawing.fillRect(0, 116, 512, 5);
     const boundaryTexture = new THREE.CanvasTexture(boundaryCanvas);
     boundaryTexture.colorSpace = THREE.SRGBColorSpace;
-    const boundarySurface = new THREE.MeshBasicMaterial({ map: boundaryTexture });
+    const boundarySurface = new THREE.MeshBasicMaterial({ map: boundaryTexture, toneMapped: false });
     resources.add(boundaryTexture);
     resources.add(boundarySurface);
+    const boards = new THREE.InstancedMesh(standGeometry, boundarySurface, 56);
+    boards.count = 0;
+    resources.add(boards);
+    stands.add(boards);
+    const boardColors = ["#53d9cc", "#f6bc48", "#7abffd", "#fff3d6"].map((value) => new THREE.Color(value));
     for (let section = 0; section < 56; section++) {
       const angle = section / 56 * Math.PI * 2;
-      if (inCheerStageBay(Math.sin(angle) * 33.2, Math.cos(angle) * 28.5, 1.5)) continue;
-      const board = box([2.8, 0.7, 0.2], boundarySurface, [Math.sin(angle) * 33.2, 0.7, Math.cos(angle) * 28.5]);
-      board.rotation.y = angle;
+      standTransform.position.set(Math.sin(angle) * 33.2, 0.55, Math.cos(angle) * 28.5);
+      if (stageBay(standTransform.position.x, standTransform.position.z, 1.5)) continue;
+      standTransform.rotation.set(0, Math.atan2(0.86 * Math.sin(angle), Math.cos(angle)), 0);
+      standTransform.scale.set(3.7 * Math.hypot(Math.cos(angle), 0.86 * Math.sin(angle)), 0.93, 0.1);
+      standTransform.updateMatrix();
+      boards.setMatrixAt(boards.count, standTransform.matrix);
+      boards.setColorAt(boards.count++, boardColors[Math.floor(section / 2) % boardColors.length]);
     }
     const screenCanvas = document.createElement("canvas");
     screenCanvas.width = 1024;
@@ -313,10 +379,13 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     const screenSurface = new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false });
     resources.add(screenTexture);
     resources.add(screenSurface);
+    const sightScreen = material("#09101a");
     for (const end of [-1, 1]) {
+      box([9.6, 5.1, 0.3], charcoal, [0, 3.25, end * 30.2]);
+      box([9.2, 4.8, 0.1], sightScreen, [0, 3.25, end * 29.99]);
       const screen = new THREE.Group();
-      screen.position.set(0, 8.6, end * 35);
-      screen.rotation.y = end === 1 ? Math.PI : 0;
+      screen.position.set(end * 13.8, 6.7, end * 26.3);
+      screen.rotation.y = (end === 1 ? Math.PI : 0) + 0.38;
       scene.add(screen);
       box([13.2, 4.4, 0.45], charcoal, [0, 0, 0], screen);
       addMesh(new THREE.PlaneGeometry(12.5, 3.9), screenSurface, [0, 0, 0.24], screen);
@@ -324,8 +393,9 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     }
     let previousScreen = "";
     function updateStadiumScreen(state) {
-      const home = state.scoreboard?.scores.you;
-      const away = state.scoreboard?.scores.computer;
+      const scoreText = (score) => `${score?.runs || 0}/${score?.wickets || 0}`;
+      const home = scoreText(state.scoreboard?.scores.you);
+      const away = chase ? String(state.scoreboard.target) : scoreText(state.scoreboard?.scores.computer);
       const homeName = state.teamNames?.you || "YOUR XI";
       const awayName = state.teamNames?.computer || "COMPUTER XI";
       const caption = state.tossStage !== "none" ? `THE TOSS / ${state.tossStage.toUpperCase()}` : state.phase === "superOverBreak" ? `SCORES LEVEL / SUPER OVER ${(state.scoreboard?.superOver || 0) + 1} NEXT` : `${state.scoreboard?.superOver ? `SUPER OVER ${state.scoreboard.superOver} / ` : ""}INNINGS ${state.scoreboard?.innings || 1} / ${state.phase.toUpperCase()}`;
@@ -344,7 +414,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         screenDrawing.font = "600 30px 'Barlow Condensed', sans-serif";
         screenDrawing.fillText(index ? awayName : homeName, centre, 93, 430);
         screenDrawing.font = "600 118px 'Barlow Condensed', sans-serif";
-        screenDrawing.fillText(`${score?.runs || 0}/${score?.wickets || 0}`, centre, 224, 420);
+        screenDrawing.fillText(score, centre, 224, 420);
       });
       screenDrawing.fillStyle = "#31473a";
       screenDrawing.fillRect(510, 62, 2, 181);
@@ -352,30 +422,52 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       screenDrawing.font = "500 25px 'Barlow Condensed', sans-serif";
       screenDrawing.fillText(caption, 512, 291, 940);
       screenTexture.needsUpdate = true;
-      host.dataset.stadiumScore = `${home?.runs || 0}/${home?.wickets || 0} - ${away?.runs || 0}/${away?.wickets || 0}`;
+      host.dataset.stadiumScore = `${home} - ${away}`;
     }
     host.dataset.spectators = String(visibleSpectators);
     host.dataset.coveredSections = String(canopy.count);
     const lightTowers = [];
-    for (const [positionX, positionZ] of [[-28, -24], [28, -24], [-28, 24], [28, 24]]) {
+    const halo = new THREE.SpriteMaterial({ map: sparkTexture, color: "#d4e7ff", transparent: true, opacity: 0.27, depthWrite: false, blending: THREE.AdditiveBlending });
+    resources.add(halo);
+    for (const [positionX, positionZ] of [[-22, -33], [22, -33], [-22, 33], [22, 33]]) {
       const tower = new THREE.Group();
       tower.userData.nearSide = positionZ > 0;
       scene.add(tower);
       lightTowers.push(tower);
-      box([0.35, 18, 0.35], charcoal, [positionX, 9, positionZ], tower);
+      for (const side of [-1, 1]) box([0.21, 14.5, 0.21], charcoal, [positionX + side * 0.42, 7.25, positionZ], tower);
       const lamp = new THREE.Group();
-      lamp.position.set(positionX, 18, positionZ);
+      lamp.position.set(positionX, 14.5, positionZ);
       lamp.lookAt(0, 2, 0);
       tower.add(lamp);
-      box([5.3, 2.2, 0.3], charcoal, [0, 0, 0], lamp);
-      for (let bulb = 0; bulb < 8; bulb++) box([0.8, 0.6, 0.15], whiteLight, [(bulb % 4 - 1.5) * 1.15, bulb < 4 ? 0.55 : -0.55, 0.2], lamp);
+      box([5.8, 2.5, 0.24], charcoal, [0, 0, 0], lamp);
+      const bulbs = new THREE.InstancedMesh(standGeometry, whiteLight, 24);
+      resources.add(bulbs);
+      lamp.add(bulbs);
+      for (let bulb = 0; bulb < 24; bulb++) {
+        standTransform.position.set((bulb % 8 - 3.5) * 0.695, (Math.floor(bulb / 8) - 1) * 0.78, 0.17);
+        standTransform.rotation.set(0, 0, 0);
+        standTransform.scale.set(0.6, 0.69, 0.1);
+        standTransform.updateMatrix();
+        bulbs.setMatrixAt(bulb, standTransform.matrix);
+      }
+      const glow = new THREE.Sprite(halo);
+      glow.scale.set(20, 13, 1);
+      glow.position.z = 0.6;
+      lamp.add(glow);
     }
 
     let avatarIndex = 0;
-    function cricketer(position, kit, padded = false, cap = true) {
+    const fieldModels = new Map();
+    function cricketer(position, kit, padded = false, cap = true, keeper = false) {
       const index = avatarIndex++;
       const formal = kit.userData.formal;
-      const player = createCricketAvatar({ kit, skin: skinTones[index % skinTones.length], hair: hairTones[index % hairTones.length], white: chalk, dark: charcoal, trim: formal ? kit : trim, helmet: helmetMaterial, lip: lipTones[index % lipTones.length], numberMap: formal || kit === umpireKit ? null : jerseyNumbers[index % 11], shoe: formal ? charcoal : chalk, padded, cap, index, resources });
+      const player = createCricketAvatar({
+        kit, skin: skinTones[index % skinTones.length], hair: hairTones[index % hairTones.length], white: chalk,
+        dark: charcoal, trim: formal ? kit : trim, helmet: helmetMaterial, lip: lipTones[index % lipTones.length],
+        trousers: kit === umpireKit ? charcoal : kit === bowlingKit ? fieldTrousers : kit,
+        numberMap: formal || kit === umpireKit ? null : jerseyNumbers[index % 11],
+        shoe: formal || kit === umpireKit ? charcoal : chalk, padded, keeper, cap, index, resources, fieldModels,
+      });
       player.position.set(...position);
       player.userData.home = player.position.clone();
       player.userData.homeFacing = 0;
@@ -383,34 +475,54 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       return player;
     }
     const batters = [cricketer(BATTER_HOME, battingKit, true), cricketer(NON_STRIKER_HOME, battingKit, true)];
-    const bats = batters.map((player) => {
-      const bat = new THREE.Group();
-      bat.position.set(0, -0.38, 0);
-      player.userData.elbows[0].add(bat);
-      addMesh(new THREE.CylinderGeometry(0.044, 0.046, 0.38, 12), leather, [0, -0.14, 0], bat);
-      addMesh(new THREE.CylinderGeometry(0.048, 0.048, 0.05, 12), mint, [0, -0.30, 0], bat);
-      const willow = material("#dcc68c", { roughness: 0.52 });
-      box([0.25, 0.70, 0.09], willow, [0, -0.66, 0], bat);
-      box([0.11, 0.66, 0.06], willow, [0, -0.65, 0.055], bat);
-      box([0.254, 0.045, 0.096], charcoal, [0, -1.01, 0], bat);
-      box([0.16, 0.22, 0.015], helmetMaterial, [0, -0.6, -0.055], bat);
+    const batModel = new THREE.Group();
+    const { blade, grip } = createBatGeometry();
+    addMesh(blade, material("#ffffff", { map: textures.willow, roughness: 0.49 }), [0, 0, 0], batModel);
+    addMesh(grip, material("#ffffff", { map: textures.grip, ...fabric }), [0, 0, 0], batModel);
+    const carryAngle = new THREE.Euler(-0.44, 0, -0.58);
+    const bats = batters.map((player, index) => {
+      const bat = index ? batModel.clone() : batModel;
+      player.userData.hands[0].add(bat);
       return bat;
     });
+    const helmetBat = chase ? batModel.clone() : null;
+    const helmetArms = [];
+    if (helmetBat) {
+      for (const [index, hand] of batters[0].userData.hands.entries()) {
+        const side = index ? -1 : 1;
+        const glove = new THREE.Group();
+        for (const mesh of hand.children) if (mesh.isMesh) glove.add(mesh.clone());
+        glove.position.set(0, -index * BAT_HAND_SPACING, 0);
+        glove.rotation.z = -side * Math.PI / 2;
+        helmetBat.add(glove);
+        const arm = new THREE.Group();
+        const wrist = addMesh(new THREE.CylinderGeometry(0.045, 0.074, 0.48, 16), skinTones[0], [0, 0.26, 0], arm);
+        addMesh(new THREE.CylinderGeometry(0.071, 0.1, 0.61, 16), battingKit, [0, -0.196, 0], arm);
+        addMesh(new THREE.CylinderGeometry(0.074, 0.076, 0.035, 16), chalk, [0, 0.082, 0], arm);
+        addMesh(new THREE.CylinderGeometry(0.057, 0.06, 0.07, 16), trim, [0, 0.464, 0], arm);
+        arm.traverse((node) => { node.castShadow = node.receiveShadow = false; });
+        camera.add(arm);
+        helmetArms.push({ arm, wrist });
+      }
+      helmetBat.traverse((node) => { node.castShadow = node.receiveShadow = false; });
+      camera.add(helmetBat);
+    }
     const bowler = cricketer(BOWLER_HOME, bowlingKit);
     bowler.userData.homeFacing = Math.PI;
     bowler.rotation.y = Math.PI;
-    const keeper = cricketer([0, 0.05, 11], bowlingKit, true);
+    const keeper = cricketer([0, 0.05, 11], bowlingKit, true, false, true);
     const fielders = FIELD_POSITIONS.map(([positionX, positionZ]) => cricketer([positionX, 0.05, positionZ], bowlingKit));
     fielders.forEach((fielder) => { fielder.userData.homeFacing = movementFacing(fielder.userData.home.toArray(), [0, 0.05, 7]); });
     const umpire = cricketer(UMPIRE_HOME, umpireKit, false, false);
     umpire.userData.homeFacing = Math.PI;
     addMesh(new THREE.CylinderGeometry(0.235, 0.235, 0.018, 32), umpireKit, [0, 0.08, 0], umpire.userData.head);
     addMesh(new THREE.CylinderGeometry(0.118, 0.147, 0.1, 24), umpireKit, [0, 0.125, 0.008], umpire.userData.head);
+    addMesh(new THREE.CylinderGeometry(0.144, 0.15, 0.028, 24), charcoal, [0, 0.103, 0.008], umpire.userData.head);
     const umpireFinger = addMesh(new THREE.CapsuleGeometry(0.014, 0.09, 4, 8), umpire.userData.skinMaterial, [0, -0.5, 0], umpire.userData.elbows[1]);
     umpireFinger.visible = false;
     const allPlayers = [...batters, bowler, keeper, ...fielders, umpire];
-    const captains = [cricketer([-1.6, 0.05, 0.4], teamKits.you), cricketer([1.6, 0.05, 0.4], teamKits.computer)];
-    const squads = ["you", "computer"].map((team, teamIndex) => [captains[teamIndex], ...Array.from({ length: 10 }, () => cricketer([0, 0.05, 0], teamKits[team]))]);
+    const captains = chase ? [] : [cricketer([-1.6, 0.05, 0.4], teamKits.you), cricketer([1.6, 0.05, 0.4], teamKits.computer)];
+    const squads = chase ? [] : ["you", "computer"].map((team, teamIndex) => [captains[teamIndex], ...Array.from({ length: 10 }, () => cricketer([0, 0.05, 0], teamKits[team]))]);
     const suit = material("#111215", { roughness: 0.9 });
     suit.userData.formal = true;
     const presenter = cricketer([2.3, 0.05, 0], suit, false, false);
@@ -420,7 +532,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const lapel = box([0.08, 0.33, 0.022], suit, [side * 0.095, 1.55, -0.18], presenter);
       lapel.rotation.z = side * -0.23;
     }
-    const stages = ["you", "computer"].map((team, index) => {
+    const stages = chase ? [] : ["you", "computer"].map((team, index) => {
       const stage = new THREE.Group();
       const [centreX, centreZ] = CHEER_STAGE_CENTRES[index];
       stage.position.set(centreX, 0, centreZ);
@@ -440,7 +552,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       box([6.4, 0.1, 0.1], charcoal, [0, 1.65, -1.4], stage);
       return stage;
     });
-    const cheerSquads = ["you", "computer"].map((team, teamIndex) => Array.from({ length: 4 }, (_, index) => {
+    const cheerSquads = chase ? [] : ["you", "computer"].map((team, teamIndex) => Array.from({ length: 4 }, (_, index) => {
       const [centreX, centreZ] = CHEER_STAGE_CENTRES[teamIndex];
       const dancer = cricketer([centreX + (index - 1.5) * 1.3, 0.75, centreZ], teamKits[team], false, false);
       box([0.43, 0.045, 0.28], chalk, [0, 1.1, 0], dancer);
@@ -499,14 +611,37 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     function pose(player, stride = 0, celebration = 0) {
       const rig = player.userData;
       const breath = stateRef.current.motion ? Math.sin(performance.now() * 0.0018 + rig.variation * 1.7) * 0.006 : 0;
+      rig.torso.position.z = 0;
       rig.torso.rotation.set(-Math.abs(stride) * 0.08, stride * 0.035, stride * 0.018);
       rig.torso.scale.set(1 + breath * 0.3, 1 + breath, 1 + breath);
+      rig.head.position.z = 0.008;
       rig.head.rotation.set(Math.abs(stride) * 0.035, -stride * 0.04, -stride * 0.018);
-      rig.arms.forEach((arm, index) => { arm.rotation.set(stride * (index ? -0.65 : 0.65) - 0.035, 0, (0.045 + celebration * 2.4) * (index ? -1 : 1)); });
-      rig.elbows.forEach((elbow) => { elbow.rotation.set(-0.12 - Math.abs(stride) * 0.6, 0, 0); });
-      rig.legs.forEach((leg, index) => { leg.rotation.x = stride * (index ? 0.75 : -0.75); });
-      rig.knees.forEach((knee, index) => { knee.rotation.x = Math.max(0, stride * (index ? -1 : 1)) * 1.1; });
+      rig.arms.forEach((arm, index) => {
+        arm.position.set(index ? 0.258 : -0.258, 1.655, 0);
+        arm.rotation.set(stride * (index ? -0.85 : 0.85) - 0.1, 0, (0.08 + celebration * 2.4) * (index ? 1 : -1));
+      });
+      rig.elbows.forEach((elbow) => { elbow.rotation.set(0.2 + Math.abs(stride) * 0.9, 0, 0); });
+      rig.legs.forEach((leg, index) => { leg.rotation.set(stride * (index ? 0.75 : -0.75), 0, 0); });
+      rig.knees.forEach((knee, index) => { knee.rotation.x = -Math.max(0, stride * (index ? -1 : 1)) * 1.1; });
+      rig.feet.forEach((foot) => { foot.rotation.set(0, 0, 0); });
       player.position.y = player.userData.home.y + Math.abs(stride) * 0.027;
+    }
+
+    function readyStance(player, bend) {
+      const rig = player.userData;
+      const spread = 0.07 + bend * 0.32;
+      player.position.y -= 0.883 * (1 - Math.cos(bend) * Math.cos(spread));
+      rig.torso.rotation.x = -bend * 0.68;
+      rig.torso.position.z = 0.34 * Math.sin(rig.torso.rotation.x);
+      rig.head.position.z -= bend * 0.6;
+      rig.arms.forEach((arm) => { arm.position.z = -0.43 * bend; });
+      rig.legs.forEach((leg, index) => {
+        const side = index ? 1 : -1;
+        leg.rotation.set(bend, 0, side * spread);
+        rig.feet[index].rotation.set(bend, -side * 0.12, -side * spread);
+      });
+      rig.knees.forEach((knee) => { knee.rotation.x = -2 * bend; });
+      rig.elbows.forEach((elbow) => { elbow.rotation.x = 0.28 + bend; });
     }
 
     const down = new THREE.Vector3(0, -1, 0);
@@ -543,6 +678,31 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       reach(player, targets.map((target) => player.worldToLocal(worldGrip.fromArray(target)).toArray()));
     }
 
+    const batAxis = new THREE.Vector3();
+    const gripPoint = new THREE.Vector3();
+    const supportPoint = new THREE.Vector3();
+    const batOrientation = new THREE.Quaternion();
+    const batRoll = new THREE.Quaternion();
+    function battingPose(player, bat, lift, contact, follow, height) {
+      const rig = player.userData;
+      readyStance(player, 0.31 + 0.09 * contact);
+      player.rotation.y = STANCE_ANGLE - 0.55 * contact - 1.15 * follow;
+      rig.head.rotation.y = -player.rotation.y * 0.87;
+      rig.torso.rotation.y = -0.13 - 0.14 * follow;
+      const guard = (1 - contact) * (1 - lift) * (1 - follow);
+      gripPoint.set(-0.05 + 0.13 * follow + 0.036 * guard, 1.18 + 0.3 * lift + 0.63 * follow - 0.05 * guard, -0.39 + 0.035 * guard);
+      gripPoint.y += contact * THREE.MathUtils.clamp((height - 0.7) * 0.32, -0.09, 0.28);
+      batAxis.set(-0.27 + lift * 0.57, -1 + lift * 1.46, -0.03 + lift * 0.75);
+      // The sweet spot passes through the incoming ball, not the bowler's end of the pitch.
+      supportPoint.set(-BATTER_HOME[0] * Math.cos(player.rotation.y), height - player.position.y, -BATTER_HOME[0] * Math.sin(player.rotation.y));
+      batAxis.lerp(supportPoint.sub(gripPoint), contact).lerp(supportPoint.set(-0.72, 0.87, -0.36), follow).normalize();
+      supportPoint.copy(gripPoint).addScaledVector(batAxis, BAT_HAND_SPACING);
+      reach(player, [gripPoint.toArray(), supportPoint.toArray()]);
+      // Square the striking face to the bowler rather than turning it sideways with the torso.
+      batOrientation.setFromUnitVectors(down, batAxis).multiply(batRoll.setFromAxisAngle(down, player.rotation.y - 0.2));
+      bat.quaternion.copy(rig.arms[0].quaternion).multiply(rig.elbows[0].quaternion).invert().multiply(batOrientation);
+    }
+
     function holdTrophy(player, trophy, targets) {
       reachWorld(player, targets);
       player.updateWorldMatrix(true, true);
@@ -551,9 +711,20 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       trophy.position.copy(handContact).lerp(otherHand, 0.5);
     }
 
-    const ball = addMesh(new THREE.SphereGeometry(BALL_RADIUS, 16, 12), red, [0, 1.1, -9]);
-    const seam = addMesh(new THREE.TorusGeometry(BALL_RADIUS + 0.0015, 0.0025, 4, 24), chalk, [0, 0, 0], ball);
-    seam.rotation.x = Math.PI / 3;
+    const ball = addMesh(new THREE.SphereGeometry(BALL_RADIUS, 24, 16), chase ? chalk : red, [0, 1.1, -9]);
+    const stitch = chase ? material("#b2192f") : chalk;
+    for (const offset of [-0.004, 0.004]) {
+      const seam = addMesh(new THREE.TorusGeometry(BALL_RADIUS, 0.0024, 5, 32), stitch, [offset, 0, 0], ball);
+      seam.rotation.y = Math.PI / 2;
+    }
+    ball.scale.setScalar(chase ? 1.42 : 1.12);
+    const trackerInk = new THREE.SpriteMaterial({ map: textures.tracker, depthWrite: false, toneMapped: false });
+    const tracker = new THREE.Sprite(trackerInk);
+    const shadowInk = new THREE.MeshBasicMaterial({ map: sparkTexture, color: "#100f12", opacity: 0.8, transparent: true, depthWrite: false });
+    const ballShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowInk);
+    ballShadow.rotation.x = -Math.PI / 2;
+    scene.add(tracker, ballShadow);
+    [trackerInk, shadowInk, ballShadow.geometry].forEach((resource) => resources.add(resource));
     const previousBallPosition = new THREE.Vector3();
     const trail = Array.from({ length: 10 }, (_, index) => addMesh(
       new THREE.SphereGeometry(0.055 - index * 0.004, 8, 6),
@@ -566,6 +737,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     const pointer = { x: 0 };
     let running = false;
     let loopActive = false;
+    let sized = false;
     let lost = false;
     let previousBall = null;
     let previousReveal = false;
@@ -600,7 +772,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     }
 
     function render(time = performance.now()) {
-      if (lost || !host.clientWidth || !host.clientHeight) return;
+      if (lost || !sized || !host.clientWidth || !host.clientHeight) return;
       const state = stateRef.current;
       updateStadiumScreen(state);
       const delta = Math.max(0, (time - lastTime) / 1000);
@@ -612,13 +784,11 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         recoveryPoses = null;
         currentShot = state.lastBall && !state.lastBall.wicket ? deliveryShotPlan(state.lastBall) : null;
         currentReturn = currentShot?.chase ? returnTimeline(state.lastBall, currentShot) : null;
-        currentPresentationMs = presentationDuration(state.lastBall);
+        currentPresentationMs = chase ? 0 : presentationDuration(state.lastBall);
         currentOutcomeMs = state.lastBall?.overthrow ? currentReturn.runningEnd : outcomeDuration(state.lastBall);
         ball.rotation.set(0, 0, 0);
         trail.forEach((point) => point.position.set(0, -2, 0));
-      }
-      if (running && !document.hidden && state.motion) actionElapsed += delta * 1000;
-      const elapsed = actionElapsed / 1000;
+      } else if (running && !document.hidden && state.motion) actionElapsed += delta * 1000;
       if (state.tossStage !== previousTossStage) {
         previousTossStage = state.tossStage;
         tossStageStarted = time;
@@ -632,29 +802,31 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       if (running && !document.hidden && state.motion) ceremonyElapsed += delta * 1000;
       const compact = camera.aspect < 1.25;
       const delivery = state.lastBall !== completedDelivery && state.lastBall !== state.presentedBall ? state.lastBall : null;
+      const playback = chase && delivery && state.motion ? chasePlayback(delivery, actionElapsed, currentReturn) : null;
+      const inFlight = state.revealing || Boolean(playback?.bowling);
       const striker = strikerIndexForDelivery(state.scoreboard, delivery);
       const batter = batters[striker];
       const nonStriker = batters[1 - striker];
       const bat = bats[striker];
       const runningBat = bats[1 - striker];
       batter.userData.home.set(...BATTER_HOME);
-      batter.userData.homeFacing = -0.25;
+      batter.userData.homeFacing = STANCE_ANGLE;
       nonStriker.userData.home.set(...NON_STRIKER_HOME);
       nonStriker.userData.homeFacing = Math.PI;
       const recoveryStart = currentPresentationMs - RECOVERY_MS;
-      const recovering = !!delivery && !state.revealing && !state.ceremony && state.motion && actionElapsed >= recoveryStart;
-      const fieldTime = state.motion ? Math.min(actionElapsed, recoveryStart) : recoveryStart;
+      const recovering = !chase && !!delivery && !inFlight && !state.ceremony && state.motion && actionElapsed >= recoveryStart;
+      const fieldTime = chase ? playback?.fieldTime ?? currentOutcomeMs : state.motion ? Math.min(actionElapsed, recoveryStart) : recoveryStart;
       const boundary = [4, 5, 6].includes(delivery?.runs);
       const progress = state.motion ? Math.min(fieldTime / currentOutcomeMs, 1) : 1;
-      const dismissal = delivery?.wicket && !state.revealing ? dismissalFrame(delivery.dismissal, progress, delivery.side, delivery.fielderIndex, delivery.length) : null;
-      const battingRun = delivery && !delivery.wicket && !state.revealing ? deliveryRunningFrame(delivery, state.motion ? fieldTime : currentOutcomeMs, currentReturn) : null;
-      const approach = state.motion ? Math.min(elapsed / (DELIVERY_MS / 1000), 1) : 0.75;
+      const dismissal = delivery?.wicket && !inFlight ? dismissalFrame(delivery.dismissal, progress, delivery.side, delivery.fielderIndex, delivery.length) : null;
+      const battingRun = currentShot?.chase && delivery && !inFlight ? deliveryRunningFrame(delivery, state.motion ? fieldTime : currentOutcomeMs, currentReturn) : null;
+      const approach = playback?.approach ?? (state.motion ? Math.min(actionElapsed / DELIVERY_MS, 1) : 0.75);
       const direction = delivery?.side || 1;
-      const umpireSignal = !state.revealing && !state.ceremony && !recovering ? umpireSignalFrame(delivery, state.motion ? fieldTime : currentOutcomeMs + UMPIRE_SIGNAL_MS / 2) : { kind: null };
+      const umpireSignal = !chase && !inFlight && !state.ceremony && !recovering ? umpireSignalFrame(delivery, state.motion ? fieldTime : currentOutcomeMs + UMPIRE_SIGNAL_MS / 2) : { kind: null };
       const cheerStart = currentOutcomeMs + (boundary ? UMPIRE_SIGNAL_MS : 0);
-      const cheering = !state.revealing && !state.ceremony && !umpireSignal.kind && cheeringTeam(delivery) && (!state.motion || actionElapsed >= cheerStart && actionElapsed < recoveryStart) ? cheeringTeam(delivery) : null;
-      const safeHit = !!delivery?.directHit && !state.revealing && !state.ceremony && fieldTime >= currentReturn?.hitAt;
-      const overthrowHit = !!delivery?.overthrow && !!delivery.overthrowHit && !state.revealing && !state.ceremony && fieldTime >= currentReturn?.hitAt;
+      const cheering = !chase && !inFlight && !state.ceremony && !umpireSignal.kind && cheeringTeam(delivery) && (!state.motion || actionElapsed >= cheerStart && actionElapsed < recoveryStart) ? cheeringTeam(delivery) : null;
+      const safeHit = !!delivery?.directHit && !inFlight && !state.ceremony && fieldTime >= currentReturn?.hitAt;
+      const overthrowHit = !!delivery?.overthrow && !!delivery.overthrowHit && !inFlight && !state.ceremony && fieldTime >= currentReturn?.hitAt;
       host.dataset.umpireSignal = umpireSignal.kind || (safeHit && !recovering ? "not-out" : "none");
       squads.flat().forEach((player) => { player.visible = false; });
       trophies.forEach((trophy) => { trophy.visible = false; });
@@ -675,26 +847,29 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         pose(player);
       });
       umpireFinger.visible = false;
-      runningBat.rotation.x = 0;
+      runningBat.rotation.copy(carryAngle);
       bowler.rotation.y = Math.PI;
-      keeper.userData.legs.forEach((leg) => { leg.rotation.x = -0.25; });
-      keeper.userData.knees.forEach((knee) => { knee.rotation.x = 0.5; });
-      keeper.position.y = -0.05;
-      batter.rotation.y = -0.25;
-      batter.userData.arms.forEach((arm) => { arm.rotation.x = -0.35; });
-      batter.userData.elbows.forEach((elbow) => { elbow.rotation.x = -0.5; });
-      bat.rotation.x = -0.1;
-      const breath = state.motion ? Math.sin(time * 0.002) * 0.008 : 0;
-      batter.userData.torso.scale.y = 1 + breath;
-      reach(batter, [[-0.18, 1.26, -0.43], [-0.06, 1.34, -0.43]]);
-      ball.visible = state.revealing || !!delivery;
+      fielders.forEach((player, index) => readyStance(player, 0.15 + (index % 3) * 0.04 + (inFlight ? approach * 0.12 : 0)));
+      readyStance(keeper, 0.78);
+      reach(keeper, [[-0.135, 1.04, -0.68], [0.135, 1.04, -0.68]]);
+      ball.visible = inFlight || !!delivery;
       let ballInHand = false;
-      if (state.revealing) {
-        const bowling = bowlingFrame(approach, state.bowlingLength);
+      const leaving = delivery?.shot === "leave";
+      if (inFlight) {
+        const bowling = bowlingFrame(approach, state.bowlingLength, delivery?.shot);
         const { flight } = bowling;
         pose(bowler, state.motion ? bowling.stride : 0);
         bowler.position.set(...bowling.position);
         bowler.rotation.y = bowling.facing;
+        const gather = Math.sin(THREE.MathUtils.smoothstep(approach, 0.22, 0.58) * Math.PI);
+        bowler.position.y += gather * 0.16;
+        bowler.userData.torso.rotation.y = gather * 0.24 - 0.36 * Math.sin(flight * Math.PI);
+        bowler.userData.torso.rotation.x -= Math.sin(flight * Math.PI) * 0.35;
+        bowler.userData.head.position.z -= Math.sin(flight * Math.PI) * 0.2;
+        bowler.userData.arms[0].rotation.x += gather * 2.2 + 0.5 * Math.sin(flight * Math.PI);
+        bowler.userData.legs[0].rotation.x += gather * 0.72;
+        const release = THREE.MathUtils.smoothstep(approach, 0.38, 0.58) * (1 - THREE.MathUtils.smoothstep(flight, 0, 0.8));
+        bowler.userData.arms[1].position.set(0.258 + 0.042 * release, 1.655 + 0.065 * release, 0);
         bowler.userData.arms[1].rotation.set(bowling.arm, 0, 0);
         bowler.userData.elbows[1].rotation.x = 0;
         bowler.updateWorldMatrix(true, true);
@@ -704,29 +879,29 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         ballInHand = !bowling.released;
         host.dataset.bowlingReleased = String(bowling.released);
         host.dataset.bowlingHand = JSON.stringify(handContact.toArray());
-        batter.userData.arms[0].rotation.x = -0.35 - flight * 0.65;
-        bat.rotation.x = -flight * 0.7;
-        reach(batter, [[-0.25, 1.28 + flight * 0.4, -0.28], [-0.13, 1.36 + flight * 0.4, -0.28]]);
+        const contact = leaving ? 0 : THREE.MathUtils.smoothstep(flight, 0.65, 1);
+        battingPose(batter, bat, THREE.MathUtils.smoothstep(approach, 0.3, 0.78) * (1 - contact), contact, 0, bowlingFrame(1, state.bowlingLength).ball[1]);
       } else if (delivery) {
-        const shotProgress = state.motion ? Math.min(fieldTime / 1700, 1) : 1;
-        const travel = 1 - Math.pow(1 - shotProgress, 1.4);
-        ball.position.set(delivery.wicket ? 0 : direction * travel * (boundary ? 32 : 8 + delivery.runs * 1.7),
-          delivery.wicket ? 0.25 : 0.2 + Math.sin(travel * Math.PI) * (delivery.runs === 6 ? 14 : boundary ? 0.65 : 0.4),
-          delivery.wicket ? 7 + Math.min(progress * 5, 1) * 1.4 : 7 - travel * (delivery.runs === 6 ? 15 : 21));
-        if (currentShot) {
-          ball.position.set(currentShot.target[0] * travel, 0.2 + Math.sin(travel * Math.PI) * (delivery.runs === 6 ? 14 : 0.45), 7 + (currentShot.target[2] - 7) * travel);
+        if (currentShot) ball.position.set(...shotPosition(delivery, currentShot, fieldTime));
+        const follow = THREE.MathUtils.smoothstep(fieldTime, 0, 290) * (1 - THREE.MathUtils.smoothstep(fieldTime, 360, 830));
+        const hold = 1 - THREE.MathUtils.smoothstep(fieldTime, 240, 620);
+        battingPose(batter, bat, leaving ? hold : 0, leaving ? 0 : hold, delivery.runs ? follow : 0, bowlingFrame(1, delivery.length).ball[1]);
+        if (leaving) {
+          const gather = THREE.MathUtils.smoothstep(fieldTime, 0, 350);
+          keeper.position.x = -0.68 * gather;
+          const height = currentShot.target[1] - keeper.position.y;
+          reach(keeper, [[-0.1, height, -0.45], [0.1, height, -0.45]]);
+          ballInHand = gather === 1;
         }
-        const swing = state.motion ? Math.sin(Math.min(shotProgress * 2.6, 1) * Math.PI) : 0;
-        batter.rotation.y = -0.25 + direction * swing * 1.2;
-        batter.userData.arms.forEach((arm) => { arm.rotation.x = -0.35 - swing * (delivery.runs === 6 ? 2.1 : 1.2); });
-        bat.rotation.x = -swing * 1.3;
-        batter.userData.legs[0].rotation.x = -swing * 0.4;
-        reach(batter, [[-0.18 + swing * 0.4, 1.25 + swing * 0.6, -0.43], [-0.06 + swing * 0.4, 1.33 + swing * 0.6, -0.43]]);
         bowler.position.set(0.8, 0.05, -5.5 + THREE.MathUtils.smoothstep(fieldTime, 0, 650) * 0.5);
+        if (currentShot && !leaving) {
+          const turn = movementFacing(bowler.position.toArray(), currentShot.target) - Math.PI;
+          bowler.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * THREE.MathUtils.smoothstep(fieldTime, 200, 920);
+        }
         if (delivery.wicket) {
           pose(bowler, 0, state.motion ? Math.sin(Math.min(progress * 2, 1) * Math.PI / 2) : 1);
           pose(keeper, 0, 0.85);
-        } else if (battingRun && !boundary && fieldTime >= 500) {
+        } else if (battingRun && fieldTime >= 500) {
           batter.position.x = battingRun.batterX;
           batter.position.z = battingRun.batterZ;
           nonStriker.position.x = battingRun.runnerX;
@@ -735,21 +910,22 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
           nonStriker.rotation.y = battingRun.runnerFacing;
           pose(batter, battingRun.stride);
           pose(nonStriker, -battingRun.stride);
+          bat.rotation.copy(carryAngle);
         }
         if (currentShot?.chase) {
           const fielder = fielders[currentShot.fielderIndex];
           const target = [currentShot.target[0], 0.05, currentShot.target[2]];
-          const chase = chaseFrame(fielder.userData.home.toArray(), target, state.motion ? fieldTime : 100000);
-          fielder.position.set(...chase.position);
-          fielder.rotation.set(0, chase.facing, 0);
-          pose(fielder, state.motion && chase.moving ? Math.sin(chase.travelled * 2.9) * 0.85 : 0);
+          const pursuit = chaseFrame(fielder.userData.home.toArray(), target, state.motion ? fieldTime : 100000);
+          fielder.position.set(...pursuit.position);
+          fielder.rotation.set(0, pursuit.facing, 0);
+          pose(fielder, state.motion && pursuit.moving ? Math.sin(pursuit.travelled * 2.9) * 0.85 : 0);
           const pickup = THREE.MathUtils.clamp((fieldTime - currentReturn.pickupAt) / 650, 0, 1);
           const windup = THREE.MathUtils.smoothstep(fieldTime, currentReturn.releaseAt - 450, currentReturn.releaseAt);
           const returning = THREE.MathUtils.clamp((fieldTime - currentReturn.releaseAt) / currentReturn.flightMs, 0, 1);
           host.dataset.returnStage = fieldTime < currentReturn.pickupAt ? "chase" : pickup < 1 ? "gather" : fieldTime < currentReturn.releaseAt ? "set" : returning < 1 ? "throw" : "caught";
-          if (chase.arrived && fieldTime >= currentReturn.pickupAt) {
+          if (pursuit.arrived && fieldTime >= currentReturn.pickupAt) {
             const throwFacing = currentReturn.path ? movementFacing(target, currentReturn.path.impact) : Math.atan2(fielder.position.x, fielder.position.z - 10.5);
-            fielder.rotation.y = chase.facing + Math.atan2(Math.sin(throwFacing - chase.facing), Math.cos(throwFacing - chase.facing)) * pickup;
+            fielder.rotation.y = pursuit.facing + Math.atan2(Math.sin(throwFacing - pursuit.facing), Math.cos(throwFacing - pursuit.facing)) * pickup;
             fielder.userData.torso.rotation.x = -Math.sin(pickup * Math.PI) * 0.45;
             reach(fielder, [[-0.24, 0.3 + pickup * 1.1 + windup * 0.6, -0.35 - windup * 0.2], [0.3, 1.1, -0.15]]);
             fielder.updateWorldMatrix(true, true);
@@ -805,10 +981,14 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
             }
           }
           host.dataset.chaser = String(currentShot.fielderIndex);
-          host.dataset.chasePosition = JSON.stringify(chase.position);
-          host.dataset.chaseFacing = String(chase.facing);
+          host.dataset.chasePosition = JSON.stringify(pursuit.position);
+          host.dataset.chaseFacing = String(pursuit.facing);
           host.dataset.chaseSpeed = String(FIELDER_SPEED);
         }
+      } else {
+        battingPose(batter, bat, state.motion ? 0.035 * (1 + Math.sin(time * 0.004)) : 0, 0, 0, 0);
+        delete host.dataset.bowlingReleased;
+        delete host.dataset.bowlingHand;
       }
       if (dismissal) {
         const kind = delivery.dismissal;
@@ -896,20 +1076,23 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         allPlayers.forEach((player, index) => {
           const previous = recoveryPoses[index];
           const home = player === batter ? ends.batter : player === nonStriker ? ends.runner : player.userData.home.toArray();
-          const homeFacing = player === batter ? ends.swapped ? Math.PI : -0.25 : player === nonStriker ? ends.swapped ? -0.25 : Math.PI : player.userData.homeFacing;
+          const homeFacing = player === batter ? ends.swapped ? Math.PI : STANCE_ANGLE : player === nonStriker ? ends.swapped ? STANCE_ANGLE : Math.PI : player.userData.homeFacing;
           const returning = recoveryFrame(previous.position, home, previous.facing, homeFacing, recoveryTime);
           pose(player, returning.stride);
           player.position.set(...returning.position);
           player.rotation.set(0, returning.facing, 0);
           player.quaternion.slerpQuaternions(previous.rotation, player.quaternion.clone(), blend);
-          if (player === (ends.swapped ? nonStriker : batter) && recoveryTime >= RECOVERY_MS * 0.85) reach(player, [[-0.18, 1.26, -0.43], [-0.06, 1.34, -0.43]]);
+          if (player === (ends.swapped ? nonStriker : batter) && recoveryTime >= RECOVERY_MS * 0.85) battingPose(player, player === batter ? bat : runningBat, 0, 0, 0, 0);
           previous.nodes.forEach((node, nodeIndex) => node.quaternion.slerpQuaternions(previous.rotations[nodeIndex], node.quaternion.clone(), blend));
         });
         ball.visible = false;
         umpireFinger.visible = false;
       }
       const ballMoving = ball.visible && !ballInHand && ball.position.distanceToSquared(previousBallPosition) > 0.00000001;
-      if (state.motion && ballMoving) ball.rotation.x += delta * 8;
+      if (state.motion && ballMoving) {
+        ball.rotation.x += delta * 8;
+        ball.rotation.y += delta * 4;
+      }
       previousBallPosition.copy(ball.position);
       host.dataset.ballHeld = String(ballInHand);
       host.dataset.ballSpin = ball.rotation.x.toFixed(4);
@@ -917,15 +1100,17 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         const hit = dismissal?.brokenEnd === Math.floor(index / 2) || (safeHit || overthrowHit) && Math.floor(index / 2) === 1;
         const fall = safeHit || overthrowHit ? THREE.MathUtils.clamp((fieldTime - currentReturn.hitAt) / 650, 0, 1) : dismissal?.bails || 0;
         bail.position.set(bail.userData.homeX + (hit ? (index % 2 ? 1 : -1) * fall * 1.4 : 0),
-          hit ? 1.37 + Math.sin(fall * Math.PI) * 1.6 - fall * 1.2 : 1.37, hit ? fall * 1.5 : 0);
-        bail.rotation.z = hit ? fall * 3 : 0;
+          hit ? 0.99 + Math.sin(fall * Math.PI) * 1.5 - fall * 0.87 : 0.99, hit ? fall * 1.5 : 0);
+        bail.rotation.z = Math.PI / 2 + (hit ? fall * Math.PI * 2 : 0);
       });
       trail.forEach((point, index) => {
-        point.visible = state.motion && ballMoving && (state.revealing || progress < 1);
-        if (point.visible) point.position.lerp(index ? trail[index - 1].position : ball.position, 0.45);
+        point.visible = state.motion && ballMoving && (inFlight || progress < 1);
+        if (!point.visible || point.position.y < 0) point.position.copy(ball.position);
+        else point.position.lerp(index ? trail[index - 1].position : ball.position, 0.5);
       });
-      wicketGroups.forEach((group, end) => group.children.slice(0, 3).forEach((stump) => { stump.material = dismissal?.brokenEnd === end || (safeHit || overthrowHit) && end === 1 ? red : amber; }));
-      host.dataset.brokenWicket = String(dismissal?.brokenEnd ?? (safeHit || overthrowHit ? 1 : "none"));
+      const brokenEnd = dismissal?.brokenEnd ?? (safeHit || overthrowHit ? 1 : null);
+      wickets.forEach(({ lights }, end) => lights.forEach((light) => { light.material = brokenEnd === end ? red : amber; }));
+      host.dataset.brokenWicket = String(brokenEnd ?? "none");
       battingKit.color.set(TEAM_COLORS[state.batting]);
       bowlingKit.color.set(TEAM_COLORS[state.batting === "you" ? "computer" : "you"]);
       if (state.phase === "setup" || state.phase === "ready") {
@@ -1061,36 +1246,92 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       }
       if (tossing || cheering || recovering || state.ceremony) trail.forEach((point) => { point.visible = false; });
       const pitchView = state.cameraView === "pitch";
-      const chaseView = state.cameraView === "chase";
       const helmetView = state.cameraView === "helmet";
       const director = state.cameraView === "director";
       const drift = state.motion ? Math.sin(time * 0.00016) * 0.4 + pointer.x * 0.4 : 0;
-      const bounceZ = { yorker: 6.2, "full toss": 6.9, "good length": 2.8, short: -0.6 }[state.bowlingLength] ?? 2.8;
-      pitchMarkerGroup.visible = Boolean(state.showPitchMarker && !delivery && !recovering && state.phase === "playing");
-      pitchMarkerGroup.position.set(0.12, 0.1, bounceZ);
-      const pulse = 1 + Math.sin(time * 0.006) * 0.12;
+      const landing = chase && pitchPoint(state.bowlingLength, delivery?.shot);
+      pitchMarkerGroup.visible = Boolean(landing && state.phase === "playing" && (!delivery || (inFlight && ball.position.z < landing[2])));
+      if (landing) pitchMarkerGroup.position.set(landing[0], 0.095, landing[2]);
+      const pulse = state.motion ? 1 + Math.sin(time * 0.006) * 0.12 : 1;
       markerRing.scale.set(pulse, pulse, 1);
 
       let cameraShot = "AERIAL / WIDE";
+      let fieldOfView = 43;
       cameraTarget.set(compact ? 32 : 33, compact ? 47 : 32, compact ? 56 : 42);
       lookTarget.set(0, 0, 0);
-      if (chaseView) {
-        cameraTarget.set(0.4 + drift * 0.25, 2.85, -16.8);
-        lookTarget.set(0, 1.15, 7.5);
-        cameraShot = "BROADCAST / BOWLER END";
-        if (!state.revealing && delivery && !recovering && !delivery.wicket && boundary && currentShot) {
-          cameraTarget.set(direction * 18, delivery.runs === 6 ? 18 : 13, 18);
-          lookTarget.set(currentShot.target[0] * 0.45, delivery.runs === 6 ? 4 : 0.7, currentShot.target[2] * 0.45);
+      if (chase) {
+        const follow = state.motion && delivery && !inFlight && fieldTime > (leaving ? 140 : 320) && (delivery.wicket || delivery.runs || leaving);
+        helmetBat.visible = helmetView && !follow;
+        helmetArms.forEach(({ arm }) => { arm.visible = helmetBat.visible; });
+        // The close lens sits between the striker and keeper, inside the keeper's crouching space.
+        keeper.visible = !helmetBat.visible;
+        wickets[1].group.visible = !helmetBat.visible;
+        if (follow && dismissal) {
+          cameraTarget.set(...dismissal.camera);
+          lookTarget.set(...dismissal.look);
+          cameraShot = dismissal.shot;
+          if (delivery.dismissal === "caught" && dismissal.stage === "flight") {
+            const track = 1 - THREE.MathUtils.smoothstep(progress, 0.34, 0.6);
+            cameraTarget.y += 5 * track;
+            lookTarget.lerp(ball.position, track);
+          }
+        } else if (follow && leaving) {
+          cameraTarget.set(-3.4, 1.9, 4.6);
+          lookTarget.set(-0.3, 1.1, 9);
+          cameraShot = "KEEPER / TAKEN";
+        } else if (follow && boundary) {
+          const { x, y, z } = ball.position;
+          cameraTarget.set(x * 0.55 - direction * 6, 4 + y * 0.35, 9 + (z - 7) * 0.28);
+          lookTarget.set(x, Math.max(y, 0.95), z);
+          cameraShot = "ROPE / TRACKING";
+        } else if (follow) {
+          cameraTarget.set(-direction * (compact ? 22 : 15), compact ? 19 : 12, 17);
+          lookTarget.set(ball.position.x * 0.52, 0.8, ball.position.z * 0.48);
+          cameraShot = "INFIELD / RUNNING";
+        } else if (helmetView) {
+          // Look down the pitch from the striker's end. Track the ball vertically into the stroke.
+          batter.visible = false;
+          cameraShot = "HELMET / AT THE CREASE";
+          fieldOfView = compact ? 62 : 54;
+          cameraTarget.set(drift * 0.045, 1.93, 10.65);
+          const rest = state.bowlingLength === "yorker" ? 0.165 : 0.104;
+          const focus = inFlight ? THREE.MathUtils.smoothstep(approach, 0.42, 0.64)
+            : delivery ? 1 - THREE.MathUtils.smoothstep(fieldTime, 0, 300) : 0;
+          const height = inFlight ? ball.position.y : bowlingFrame(1, state.bowlingLength).ball[1];
+          const distance = cameraTarget.z - (inFlight ? ball.position.z : BATTER_HOME[2]);
+          const slope = THREE.MathUtils.lerp(rest, (cameraTarget.y - height) / distance - 0.055, focus);
+          lookTarget.set(0, cameraTarget.y - slope * 10, cameraTarget.z - 10);
+          const lift = inFlight ? THREE.MathUtils.smoothstep(approach, 0.14, 0.72) : 0;
+          const swing = !state.motion || !delivery || leaving ? 0 : inFlight ? THREE.MathUtils.smoothstep(approach, 0.86, 1) : 1;
+          const power = delivery?.shot === "loft" ? 1 : delivery?.shot === "attack" ? 0.77 : delivery?.shot === "rotate" ? 0.45 : 0.15;
+          const finish = swing * power * THREE.MathUtils.smoothstep(fieldTime, 0, 300);
+          const scale = Math.min(0.96, camera.aspect * 0.68 + 0.16);
+          const readyX = Math.min(1.17, camera.aspect * 0.68);
+          helmetBat.scale.setScalar(scale);
+          const guard = compact ? -0.27 : -0.72;
+          helmetBat.position.set(THREE.MathUtils.lerp(readyX, 0.68 * scale, swing) - finish * scale,
+            THREE.MathUtils.lerp((compact ? -0.28 : -0.095) + lift * 0.09, -0.07 - scale * 0.19, swing) + finish * 0.46, -1.61);
+          helmetBat.rotation.set(0.7 * (1 - swing), 0.14 - swing * 0.18, THREE.MathUtils.lerp(guard + lift * 0.42, -1.84, swing) - finish * 0.8);
+          helmetBat.updateMatrix();
+          helmetArms.forEach(({ arm, wrist }, index) => {
+            handContact.set(index ? -0.078 : 0.078, -index * BAT_HAND_SPACING, 0).applyMatrix4(helmetBat.matrix);
+            elbowPoint.set(readyX * (index ? 0.55 : 1.2), -0.95, -0.54);
+            arm.position.lerpVectors(handContact, elbowPoint, 0.5);
+            arm.scale.set(scale, handContact.distanceTo(elbowPoint), scale);
+            arm.quaternion.setFromUnitVectors(down, limbDirection.subVectors(elbowPoint, handContact).normalize());
+            wrist.material = batter.userData.skinMaterial;
+          });
+        } else {
+          fieldOfView = compact ? 42 : 32;
+          cameraTarget.set(-4.6, 5.35, -24.5);
+          lookTarget.set(0, 1.1, 2.5);
+          cameraShot = "BROADCAST / END ON";
         }
-      } else if (helmetView) {
-        cameraTarget.set(-0.25, 1.92, 7.1);
-        lookTarget.set(0, 1.2, -9.5);
-        cameraShot = "HELMET CAM";
       } else if (pitchView || director) {
         cameraTarget.set(pitchView ? 4 : -2 + drift, compact ? 7 : 5.5, pitchView ? 25 : -28);
         lookTarget.set(0, 1, pitchView ? -2 : 3);
         cameraShot = pitchView ? "CREASE / FIXED" : "END ON / LIVE";
-        if (director && !state.revealing && delivery && !recovering) {
+        if (director && !inFlight && delivery && !recovering) {
           if (delivery.wicket) {
             cameraTarget.set(...dismissal.camera);
             lookTarget.set(...dismissal.look);
@@ -1113,8 +1354,8 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         }
       }
       if (director && state.phase === "setup" && !tossing && !state.ceremony) {
-        cameraTarget.set(compact ? -3.8 : -3.4, compact ? 2.75 : 2.45, compact ? 1.1 : 2.2);
-        lookTarget.set(0.5, 1.05, 7);
+        cameraTarget.set(compact ? -3.1 : -2.25, 1.65, compact ? 1.85 : 2.95);
+        lookTarget.set(0.3, 1.02, 7.3);
         cameraShot = "AT THE CREASE / PLAYER VIEW";
       }
       if (tossing) {
@@ -1129,7 +1370,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         }
         if (state.tossStage === "handshake") cameraShot = "TOSS / CAPTAINS HANDSHAKE";
       }
-      if (!tossing && !state.ceremony && !recovering && director && (umpireSignal.kind || safeHit || delivery?.overthrow && !state.revealing)) {
+      if (!tossing && !state.ceremony && !recovering && director && (umpireSignal.kind || safeHit || delivery?.overthrow && !inFlight)) {
         const umpireView = umpireSignal.kind || safeHit && fieldTime > currentReturn.hitAt + 550;
         cameraTarget.set(umpireView ? 0.5 : compact ? 23 : 18, umpireView ? 2.7 : compact ? 21 : 12, umpireView ? -5.9 : 23);
         lookTarget.set(0, umpireView ? 1.6 : 1, umpireView ? UMPIRE_HOME[2] : 4);
@@ -1188,15 +1429,30 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         sparkGeometry.attributes.color.needsUpdate = true;
       }
       host.dataset.fireworks = String(litSparks);
-      const cut = (director || tossing || cheering || state.ceremony) && cameraShot !== previousShot && cameraShot !== "TOSS / ON THE GROUND" && !recovering;
+      const cut = (chase || director || tossing || cheering || state.ceremony) && cameraShot !== previousShot && cameraShot !== "TOSS / ON THE GROUND" && !recovering;
       previousShot = cameraShot;
-      const smoothing = state.motion && frame > 0 && !cut ? 1 - Math.exp(-delta * 5) : 1;
+      if (camera.fov !== fieldOfView) {
+        camera.fov = fieldOfView;
+        camera.updateProjectionMatrix();
+      }
+      const smoothing = state.motion && frame > 0 && !cut && !helmetView ? 1 - Math.exp(-delta * (chase ? 18 : 5)) : 1;
       camera.position.lerp(cameraTarget, smoothing);
       cameraLook.lerp(lookTarget, smoothing);
       camera.lookAt(cameraLook);
+      tracker.visible = chase && ball.visible && !ballInHand;
+      if (tracker.visible) {
+        tracker.position.copy(ball.position);
+        tracker.scale.setScalar(Math.max(0.24, camera.position.distanceTo(ball.position) * (inFlight ? 0.062 : 0.033)));
+      }
+      ballShadow.visible = ball.visible && !ballInHand && Math.hypot(ball.position.x, ball.position.z / 0.86) < 31.2;
+      if (ballShadow.visible) {
+        ballShadow.position.set(ball.position.x, 0.094, ball.position.z);
+        ballShadow.scale.setScalar(0.32 + ball.position.y * 0.09);
+        shadowInk.opacity = 0.8 / (1 + ball.position.y * 0.32);
+      }
       host.dataset.shot = cameraShot;
       host.dataset.dismissal = dismissal ? delivery.dismissal : "none";
-      host.dataset.stage = recovering ? "resetting" : dismissal?.stage || (state.revealing ? "delivery" : delivery ? "outcome" : "ready");
+      host.dataset.stage = recovering ? "resetting" : dismissal?.stage || (inFlight ? "delivery" : delivery ? "outcome" : "ready");
       host.dataset.runsCompleted = String(battingRun?.completed || 0);
       host.dataset.fielder = dismissal ? String(delivery.fielderIndex) : "none";
       host.dataset.toss = state.tossStage;
@@ -1210,11 +1466,11 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       host.dataset.squadPlayers = String(squads.flat().filter((player) => player.visible).length);
       host.dataset.presenterVisible = String(presenter.visible);
       host.dataset.umpireVisible = String(umpire.visible);
-      host.dataset.shotSector = delivery && currentShot?.sector || "none";
-      host.dataset.shotTarget = delivery && currentShot ? JSON.stringify(currentShot.target) : "none";
+      host.dataset.shotSector = !inFlight && delivery && currentShot?.sector || "none";
+      host.dataset.shotTarget = !inFlight && delivery && currentShot ? JSON.stringify(currentShot.target) : "none";
       host.dataset.ceremonyOrigin = state.ceremony ? JSON.stringify(CEREMONY_ORIGIN) : "none";
       host.dataset.ceremonyPlayerPositions = state.ceremony ? JSON.stringify(squads.flat().filter((player) => player.visible).map((player) => player.position.toArray())) : "[]";
-      host.dataset.movingFielders = delivery && currentShot?.chase && !state.revealing && !state.ceremony ? "1" : "0";
+      host.dataset.movingFielders = delivery && currentShot?.chase && !inFlight && !state.ceremony ? "1" : "0";
       host.dataset.playerPositions = JSON.stringify(allPlayers.map((player) => player.position.toArray()));
       host.dataset.striker = String(striker);
       host.dataset.playerFacings = JSON.stringify(allPlayers.map((player) => {
@@ -1242,7 +1498,8 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         host.dataset.handshakeGap = handContact.distanceTo(otherHand).toFixed(3);
       } else delete host.dataset.handshakeGap;
       renderer.render(scene, camera);
-      if (running && !document.hidden && state.motion && !state.revealing && delivery && !state.ceremony && actionElapsed >= currentPresentationMs && completedDelivery !== delivery) {
+      const complete = playback ? playback.complete : actionElapsed >= currentPresentationMs;
+      if (running && !document.hidden && state.motion && !inFlight && delivery && !state.ceremony && complete && completedDelivery !== delivery) {
         completedDelivery = delivery;
         state.onPresentationComplete?.(delivery);
       }
@@ -1262,18 +1519,23 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      render();
+      sized = true;
+      if (running && !document.hidden && !loopActive) render();
     }
     function syncLoop() {
+      running = stateRef.current.active;
       const nextLoop = running && stateRef.current.motion && !document.hidden && !lost;
-      if (nextLoop && !loopActive) lastTime = performance.now();
-      loopActive = nextLoop;
-      renderer.setAnimationLoop(nextLoop ? render : null);
-      if (running && !document.hidden) resize();
+      if (nextLoop !== loopActive) {
+        if (nextLoop) lastTime = performance.now();
+        loopActive = nextLoop;
+        renderer.setAnimationLoop(nextLoop ? render : null);
+      }
+      if (running && !document.hidden && !loopActive) render();
     }
     function contextLost(event) {
       event.preventDefault();
       lost = true;
+      loopActive = false;
       renderer.setAnimationLoop(null);
       setUnavailable(true);
     }
@@ -1292,9 +1554,8 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     renderer.domElement.addEventListener("webglcontextlost", contextLost);
     renderer.domElement.addEventListener("webglcontextrestored", contextRestored);
     document.addEventListener("visibilitychange", syncLoop);
-    engineRef.current = { render: syncLoop, setActive(value) { running = value; syncLoop(); } };
-    resize();
-
+    engineRef.current = syncLoop;
+    syncLoop();
     return () => {
       renderer.setAnimationLoop(null);
       engineRef.current = null;
@@ -1308,9 +1569,17 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, []);
+  }, [chase]);
 
-  useEffect(() => { engineRef.current?.setActive(active); }, [active]);
+  useEffect(() => {
+    // Wait until the host is ready to paint. A cancelled mount should not allocate a WebGL context.
+    let dispose;
+    const start = window.requestAnimationFrame(() => { dispose = createArena(); });
+    return () => {
+      window.cancelAnimationFrame(start);
+      dispose?.();
+    };
+  }, [createArena]);
 
   return <div className="cricket-scene" ref={hostRef} data-renderer={unavailable ? "fallback" : "threejs"}>
     {unavailable && <div className="arena-fallback" role="status"><span className="fallback-crease" />3D view unavailable. The match is still in play.</div>}

@@ -149,13 +149,16 @@ export default function useHandMultiplayer() {
 
   function send(type, values = {}) {
     const socket = socketRef.current;
-    if (socket?.readyState !== WebSocket.OPEN || !roomRef.current || (type === "PICK" && pickRef.current)) return false;
+    const current = roomRef.current;
+    if (socket?.readyState !== WebSocket.OPEN || !current || (type === "PICK" && pickRef.current)) return false;
+    // A late animation acknowledgement must never confirm the next innings for the player.
+    if (type === "READY" && (!room || room.phase !== current.phase || room.turn !== current.turn || room.matchId !== current.matchId)) return false;
     if (type === "PICK") {
       pickRef.current = true;
       setPickPending(true);
     }
     setError("");
-    socket.send(JSON.stringify(roomAction(roomRef.current, type, values)));
+    socket.send(JSON.stringify(roomAction(current, type, values)));
     return true;
   }
 

@@ -48,27 +48,43 @@ export function recoveryFrame(start, home, facing, homeFacing, elapsedMs) {
   };
 }
 
-export function bowlingFrame(progress, length = "good length") {
+const flightPoint = (flight, height, shot) => [
+  shot === "leave" ? -0.68 * flight : 0, height, -7.6 + flight * 14.6,
+];
+
+function bounceFraction(length) {
+  if (length === "full toss") return null;
+  return /short|bouncer/.test(length) ? 0.48 : /full|yorker/.test(length) ? 0.9 : 0.72;
+}
+
+export function pitchPoint(length, shot) {
+  const bounce = bounceFraction(length);
+  return bounce === null ? null : flightPoint(bounce, 0.17, shot);
+}
+
+export function bowlingFrame(progress, length = "good length", shot) {
   const delivery = clamp(progress);
   const runUp = smooth(delivery / 0.58);
   const flight = clamp((delivery - 0.58) / 0.42);
   const windup = smooth((delivery - 0.34) / 0.24);
-  const short = /short|bouncer/.test(length);
-  const full = /full|yorker/.test(length);
-  const bounce = short ? 0.48 : full ? 0.9 : 0.72;
-  const impactHeight = short ? 1.87 : full ? 0.27 : 0.82;
-  const height = flight < bounce ? 0.17 + 2.36 * (1 - (flight / bounce) ** 2) : 0.17 + (impactHeight - 0.17) * Math.sin((flight - bounce) / (1 - bounce) * Math.PI / 2);
+  const bounce = bounceFraction(length);
+  const impactHeight = /short|bouncer/.test(length) ? 1.87 : /full|yorker/.test(length) ? 0.27 : 0.82;
+  let height = 2.53 - 1.6 * flight ** 2;
+  if (bounce !== null) {
+    height = flight < bounce ? 0.17 + 2.36 * (1 - (flight / bounce) ** 2)
+      : 0.17 + (impactHeight - 0.17) * Math.sin((flight - bounce) / (1 - bounce) * Math.PI / 2);
+  }
   return {
     position: [BOWLER_HOME[0] - smooth((runUp - 0.95) / 0.05) * 0.8 + smooth(flight) * 0.5, BOWLER_HOME[1], BOWLER_HOME[2] + runUp * 10.4 + smooth(flight) * 2.1],
     facing: Math.PI, released: delivery >= 0.58, flight,
     arm: -Math.PI * windup - Math.PI * smooth(flight),
     stride: delivery < 0.58 ? Math.sin(runUp * 10.4 * 2.9) * Math.sin(runUp * Math.PI) * 0.8 : Math.sin(flight * Math.PI * 2) * (1 - flight) * 0.4,
-    ball: [0, height, -7.6 + flight * 14.6],
+    ball: flightPoint(flight, height, shot),
   };
 }
 
 export function shotPlan(runs, side = 1, deliveryNumber = 1) {
-  const radius = ({ 1: 10, 2: 18, 3: 25, 4: 34, 5: 34, 6: 36 })[runs] || 10;
+  const radius = ({ 1: 10, 2: 18, 3: 25, 4: 32, 5: 32, 6: 36 })[runs] || 10;
   const sector = ["forward", "square", "forward", "backward"][Math.max(0, deliveryNumber - 1) % 4];
   const ranges = { forward: [0.57, 0.94], square: [0.38, 0.55], backward: [0.1, 0.32] };
   const [startAngle, endAngle] = ranges[sector];
@@ -98,7 +114,38 @@ export function chaseFrame(home, target, elapsedMs) {
 }
 
 export function deliveryShotPlan(delivery) {
+  if (delivery.shot === "leave") return { target: [-0.68, 1.1, 10.55], sector: "keeper", chase: false };
+  if (delivery.runs === 0) return { target: [delivery.side * 0.65, 0.14, 5.6], sector: "blocked", chase: false };
   return shotPlan(delivery.overthrow ? 1 : delivery.runs, delivery.side, delivery.ball);
+}
+
+export function shotPosition(delivery, plan, elapsedMs) {
+  const start = bowlingFrame(1, delivery.length, delivery.shot).ball;
+  const duration = delivery.shot === "leave" ? 350 : delivery.runs === 0 ? 560 : 1700;
+  const travel = 1 - (1 - clamp(elapsedMs / duration)) ** 1.4;
+  const ball = lerp(start, plan.target, travel);
+  if (delivery.runs === 6) ball[1] += 12 * Math.sin(travel * Math.PI);
+  else if (delivery.runs > 0) {
+    const firstBounce = 0.24;
+    const roll = clamp((travel - firstBounce) / (1 - firstBounce));
+    ball[1] = plan.target[1] + (start[1] - plan.target[1]) * (1 - clamp(travel / firstBounce));
+    ball[1] += 0.37 * Math.abs(Math.sin(roll * Math.PI * 3)) * (1 - roll) ** 2;
+  }
+  return ball;
+}
+
+// Chase plays one continuous shot. Compress a long fielding return, but never cut off the catch or a run.
+export function chasePlayback(delivery, elapsedMs, returnPath) {
+  const bowlingMs = 1750;
+  const end = returnPath?.caughtAt ?? outcomeDuration(delivery);
+  const followMs = delivery.wicket ? 2100 : delivery.runs === 0 ? 850 : Math.min(end, 2450);
+  const progress = clamp((elapsedMs - bowlingMs) / followMs);
+  return {
+    approach: clamp(elapsedMs / bowlingMs),
+    bowling: elapsedMs < bowlingMs,
+    fieldTime: progress * end,
+    complete: progress === 1,
+  };
 }
 
 export function returnTimeline(delivery, plan = deliveryShotPlan(delivery)) {
