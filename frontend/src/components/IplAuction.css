@@ -29,6 +29,49 @@
   background: radial-gradient(500px 360px at 100% 0%, #ce95332a, transparent 70%), linear-gradient(145deg, #173929, #0b1c14);
 }
 .au-clock { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; color: var(--accent-2); }
+.au-lot.dr-stack { gap: 11px; }
+.au-lot progress { appearance: none; border: 0; width: 100%; height: 5px; background: #ffffff18; border-radius: 6px; overflow: hidden; }
+.au-lot progress::-webkit-progress-bar { background: transparent; }
+.au-lot progress::-webkit-progress-value { background: #83e4af; }
+.au-lot progress::-moz-progress-bar { background: #83e4af; }
+.au-lot progress.au-countdown::-webkit-progress-value { background: #ffc851; transition: width .35s linear; }
+.au-lot progress.au-countdown::-moz-progress-bar { background: #ffc851; }
+.au-profile { display: flex; align-items: center; gap: 16px; }
+.au-profile .dr-avatar { background: #243e33; border: 2px solid #e5c378; }
+.au-profile .au-player h2 { font-size: clamp(26px, 3.3vw, 45px); }
+.au-stats { display: grid; grid-template-columns: 1.3fr repeat(5, 1fr); gap: 5px; padding: 12px; border-radius: 10px; background: #06100e66; }
+.au-stats span { font-size: 11px; color: var(--muted); }
+.au-stats b { display: block; font-size: 14px; color: var(--text); margin-top: 4px; }
+.au-paddles { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; padding: 9px 0 0; }
+.au-paddles > div { display: grid; justify-items: center; gap: 8px; text-align: center; color: var(--muted); }
+.au-paddles b {
+  display: grid; align-items: center; position: relative; background: color-mix(in srgb, var(--kit) 64%, #101720);
+  border: 2px solid var(--kit); border-radius: 7px; width: 100%; max-width: 52px; height: 32px;
+  color: white; text-shadow: 0 1px 2px #000; font-size: 11px; transform-origin: bottom;
+}
+.au-paddles b::after { content: ""; position: absolute; height: 7px; width: 5px; bottom: -8px; left: calc(50% - 2.5px); background: var(--kit); }
+.au-paddles small { font-size: 10px; line-height: 1; }
+.au-paddles :is(.highest, .deciding) { color: #ffe698; }
+.au-paddles :is(.highest, .deciding) b { outline: 2px solid #ffdc6f; transform: translateY(-7px); box-shadow: 0 4px 13px #ffd06d50; }
+.au-offer, .au-hammer, .au-decision { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; text-align: center; gap: 9px; font-size: 14px; }
+.au-offer { min-height: 24px; }
+.au-hammer, .au-decision { border: 1px solid #eaba55; padding: 14px; border-radius: 12px; background: #221a0b80; color: #ffdf8d; }
+.au-hammer { font: 700 25px var(--font-display); }
+.au-decision { display: grid; }
+.au-rtm-cards b { color: #ffdf8d; }
+.au-rtm-cards small { display: inline-flex; gap: 3px; margin-right: 5px; vertical-align: middle; }
+.au-rtm-cards i { display: block; width: 9px; height: 13px; border: 1px solid #ffffff50; border-radius: 2px; transform: rotate(-10deg); }
+.au-rtm-cards i.available { background: linear-gradient(120deg, #ffedb2, #e49e28); border-color: #ffdd8a; }
+.au-rtm-cards i + i { transform: rotate(8deg); }
+@media (prefers-reduced-motion: reduce) {
+  .au-lot progress.au-countdown::-webkit-progress-value { transition: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .au-paddles .highest b, .au-hammer { animation: paddle-up .44s ease-out; }
+  .au-offer svg { animation: hammer-strike .44s ease-out; }
+  @keyframes paddle-up { from { opacity: .5; transform: translateY(9px) rotate(-9deg); } 60% { transform: translateY(-12px) rotate(5deg); } }
+  @keyframes hammer-strike { from { transform: rotate(-58deg); } 70% { transform: rotate(12deg); } }
+}
 .au-player { display: grid; gap: 9px; font-size: 13px; color: var(--text-soft); }
 .au-player h2 { font-size: clamp(36px, 4vw, 60px); color: var(--text); }
 .au-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 16px; border-block: 1px solid #ffffff24; gap: 8px; }
@@ -50,7 +93,15 @@
   .au-welcome { gap: 12px; padding: 0; }
   .au-welcome p { max-width: none; }
 }
+@media (max-width: 1150px) {
+  .au-paddles { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 14px; }
+  .au-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 600px) {
+  .au-profile .dr-avatar { width: 62px !important; height: 62px !important; }
+  .au-profile { gap: 10px; }
+  .au-lot .au-totals { padding-block: 8px; }
+  .au-stats { padding: 8px; }
   .au-options button { padding: 8px 5px; gap: 5px; font-size: 12px; }
   .au-page .segmented-control button { padding-inline: 6px; font-size: 12px; }
   .au-page .btn { padding-inline: 10px; }

@@ -3,8 +3,8 @@ import { useMachine } from "@xstate/react";
 import { ArrowRight, Camera, Check, Clapperboard, Coins, Crosshair, Hand, Info, Maximize, Minimize, Pause, Play, RotateCcw, Target, Trophy, Users, Volume2, VolumeX, Zap } from "lucide-react";
 import { formatOvers, handCricketMachine, handMatchInsights, handInningsLimits } from "../lib/cricketGames.js";
 import CricketArena from "./CricketArena.jsx";
-import IplMatchup, { HandPlayers } from "./IplMatchup.jsx";
-import { defaultMatch, grounds, matchTeams } from "../lib/iplGame.js";
+import IplMatchup, { HandPlayers, PlayerPicker, TossLineups } from "./IplMatchup.jsx";
+import { defaultMatch, grounds, handPlayers, handSelection, matchTeams, selectHandPlayers } from "../lib/iplGame.js";
 import HandScorecard from "./HandScorecard.jsx";
 import HandMultiplayer from "./HandMultiplayer.jsx";
 import { inviteCode, readRoomSession } from "../lib/handMultiplayer.js";
@@ -88,6 +88,8 @@ function SoloHandCricket({ active = true }) {
   const limits = handInningsLimits(context);
   const roundTitle = context.superOver ? `SUPER OVER ${context.superOver}` : null;
   const isPlaying = phase === "playing";
+  const selection = isPlaying && !recovering && !revealing ? handSelection(context, teams, "you") : null;
+  const players = handPlayers(context, teams, context.batting, context.superOver, limits, recovering && !revealing);
   const lastBall = context.lastBall;
   const boundary = [4, 5, 6].includes(lastBall?.runs);
   const summary = matchSummary(context);
@@ -140,7 +142,7 @@ function SoloHandCricket({ active = true }) {
     }
     window.addEventListener("keydown", keyPick);
     return () => window.removeEventListener("keydown", keyPick);
-  }, [active, isPlaying, animate]);
+  }, [active, isPlaying, animate, selection, recovering, revealing]);
 
   useEffect(() => {
     if (!lastBall || heardBall.current === lastBall) return;
@@ -196,7 +198,7 @@ function SoloHandCricket({ active = true }) {
   }, [record]);
 
   function play(value) {
-    if (!isPlaying || deliveryTimer.current !== null || !committedHand.current) return;
+    if (!isPlaying || selection || deliveryTimer.current !== null || !committedHand.current) return;
     const { computer, length, dismissal, dismissalRoll, side, fielderIndex, overthrow, overthrowHit, directHit } = committedHand.current;
     committedHand.current = null;
     setBowlingLength(length);
@@ -273,9 +275,11 @@ function SoloHandCricket({ active = true }) {
             {["you", "computer"].map((side) => <div key={side} style={{ borderColor: teams[side].color }} className={`hand-score ${side} ${context.batting === side && isPlaying ? "batting" : ""}`}><span className="team-role">{side === "you" ? "YOU" : "COMPUTER"}</span><span>{teams[side].name}{context.batting === side && isPlaying && <span className="batting-label">BATTING</span>}</span><strong aria-label={`${side} score`}>{context.scores[side].runs}<small>/{context.scores[side].wickets}</small></strong><em>{formatOvers(context.scores[side].balls)} overs</em></div>)}
             <div className="innings-marker">{roundTitle && <span>{roundTitle}</span>}<span>INNINGS</span><strong>0{context.innings}</strong>{context.target != null && <span>TARGET {context.target}</span>}</div>
           </div>
-          {isPlaying && <HandPlayers context={context} teams={teams} limits={limits} pending={recovering && !revealing} />}
-          <div className={`hand-arena ${revealing ? "revealing" : ""}`}>
-            <CricketArena teams={teams} venue={match.venue} active={active} phase={phase} lastBall={lastBall} presentedBall={presentedBall} revealing={revealing} cameraView={cameraView} motion={animate} batting={context.batting} bowlingLength={bowlingLength} tossStage={toss?.stage || (["toss", "ready"].includes(phase) ? "complete" : "none")} tossCoin={toss?.coin || context.coin} ceremony={ceremony} winner={context.result?.winner} scoreboard={context} awardTeams={summary.award.map((entry) => entry.side).join(",")} onPresentationComplete={completePresentation} onCeremonyComplete={completeCeremony} />
+          {phase === "ready" && <TossLineups teams={teams} context={context} />}
+          {selection && <PlayerPicker selection={selection} team={teams.you} onConfirm={(ids) => send({ type: "LINEUP", lineups: selectHandPlayers(context, selection, ids) })} />}
+          {isPlaying && !selection && <HandPlayers players={players} />}
+          <div hidden={phase === "ready" || !!selection} className={`hand-arena ${revealing ? "revealing" : ""}`}>
+            <CricketArena players={players} teams={teams} venue={match.venue} active={active && phase !== "ready" && !selection} phase={phase} lastBall={lastBall} presentedBall={presentedBall} revealing={revealing} cameraView={cameraView} motion={animate} batting={context.batting} bowlingLength={bowlingLength} tossStage={toss?.stage || (["toss", "ready"].includes(phase) ? "complete" : "none")} tossCoin={toss?.coin || context.coin} ceremony={ceremony} winner={context.result?.winner} scoreboard={context} awardTeams={summary.award.map((entry) => entry.side).join(",")} onPresentationComplete={completePresentation} onCeremonyComplete={completeCeremony} />
             <div className="arena-heading"><span className="eyebrow">{ceremony === "award" ? "POST-MATCH PRESENTATION" : toss ? "THE TOSS / CAPTAINS AT THE CENTRE" : phase === "finished" ? "MATCH COMPLETE" : phase === "setup" ? grounds[match.venue].city : `${roundTitle || `${context.overs} OVER MATCH`} / ${insights.pressure.toUpperCase()}`}</span><h2>{ceremony === "award" ? `${summary.award.map((entry) => entry.side === "you" ? "You" : "Computer").join(" & ")} / ${summary.award.length > 1 ? "Joint Men" : "Man"} of the Match` : ceremony === "handshakes" ? "Well played." : toss?.stage === "handshake" ? "Captains shake hands" : tossHeadline || headline}</h2></div>
             <div className="hand-duel">
               <div className="hand-player you"><HandSign value={revealing ? selected : lastBall?.you} /><span>YOUR HAND<strong>{revealing ? selected : lastBall?.you || "--"}</strong></span></div>
@@ -293,7 +297,7 @@ function SoloHandCricket({ active = true }) {
             <div><span>OBJECTIVES</span><strong>{insights.objectives.filter((goal) => goal.value >= goal.target).length}<small> / 3</small></strong></div>
             {context.target != null && <progress className="chase-progress" aria-label="Chase progress" value={insights.chaseProgress} max="100" />}
           </div>
-          <div className="hand-controls">
+          <div className="hand-controls" hidden={!!selection}>
             {phase === "setup" && !toss && <button className="btn" onClick={() => setToss({ stage: "call" })}><Coins size={17} />Start toss<ArrowRight size={17} /></button>}
             {toss?.stage === "call" && <div className="choice-actions" role="group" aria-label="Call the toss"><button className="btn" onClick={() => callToss("heads")}><Coins size={17} />Heads</button><button className="btn btn-secondary" onClick={() => callToss("tails")}><Coins size={17} />Tails</button></div>}
             {toss?.stage === "flipping" && <button className="btn" disabled><Coins size={17} />Coin in flight</button>}

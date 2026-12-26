@@ -9,6 +9,7 @@ import os
 import re
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Lock
@@ -19,6 +20,9 @@ BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/cricket"
 SOURCE = "ESPNcricinfo"
 FEED_TTL = 60
 DETAIL_TTL = 60
+LIVE_REFRESH_SECONDS = 3
+_LIVE_DETAIL_TTL = 2
+_RECENT_BALLS = 60
 _ERROR_TTL = 15
 _TIMEOUT = 12
 # Match ids come from public URLs, so the cache is an LRU to keep memory bounded.
@@ -65,7 +69,7 @@ def _store(table: OrderedDict, key: tuple, value) -> None:
                 _locks.pop(oldest, None)
 
 
-def _cached(key: tuple, ttl: float, fetch):
+def _cached(key: tuple, ttl: float | Callable[[dict], float], fetch):
     """Per-key TTL cache. Concurrent callers share one fetch; failures are cached briefly and
     fall back to the last good value when one exists."""
     with _lock_for(key):
@@ -82,7 +86,8 @@ def _cached(key: tuple, ttl: float, fetch):
                 return _stale[key]
             _store(_cache, key, (time.monotonic() + _ERROR_TTL, _Failure((str(exc), exc.status_code))))
             raise
-        _store(_cache, key, (time.monotonic() + ttl, value))
+        lifetime = ttl(value) if callable(ttl) else ttl
+        _store(_cache, key, (time.monotonic() + lifetime, value))
         _store(_stale, key, value)
         return value
 
@@ -375,7 +380,7 @@ def _team_innings(payload: dict) -> dict[tuple[str, int], dict]:
     return lines
 
 
-def _roster_scorecard(payload: dict) -> list[dict]:
+def _roster_scorecard(payload: dict) -> tuple[list[dict], dict[str, dict]]:
     """Full scorecard for every innings, rebuilt from per-player roster statistics."""
     innings: dict[int, dict] = {}
     players: dict[str, dict] = {}
@@ -530,6 +535,14 @@ def _normalize_ball(item: dict) -> dict | None:
     is_wicket = bool((item.get("dismissal") or {}).get("dismissal")) or "out" in play_type or "wicket" in play_type
     is_wide = bool(over.get("wide"))
     is_noball = bool(over.get("noBall"))
+    innings = item.get("innings") or {}
+    total = _number(innings.get("runs"), int)
+    wickets = _number(innings.get("wickets"), int)
+    home, away = item.get("homeScore"), item.get("awayScore")
+    # The non-batting team's score on a play is often the literal string "0".
+    score = home if home not in (None, "", 0, "0") else away or home
+    if total is not None and wickets is not None:
+        score = f"{total}/{wickets}"
     return {
         "id": str(item.get("id") or f"{item.get('period')}-{over.get('overs')}"),
         "over": over.get("overs"),
@@ -545,31 +558,73 @@ def _normalize_ball(item: dict) -> dict | None:
         "is_six": play_type == "six" or (runs == 6 and not is_wide and not is_noball),
         "is_wide": is_wide,
         "is_noball": is_noball,
-        "home_score": item.get("homeScore"),
-        "away_score": item.get("awayScore"),
+        "home_score": home,
+        "away_score": away,
+        "batting_score": score,
         "complete": bool(over.get("complete")),
         "over_runs": over.get("runs"),
     }
 
 
-def _play_by_play(league_id: str, event_id: str) -> list[dict]:
-    """Latest balls from ESPN's play-by-play feed, newest first."""
-    try:
-        first = _get(f"{league_id}/playbyplay", {"event": event_id, "page": 1})
-    except LiveScoresError:
-        return []
-    comm = first.get("commentary") or {}
-    page_count = _number(comm.get("pageCount"), int) or 1
-    if page_count <= 1:
-        raw_items = comm.get("items") or []
-    else:
-        pages_to_fetch = [page_count - 1, page_count] if page_count >= 2 else [page_count]
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(lambda p: _get(f"{league_id}/playbyplay", {"event": event_id, "page": p}), pages_to_fetch))
-        raw_items = [item for res in results for item in ((res.get("commentary") or {}).get("items") or [])]
-    balls = [ball for item in raw_items if (ball := _normalize_ball(item)) is not None]
-    balls.reverse()
-    return balls[:60]
+def _play_by_play(league_id: str, event_id: str, page_hint: int) -> tuple[list[dict], int, dict]:
+    """The feed is oldest first. Recheck its moving last page, not the whole match."""
+    def load(page):
+        payload = _get(f"{league_id}/playbyplay", {"event": event_id, "page": page, "limit": _RECENT_BALLS})
+        return payload.get("commentary") or {}
+
+    def deliveries(page):
+        for item in reversed(page.get("items") or []):
+            ball = _normalize_ball(item)
+            if ball is not None:
+                yield ball, item
+
+    first = load(page_hint)
+    last_page = _number(first.get("pageCount"), int) or 1
+    latest = list(deliveries(first if page_hint == last_page else load(last_page)))
+    balls = [ball for ball, _ in latest]
+    if last_page > 1 and len(balls) < _RECENT_BALLS:
+        # A full previous page doesn't change on each delivery; keep only its compact rows.
+        def previous_page():
+            page = first if page_hint == last_page - 1 else load(last_page - 1)
+            return [ball for ball, _ in deliveries(page)]
+
+        older = _cached(("balls", league_id, event_id, last_page - 1), _FAR_DAY_TTL, previous_page)
+        balls.extend(older[:_RECENT_BALLS - len(balls)])
+    return balls, last_page, latest[0][1] if latest else {}
+
+
+def _sync_live_total(match: dict, scorecard: list[dict], play: dict) -> bool:
+    """Keep the fresher total and report when the commentary trails the summary."""
+    innings = play.get("innings") or {}
+    team = (play.get("team") or {}).get("displayName")
+    period = _number(play.get("period"), int)
+    runs, wickets, balls = (_number(innings.get(key), int) for key in ("runs", "wickets", "balls"))
+    if not team or not period or None in (runs, wickets, balls):
+        return False
+    if period != len(match["score"]):
+        return period < len(match["score"])
+    row = match["score"][-1]
+    if not row["inning"].startswith(f"{team} Inning "):
+        return False
+    overs = balls // 6 + (balls % 6) / 10
+    if overs < (row["o"] or 0) or runs < (row["r"] or 0) or wickets < (row["w"] or 0):
+        return True
+    if (overs, runs, wickets) == (row["o"], row["r"], row["w"]):
+        return False
+    row.update(r=runs, w=wickets, o=overs)
+    total = f"{runs}" + (f"/{wickets}" if wickets < 10 else "") + f" ({_overs_text(overs)} ov)"
+    for side in match["team_info"]:
+        if side["name"] == team:
+            earlier, separator, _ = (side.get("score") or "").rpartition("&")
+            side["score"] = f"{earlier}{separator} {total}".strip()
+    for card in scorecard:
+        if card["innings"] == period and card["batting_team"] == team:
+            card.update(total=total, run_rate=_number(innings.get("runRate")))
+    needed = _number(innings.get("remainingRuns"), int)
+    remaining = _number(innings.get("remainingBalls"), int)
+    if needed and remaining is not None and innings.get("ballLimit"):
+        match["status"] = f"{team} need {needed} runs from {remaining} balls"
+    return False
 
 
 _LEAGUE_WATCH = (
@@ -652,13 +707,15 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
     if not re.fullmatch(r"\d{1,12}", str(league_id)) or not re.fullmatch(r"\d{1,12}", str(event_id)):
         raise LiveScoresError("Unknown match.", 404)
 
+    key = ("detail", str(league_id), str(event_id))
+
     def _fetch():
         payload = _get(f"{league_id}/summary", {"event": event_id})
         header = payload.get("header") or {}
         if not header.get("competitions"):
             raise LiveScoresError("Match not found.", 404)
         league = header.get("league") or {}
-        event = {**header, "leagueId": league_id, "name": header.get("name") or None}
+        event = {**header, "id": event_id, "leagueId": league_id, "name": header.get("name") or None}
         match = normalize_match(event, {"id": league_id, "name": league.get("name")})
         game_info = payload.get("gameInfo") or {}
         if not match["venue"]:
@@ -670,7 +727,23 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
             scorecard = _matchcard_scorecard(payload)
         for card in scorecard:
             card["partnerships"] = card.get("partnerships") or _partnerships(payload).get(card["innings"], [])
-        balls = _play_by_play(league_id, event_id) if match["match_started"] else []
+        live = match["state"] == "live"
+        previous = _stale.get(key) or {}
+        page = previous.get("_page", 1)
+        balls, newest, delayed = [], {}, False
+        if match["match_started"]:
+            try:
+                balls, page, newest = _play_by_play(league_id, event_id, page)
+            except LiveScoresError as exc:
+                delayed = exc.status_code != 404 or bool(previous.get("balls"))
+            # The provider sometimes returns an older replica or an empty page during rollover.
+            prior = previous.get("balls") or []
+            sequence = _number(newest.get("sequence"), int)
+            last_sequence = _number(previous.get("_newest", {}).get("sequence"), int)
+            if prior and (not balls or (live and sequence is not None and last_sequence is not None and sequence < last_sequence)):
+                balls, page, newest, delayed = prior, previous["_page"], previous["_newest"], True
+            if live:
+                delayed = _sync_live_total(match, scorecard, newest) or delayed
         return {
             "match": match,
             "awards": _awards(payload, scorecard, players),
@@ -678,11 +751,15 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
             "officials": [official.get("displayName") for official in game_info.get("officials") or [] if official.get("displayName")],
             "scorecard": scorecard,
             "balls": balls,
+            "_page": page,
+            "_newest": newest,
+            "commentary_delayed": delayed,
             "videos": _videos(payload),
             "where_to_watch": _where_to_watch(payload, match),
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "source": SOURCE,
-            "refresh_after_seconds": DETAIL_TTL,
+            "refresh_after_seconds": LIVE_REFRESH_SECONDS if live else DETAIL_TTL,
         }
 
-    return _cached(("detail", str(league_id), str(event_id)), DETAIL_TTL, _fetch)
+    detail = _cached(key, lambda data: _LIVE_DETAIL_TTL if data["match"]["state"] == "live" else DETAIL_TTL, _fetch)
+    return {name: value for name, value in detail.items() if not name.startswith("_")}

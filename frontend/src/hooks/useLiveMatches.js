@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getLiveMatches } from "../api.js";
+import { mergeMatchUpdate } from "../lib/liveMatches.js";
 
 let cachedFeed = null;
 let pendingRequest = null;
@@ -25,6 +26,12 @@ export default function useLiveMatches(active) {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const latestDetail = useRef(null);
+  const updateMatch = useCallback(({ match, fetched_at }) => {
+    const update = { match, fetched_at };
+    latestDetail.current = update;
+    setFeed((current) => mergeMatchUpdate(current, update));
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -37,7 +44,7 @@ export default function useLiveMatches(active) {
       try {
         const result = await loadFeed();
         if (!disposed) {
-          setFeed(result);
+          setFeed(mergeMatchUpdate(result, latestDetail.current));
           setError(null);
           setNow(Date.now());
         }
@@ -54,21 +61,23 @@ export default function useLiveMatches(active) {
     };
   }, [active, refreshToken]);
 
+  const hasFeed = Boolean(feed);
+  const refreshSeconds = feed?.refresh_after_seconds || 60;
   useEffect(() => {
     if (!active) return;
     const requestRefresh = () => {
       if (!document.hidden) setRefreshToken((value) => value + 1);
     };
-    const interval = autoRefresh ? window.setInterval(requestRefresh, (feed?.refresh_after_seconds || 60) * 1000) : null;
+    const interval = autoRefresh ? window.setInterval(requestRefresh, refreshSeconds * 1000) : null;
     const visibilityHandler = () => {
-      if (autoRefresh || (!feed && !error)) requestRefresh();
+      if (autoRefresh || (!hasFeed && !error)) requestRefresh();
     };
     document.addEventListener("visibilitychange", visibilityHandler);
     return () => {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", visibilityHandler);
     };
-  }, [active, autoRefresh, feed, error]);
+  }, [active, autoRefresh, hasFeed, refreshSeconds, error]);
 
   useEffect(() => {
     if (!active) return;
@@ -76,6 +85,6 @@ export default function useLiveMatches(active) {
     return () => window.clearInterval(timer);
   }, [active]);
 
-  const isStale = !!feed && now - Date.parse(feed.fetched_at) >= (feed.refresh_after_seconds || 60) * 2000;
-  return { feed, loading, error, autoRefresh, setAutoRefresh, isStale, refresh: () => setRefreshToken((value) => value + 1) };
+  const isStale = !!feed && now - Date.parse(feed.fetched_at) >= refreshSeconds * 2000;
+  return { feed, loading, error, autoRefresh, setAutoRefresh, isStale, updateMatch, refresh: () => setRefreshToken((value) => value + 1) };
 }

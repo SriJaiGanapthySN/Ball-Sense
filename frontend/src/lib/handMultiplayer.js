@@ -55,8 +55,11 @@ export function roomAction(state, type, values = {}) {
 }
 
 export function roomProtocolError(message, game = "hand") {
-  if (game === "auction") return message?.game === "auction" ? "" : "This is not an IPL auction room.";
-  return message?.type === "STATE" && !message.toss
+  if (message?.type !== "STATE") return "";
+  if (game === "auction" && message.game !== "auction") return "This is not an IPL auction room.";
+  const outdated = game === "auction" ? !message.rtm || (message.phase === "bidding" && !message.lot?.stage)
+    : !message.toss || !message.context?.lineups;
+  return outdated
     ? "This multiplayer server is out of date. Restart the backend, then leave this room and create a new one."
     : "";
 }

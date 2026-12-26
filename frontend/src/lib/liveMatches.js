@@ -10,6 +10,26 @@ export function matchState(match) {
   return "unknown";
 }
 
+/** Keep the open match's quicker updates in its fixture and ticker without replacing the whole feed. */
+export function mergeMatchUpdate(feed, detail) {
+  if (!feed || !detail || Date.parse(detail.fetched_at) < Date.parse(feed.fetched_at)) return feed;
+  const next = detail.match;
+  const index = feed.matches.findIndex((entry) => entry.id === next.id && entry.league_id === next.league_id);
+  if (index < 0) return feed;
+  const old = feed.matches[index];
+  if (matchState(old) === "finished" && matchState(next) !== "finished") return feed;
+  if (old.status === next.status && old.state === next.state && JSON.stringify(old.score) === JSON.stringify(next.score)) return feed;
+  const matches = feed.matches.slice();
+  matches[index] = {
+    ...old, status: next.status, state: next.state, match_started: next.match_started, match_ended: next.match_ended,
+    score: next.score, team_info: old.team_info?.map((team) => {
+      const fresh = next.team_info?.find((entry) => entry.name === team.name);
+      return fresh ? { ...team, score: fresh.score, winner: fresh.winner } : team;
+    }) ?? next.team_info,
+  };
+  return { ...feed, matches };
+}
+
 export function formatMatchDate(match) {
   const date = match.start_time || match.date;
   if (!date || Number.isNaN(Date.parse(date))) return "Time to be confirmed";

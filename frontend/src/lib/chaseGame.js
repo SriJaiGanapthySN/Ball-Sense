@@ -118,6 +118,7 @@ export function applyChaseBall(state, ballOutcome, rng = Math.random) {
   const finished = won || lost;
   const delivery = {
     shot: ballOutcome.shot,
+    hand: ballOutcome.hand,
     runs: ballOutcome.runs,
     wicket: ballOutcome.wicket,
     batting: "you",

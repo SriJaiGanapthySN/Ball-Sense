@@ -166,9 +166,8 @@ function overSummaryMap(balls) {
     if (!byOver.has(key)) byOver.set(key, []);
     byOver.get(key).push(ball);
   }
-  for (const list of byOver.values()) {
-    list.sort((a, b) => (a.over ?? 0) - (b.over ?? 0));
-  }
+  // Wides and no-balls can share an over label with a legal ball. Preserve delivery order.
+  for (const list of byOver.values()) list.reverse();
   return byOver;
 }
 
@@ -177,7 +176,7 @@ function BallByBall({ balls, live }) {
     return (
       <p className="muted">
         {live
-          ? "Ball-by-ball commentary is not yet available from the live feed for this match — refreshes automatically every minute."
+          ? "Waiting for the live feed to publish deliveries. This view updates automatically."
           : "Ball-by-ball commentary will appear once deliveries are bowled."}
       </p>
     );
@@ -188,6 +187,7 @@ function BallByBall({ balls, live }) {
       <ol className="comm-list">
         {balls.map((ball, index) => {
           const badge = ballBadge(ball);
+          const score = ball.batting_score ?? ball.home_score;
           const overKey = `${ball.period ?? 1}-${ball.over_number}`;
           const overBalls = overs.get(overKey) || [];
           const overRuns = ball.over_runs ?? overBalls.reduce((sum, b) => sum + (b.runs || 0), 0);
@@ -197,7 +197,7 @@ function BallByBall({ balls, live }) {
                 <div className="over-summary" aria-label={`End of over ${ball.over_number}`}>
                   <div className="over-summary-head">
                     <strong>END OF OVER {ball.over_number}</strong>
-                    <span>{overRuns} {overRuns === 1 ? "run" : "runs"}{ball.home_score ? ` · ${ball.home_score}` : ""}</span>
+                    <span>{overRuns} {overRuns === 1 ? "run" : "runs"}{score ? ` · ${score}` : ""}</span>
                   </div>
                   <div className="over-summary-balls">
                     {overBalls.map((ob, idx) => {
@@ -215,7 +215,7 @@ function BallByBall({ balls, live }) {
                 <div className="comm-body">
                   <div className="comm-head">
                     <strong>{ball.title}</strong>
-                    {ball.home_score && <span className="comm-score">{ball.home_score}</span>}
+                    {score && <span className="comm-score">{score}</span>}
                   </div>
                   {ball.text && <p>{ball.text}</p>}
                 </div>
@@ -274,28 +274,67 @@ function WhereToWatch({ info }) {
   );
 }
 
-export function MatchDetail({ match, onClose }) {
+const LIVE_REFRESH_SECONDS = 3;
+
+export function MatchDetail({ match, onClose, onUpdate }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
-  const [view, setView] = useState(() => (matchState(match) === "live" ? "balls" : "scorecard"));
+  const [selectedView, setView] = useState(null);
   const [inningsTab, setInningsTab] = useState("all");
 
   useEffect(() => {
-    let cancelled = false;
-    getMatchDetail(match.league_id, match.id)
-      .then((result) => { if (!cancelled) { setDetail(result); setError(null); } })
-      .catch((failure) => { if (!cancelled) setError(failure.message); });
-    return () => { cancelled = true; };
-  }, [match.league_id, match.id, refreshToken]);
+    let timer;
+    let pending;
+    let state = matchState(match);
+    let finished = false;
+
+    async function refresh() {
+      if (document.hidden || pending || finished) return;
+      const controller = new AbortController();
+      pending = controller;
+      let seconds = state === "live" ? LIVE_REFRESH_SECONDS : 60;
+      try {
+        const result = await getMatchDetail(match.league_id, match.id, controller.signal);
+        if (controller.signal.aborted) return;
+        const next = matchState(result.match);
+        if (state === "live" || next === "live") onUpdate?.(result);
+        state = next;
+        finished = state === "finished";
+        seconds = result.refresh_after_seconds || (state === "live" ? LIVE_REFRESH_SECONDS : 60);
+        setDetail(result);
+        setError(null);
+        if (state === "live") setView((previous) => previous ?? "balls");
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        setError(failure.message);
+        if (failure.status === 429) seconds = 30;
+      } finally {
+        if (!controller.signal.aborted) {
+          pending = null;
+          if (!finished && !document.hidden) timer = window.setTimeout(refresh, seconds * 1000);
+        }
+      }
+    }
+
+    function pause() {
+      window.clearTimeout(timer);
+      pending?.abort();
+      pending = null;
+    }
+    const visibility = () => document.hidden ? pause() : refresh();
+    document.addEventListener("visibilitychange", visibility);
+    refresh();
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      pause();
+    };
+  }, [match, onUpdate, refreshToken]);
 
   const current = detail?.match || match;
   const live = matchState(current) === "live";
-  useEffect(() => {
-    if (!live) return undefined;
-    const timer = window.setInterval(() => !document.hidden && setRefreshToken((value) => value + 1), (detail?.refresh_after_seconds || 60) * 1000);
-    return () => window.clearInterval(timer);
-  }, [live, detail?.refresh_after_seconds]);
+  const view = selectedView ?? (live ? "balls" : "scorecard");
+  const updated = detail?.fetched_at && new Date(detail.fetched_at);
 
   useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();
@@ -315,7 +354,14 @@ export function MatchDetail({ match, onClose }) {
         <WhereToWatch info={detail?.where_to_watch} />
         {current.toss_winner && <p className="match-detail-meta"><Coins size={13} />{current.toss_winner} won the toss and chose to {current.toss_choice}</p>}
         {detail?.notes?.length > 0 && <ul className="match-detail-notes">{detail.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
-        {error && <div className="error-banner" role="alert">{error}</div>}
+        {live && detail && <div className="feed-status">
+          <Radio size={14} />Checking every {detail.refresh_after_seconds || LIVE_REFRESH_SECONDS}s
+          {updated && ` / Last received ${updated.toLocaleTimeString()}`}
+        </div>}
+        {detail?.commentary_delayed && view === "balls" && <div className="hint-banner" role="status">Commentary is delayed.{detail.balls.length > 0 && " Showing the last available deliveries."}</div>}
+        {error && <div className="error-banner" role="alert">
+          {error} <button type="button" className="text-button" onClick={() => setRefreshToken((value) => value + 1)}>Try again</button>
+        </div>}
         {!detail && !error && <div className="skeleton-block" role="status" aria-label="Loading scorecard" />}
         {detail && (live || detail.balls?.length > 0 || detail.scorecard.length > 0 || detail.videos?.length > 0) && (
           <div className="segmented-control innings-tabs" aria-label="Match view">
@@ -347,7 +393,7 @@ export function MatchDetail({ match, onClose }) {
           </>
         )}
         {detail?.officials?.length > 0 && <p className="data-footnote">Officials: {detail.officials.join(", ")}</p>}
-        <p className="data-footnote">Source: {detail?.source || "ESPNcricinfo"}. Full scorecard{live ? "; refreshes every minute while live" : ""}.</p>
+        <p className="data-footnote">Source: {detail?.source || "ESPNcricinfo"}. {live ? "Updates depend on when the live feed publishes each ball." : "Full scorecard."}</p>
       </aside>
     </div>
   );
@@ -355,7 +401,7 @@ export function MatchDetail({ match, onClose }) {
 
 const PAGE_SIZE = 48;
 
-export default function LiveTab({ live, onSimulate }) {
+export default function LiveTab({ live, onOpenMatch, onSimulate }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [format, setFormat] = useState("all");
@@ -363,7 +409,6 @@ export default function LiveTab({ live, onSimulate }) {
   const [day, setDay] = useState("all");
   const [series, setSeries] = useState("all");
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [openMatch, setOpenMatch] = useState(null);
   const deferredQuery = useDeferredValue(query);
   const stripRef = useRef(null);
 
@@ -394,7 +439,7 @@ export default function LiveTab({ live, onSimulate }) {
       <div className="section-toolbar">
         <FeedStatus live={live} />
         <div className="toolbar-actions">
-          <label className="switch-label"><input type="checkbox" checked={live.autoRefresh} onChange={(event) => live.setAutoRefresh(event.target.checked)} />Auto / 1 min</label>
+          <label className="switch-label"><input type="checkbox" checked={live.autoRefresh} onChange={(event) => live.setAutoRefresh(event.target.checked)} />Fixtures / 1 min</label>
           <button className="square-button" title="Refresh matches" aria-label="Refresh matches" onClick={live.refresh} disabled={live.loading}>{live.loading ? <Loader2 size={17} className="spin" /> : <RefreshCw size={17} />}</button>
         </div>
       </div>
@@ -429,7 +474,7 @@ export default function LiveTab({ live, onSimulate }) {
           {sections.map((section) => (
             <section className="fixture-section" key={section.key} aria-label={section.title}>
               <h3 className="fixture-section-title">{section.key === "live" && <span className="pulse-dot" />}{section.title}<span>{section.matches.length}</span></h3>
-              <div className="fixtures-grid">{section.matches.map((match, index) => <MatchCard key={match.id || `${match.name}-${index}`} match={match} onSimulate={onSimulate} onOpen={setOpenMatch} />)}</div>
+              <div className="fixtures-grid">{section.matches.map((match, index) => <MatchCard key={match.id || `${match.name}-${index}`} match={match} onSimulate={onSimulate} onOpen={onOpenMatch} />)}</div>
             </section>
           ))}
           {visible.length > limit && <button className="btn btn-secondary show-more" onClick={() => setLimit((value) => value + PAGE_SIZE)}>Show more matches ({visible.length - limit} left)</button>}
@@ -437,8 +482,7 @@ export default function LiveTab({ live, onSimulate }) {
       ) : (
         <div className="empty-state"><Radio size={32} /><h4>{live.feed ? "No matches in this view" : "Waiting for the match feed"}</h4>{filtered && <button className="text-button" onClick={clearFilters}>Clear filters</button>}</div>
       )}
-      {openMatch && <MatchDetail match={openMatch} onClose={() => setOpenMatch(null)} />}
-      <p className="data-footnote">Source: {live.feed?.source || "ESPNcricinfo"}. {live.feed?.window ? `Every match from ${new Date(`${live.feed.window.from}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })} to ${new Date(`${live.feed.window.to}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })}: ` : ""}internationals, franchise leagues, women's and domestic cricket. No API key required; scores may be delayed by up to a minute.</p>
+      <p className="data-footnote">Source: {live.feed?.source || "ESPNcricinfo"}. {live.feed?.window ? `Every match from ${new Date(`${live.feed.window.from}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })} to ${new Date(`${live.feed.window.to}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })}: ` : ""}internationals, franchise leagues, women's and domestic cricket. Open a live match for ball-by-ball updates every few seconds.</p>
     </section>
   );
 }

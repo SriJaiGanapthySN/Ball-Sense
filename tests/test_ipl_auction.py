@@ -44,7 +44,10 @@ class AuctionTests(unittest.TestCase):
         with self.assertRaises(MatchError):
             self.send(room, room.host, "BID", amount=101)
         while room.phase == "bidding":
-            self.send(room, room.host, "BID", amount=room.next_price())
+            if room.can_bid(room.host):
+                self.send(room, room.host, "BID", amount=room.next_price())
+            else:
+                room.expire(room.cpu_at or room.deadline)
             self.assertGreaterEqual(room.purse[room.host], 2 * (11 - len(room.squads[room.host])))
         with self.assertRaises(MatchError):
             self.send(room, room.host, "CAPTAIN", pid=next(iter(room.squads[TEAMS[1]])))
@@ -60,6 +63,8 @@ class AuctionTests(unittest.TestCase):
         with self.assertRaises(MatchError):
             room.action(TEAMS[1], bid, 100)
         room.expire(room.deadline)
+        if room.stage == "rtm":
+            room.expire(room.deadline)
         self.assertIn(first["lot"]["pid"], room.squads[TEAMS[0]])
         with self.assertRaises(MatchError):
             room.action(TEAMS[1], bid, room.updated_at)
@@ -68,6 +73,83 @@ class AuctionTests(unittest.TestCase):
         room.expire(room.deadline)
         self.assertEqual(room.phase, "season")
         self.check_squads(room)
+
+    def test_rivals_raise_in_visible_steps_and_keep_their_limits_private(self):
+        room = self.make_room(1)
+        room.expire(room.cpu_at)
+        opening = room.snapshot(room.host)["lot"]
+        self.assertEqual(len(opening["bids"]), 1)
+        self.assertEqual(opening["price"], opening["base"])
+        self.send(room, room.host, "BID", amount=room.next_price())
+        self.assertEqual(room.leader, room.host)
+        room.expire(room.cpu_at)
+        raised = room.snapshot(room.host)["lot"]
+        self.assertEqual(len(raised["bids"]), 3)
+        self.assertNotEqual(raised["leader"], room.host)
+        self.assertGreater(raised["price"], opening["price"] + 1)
+        self.assertNotIn("values", raised)
+        self.assertNotIn(room.lot, room.squads[room.host])
+
+    def test_auto_finish_crosses_a_lot_boundary_but_a_bid_cannot(self):
+        room = self.make_room(10)
+        state = room.snapshot(room.host)
+        room.expire(room.deadline)
+        room.expire(room.deadline)
+        self.assertNotEqual(room.turn, state["turn"])
+        with self.assertRaises(MatchError):
+            room.action(room.host, action(state, "BID", amount=room.next_price()), room.updated_at)
+        room.action(room.host, action(state, "AUTO"), room.updated_at)
+        self.assertTrue(room.snapshot(room.host)["players"][room.host]["auto"])
+
+    def test_rtm_is_exclusive_and_charges_only_the_matching_franchise_at_the_final_price(self):
+        room = self.make_room(10)
+        pid = room.lot
+        former = POOL[pid]["former"]
+        leader = next(team for team in TEAMS if team != former)
+        original = room.next_price()
+        self.send(room, leader, "BID", amount=original)
+        room.expire(room.deadline)
+        self.assertEqual(room.stage, "rtm")
+        with self.assertRaises(MatchError):
+            self.send(room, leader, "USE_RTM")
+        self.send(room, former, "USE_RTM")
+        self.send(room, leader, "RAISE")
+        with self.assertRaises(MatchError):
+            self.send(room, leader, "RAISE")
+        self.send(room, former, "MATCH")
+        self.assertEqual(room.squads[former][pid], original + 1)
+        self.assertEqual(room.purse[former], PURSE - original - 1)
+        self.assertEqual(room.purse[leader], PURSE)
+        self.assertNotIn(pid, room.squads[leader])
+        self.assertEqual(room.rtm[former], 1)
+        with self.assertRaises(MatchError):
+            self.send(room, former, "MATCH")
+        self.assertEqual(room.rtm[former], 1)
+
+    def test_declined_match_preserves_card_and_charges_original_bidder(self):
+        room = self.make_room(10)
+        former = POOL[room.lot]["former"]
+        leader = next(team for team in TEAMS if team != former)
+        self.send(room, leader, "BID", amount=room.next_price())
+        room.expire(room.deadline)
+        self.send(room, former, "USE_RTM")
+        room.expire(room.deadline)
+        self.assertEqual(room.stage, "match")
+        self.send(room, former, "DECLINE_MATCH")
+        self.assertEqual(room.rtm[former], 2)
+        self.assertIn(room.lot, room.squads[leader])
+
+    def test_no_third_match_when_the_former_club_has_spent_both_cards(self):
+        room = self.make_room(10)
+        former = POOL[room.lot]["former"]
+        leader = next(team for team in TEAMS if team != former)
+        room.rtm[former] = 0
+        self.send(room, leader, "BID", amount=room.next_price())
+        room.expire(room.deadline)
+        self.assertEqual(room.stage, "sold")
+        with self.assertRaises(MatchError):
+            self.send(room, former, "USE_RTM")
+        self.assertIn(room.lot, room.squads[leader])
 
     def test_offline_owner_keeps_their_seat_but_bids_are_delegated_after_a_minute(self):
         room = self.make_room(2)

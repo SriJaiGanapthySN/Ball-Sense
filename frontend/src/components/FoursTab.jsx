@@ -20,18 +20,23 @@ export default function FoursTab() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [error, setError] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const howRef = useRef(null);
 
   useEffect(() => {
+    let current = true;
+    setError(null);
     getFoursPuzzle()
       .then((data) => {
+        if (!current) return;
         setPuzzle(data);
         setOrder(data.players);
       })
-      .catch((err) => setError(err.message));
-  }, []);
+      .catch((err) => { if (current) setError(err.message); });
+    return () => { current = false; };
+  }, [loadAttempt]);
 
   useEffect(() => {
     try { window.localStorage.setItem(FOURS_STORAGE_KEY, JSON.stringify(record)); } catch { /* ignore */ }
@@ -145,7 +150,9 @@ export default function FoursTab() {
         <p className="fours-subtitle">Make four groups of four.</p>
 
         {toast && <div className="fours-toast" role="status">{toast}</div>}
-        {error && <div className="error-banner" role="alert">{error}</div>}
+        {error && <div className="error-banner" role="alert">
+          {error} {!puzzle && <button type="button" className="text-button" onClick={() => setLoadAttempt((value) => value + 1)}>Try again</button>}
+        </div>}
 
         {displayedGroups.length > 0 && (
           <div className="fours-solved">

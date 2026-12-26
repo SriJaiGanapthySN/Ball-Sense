@@ -10,8 +10,8 @@ Everything runs in one Firebase project:
 After the one-time setup below, **every `git push` to `main`** runs `.github/workflows/deploy.yml`:
 
 1. **Test**: Python tests, frontend tests and a production build. Pull requests stop here.
-2. **Deploy API**: builds the `Dockerfile` with Cloud Build and deploys it to Cloud Run, then checks `/api/status` responds.
-3. **Deploy site**: builds the frontend pointed at the new API URL and publishes it to Firebase Hosting.
+2. **Deploy API**: builds the `Dockerfile` with Cloud Build and deploys it to Cloud Run, then checks `/api/status`, both daily puzzles and the Guess the Player search list.
+3. **Deploy site**: builds the frontend pointed at the new API URL, publishes it to Firebase Hosting and checks that the site's `/api/games/` routes return puzzle data, not the app HTML.
 
 A failing test stops the deploy, so a broken commit never reaches the live site.
 
@@ -82,6 +82,12 @@ Build builds the container from scratch. When it finishes:
 - API: printed in the **Deploy API** job (`https://ballsense-api-....run.app`)
 
 The API automatically allows requests from `https://<project-id>.web.app` and `https://<project-id>.firebaseapp.com`.
+
+### Daily game routing
+
+Cricket Fours and Guess the Player normally call the configured API directly. If that request cannot reach the API, returns 404, or returns a web page instead of JSON, the client tries the site's `/api/games/` route once. Firebase forwards this path to the Cloud Run revision pinned at site deployment. Keep this rewrite before the `**` app-shell rule. The site root and `index.html` revalidate on navigation; hashed assets remain cacheable. Puzzle dates and guesses are still checked by the server.
+
+The workflow sets the rewrite's `serviceId` and `region` from the same variables as the API deployment. For a manual deployment with non-default settings, update those fields in `firebase.json` first. Deploy the API before Hosting, and publish the Hosting configuration as well as the frontend build.
 
 ---
 

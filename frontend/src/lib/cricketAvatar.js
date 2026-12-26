@@ -209,6 +209,9 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
   }
   if (numberMap) {
     for (const side of [-1, 1]) {
+      tube(torso, [[side * 0.1, 0.337, -0.046], [side * 0.19, 0.308, -0.08], [side * 0.269, 0.3, -0.04]], 0.015, white);
+      tube(torso, [[side * 0.193, -0.262, -0.06], [side * 0.174, -0.186, -0.09], [side * 0.061, -0.103, -0.148]], 0.012, trim);
+      tube(torso, [[side * 0.195, -0.222, -0.06], [side * 0.163, -0.153, -0.099], [side * 0.098, -0.101, -0.14]], 0.007, white);
       tube(torso, [[side * 0.12, 0.35, -0.057], [side * 0.226, 0.302, -0.091], [side * 0.227, 0.175, -0.08],
         [side * 0.207, 0, -0.08], [side * 0.184, -0.3, -0.069]], 0.016, dark);
       tube(torso, [[side * 0.12, 0.34, -0.078], [side * 0.194, 0.288, -0.105], [side * 0.208, 0.154, -0.107]], 0.009, trim);
@@ -270,6 +273,8 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     ellipsoid(head, [0.031, 0.035, 0.01], [0, 0.116, -0.136], kit);
     for (const height of [-0.035, -0.082, -0.125]) tube(head, [[-0.142, height, -0.08], [-0.105, height, -0.159], [0, height, -0.187], [0.105, height, -0.159], [0.142, height, -0.08]], 0.005, trim);
     for (const side of [-1, 1]) {
+      tube(head, [[side * 0.13, 0.065, -0.185], [side * 0.069, 0.064, -0.202], [0, 0.064, -0.211]], 0.006, kit);
+      tube(head, [[side * 0.083, 0.15, -0.086], [side * 0.103, 0.13, -0.093], [side * 0.128, 0.098, -0.074]], 0.009, dark);
       tube(head, [[side * 0.15, 0.038, -0.04], [side * 0.102, -0.036, -0.163], [side * 0.102, -0.132, -0.158]], 0.005, trim);
       tube(head, [[side * 0.136, -0.04, 0.002], [side * 0.08, -0.132, -0.055], [0, -0.148, -0.07]], 0.006, dark);
       ellipsoid(head, [0.023, 0.076, 0.06], [side * 0.143, -0.022, 0.002], helmet);
@@ -321,6 +326,8 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     if (padded) {
       ellipsoid(hand, [0.054, 0.032, 0.014], [0, 0.004, 0.037], trim);
       part(hand, new THREE.CylinderGeometry(0.052, 0.055, 0.06, 12), kit, [0, 0.054, 0]);
+      for (const y of [0.031, 0.074]) part(hand, new THREE.CylinderGeometry(0.056, 0.056, 0.009, 16), white, [0, y, 0]);
+      for (const x of [-0.032, 0, 0.032]) ellipsoid(hand, [0.014, 0.026, 0.008], [x, 0.002, 0.047], white);
       if (keeper) {
         hand.scale.set(1.34, 1.24, 1.38);
         ellipsoid(hand, [0.066, 0.093, 0.018], [0, -0.034, -0.03], dark);
@@ -346,6 +353,9 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     if (padded) {
       part(knee, loft([[-0.4, 0.085, 0.048], [-0.36, 0.107, 0.059], [-0.05, 0.125, 0.071], [0.1, 0.121, 0.057], [0.15, 0.084, 0.052]], 16), white, [0, 0, -0.105]);
       ellipsoid(knee, [0.126, 0.063, 0.032], [0, 0.03, -0.166], trim);
+      ellipsoid(knee, [0.103, 0.048, 0.019], [0, 0.032, -0.184], white);
+      tube(knee, [[-0.068, 0.049, -0.197], [0, 0.012, -0.205], [0.068, 0.049, -0.197]], 0.009, kit);
+      tube(knee, [[side * 0.084, -0.35, -0.148], [side * 0.103, -0.2, -0.145], [side * 0.115, 0.064, -0.131]], 0.009, dark);
       for (const offset of [-0.073, -0.037, 0, 0.037, 0.073]) tube(knee, [[offset, -0.03, -0.169], [offset, -0.13, -0.174], [offset, -0.365, -0.151]], 0.015, white);
       for (const height of [-0.076, -0.28]) part(knee, new THREE.CylinderGeometry(0.108, 0.108, 0.039, 14), trim, [0, height, -0.015], [1, 1, 1.15]);
     }
@@ -370,6 +380,7 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     models.set(shape, template);
     return fieldPlayer(template, palette, index, resources);
   }
-  player.userData = { ...joints, variation: index, skinMaterial: skin, home: new THREE.Vector3() };
+  const print = torso.children.find((part) => part.material === printing);
+  player.userData = { ...joints, print, variation: index, skinMaterial: skin, home: new THREE.Vector3() };
   return player;
 }

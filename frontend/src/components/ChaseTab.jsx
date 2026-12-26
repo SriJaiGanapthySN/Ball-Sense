@@ -46,11 +46,13 @@ export default function ChaseTab({ active = true }) {
   const [game, setGame] = useState(null);
   const [pending, setPending] = useState(null);
   const [nextLength, setNextLength] = useState(() => nextBowlerLength());
-  const [cameraView, setCameraView] = useState("helmet");
+  const [cameraView, setCameraView] = useState("director");
   const [motion, setMotion] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [fullscreen, setFullscreen] = useState(false);
   const [notice, setNotice] = useState("");
   const stage = useRef(null);
+  const players = game && inningsPlayers(teams.you, teams.computer, game.log.slice().reverse(), { ...scenario, totalBalls: game.totalBalls });
+  const hand = players?.striker.hand;
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -83,8 +85,8 @@ export default function ChaseTab({ active = true }) {
 
   const playShot = useCallback((shot) => {
     if (!active || !game || game.finished || pending) return;
-    setPending(applyChaseBall(game, resolveChaseBall({ shot, length: nextLength, difficulty: tier })));
-  }, [active, game, pending, nextLength, tier]);
+    setPending(applyChaseBall(game, { ...resolveChaseBall({ shot, length: nextLength, difficulty: tier }), hand }));
+  }, [active, game, pending, nextLength, tier, hand]);
 
   function completeBall(ball) {
     if (pending?.lastBall !== ball) return;
@@ -163,7 +165,7 @@ export default function ChaseTab({ active = true }) {
   const rrr = ballsLeft > 0 ? ((runsNeeded / ballsLeft) * 6).toFixed(2) : "0.00";
   const callout = !pending && calloutFor(game.lastBall);
   const over = game.log.slice(0, game.balls % 6 || 6).reverse();
-  const { striker, partner, bowler } = inningsPlayers(teams.you, teams.computer, game.log.slice().reverse(), { ...scenario, totalBalls: game.totalBalls });
+  const { striker, partner, bowler } = players;
 
   return (
     <section className="cc-wrap cc-stage" ref={stage} aria-label="Chase Challenge">
@@ -177,6 +179,8 @@ export default function ChaseTab({ active = true }) {
         batting="you"
         bowlingLength={nextLength}
         winner={game.finished ? (game.won ? "you" : "computer") : "tie"}
+        ceremony={game.finished && motion ? "victory" : null}
+        players={players}
         teams={teams}
         venue={match.venue}
         scoreboard={{ innings: 2, batting: "you", target: scenario.target, history: game.log, scores: { you: game } }}
@@ -195,7 +199,7 @@ export default function ChaseTab({ active = true }) {
               : `Need ${runsNeeded} off ${ballsLeft} · RRR ${rrr}`}
           </div>
           <div className="cc-scorebug-sub">vs {teams.computer.code} · Target {scenario.target}</div>
-          {!game.finished && <div className="cc-batters"><b aria-label={`On strike: ${striker.name}`}>{striker.name} *</b><span aria-label={`Non-striker: ${partner.name}`}>{partner.name}</span></div>}
+          {!game.finished && <div className="cc-batters"><b aria-label={`On strike: ${striker.name}`}>{striker.name} * / {hand}HB</b><span aria-label={`Non-striker: ${partner.name}`}>{partner.name} / {partner.hand}HB</span></div>}
           <div className="cc-over" aria-label="Latest over">
             {Array.from({ length: 6 }, (_, index) => {
               const ball = over[index];
@@ -246,8 +250,8 @@ export default function ChaseTab({ active = true }) {
       ) : (
         <div className="cc-hud-bottom">
           <div className="cc-cameras" role="group" aria-label="Camera view">
-            <button type="button" className="cc-mini-btn" aria-pressed={cameraView === "helmet"} onClick={() => setCameraView("helmet")}>Helmet Cam</button>
-            <button type="button" className="cc-mini-btn" aria-pressed={cameraView === "chase"} onClick={() => setCameraView("chase")}>Broadcast</button>
+            {[["director", "Director"], ["pitch", "Pitch"], ["helmet", "Helmet Cam"], ["chase", "Broadcast"]].map(([id, label]) =>
+              <button type="button" key={id} className="cc-mini-btn" aria-pressed={cameraView === id} onClick={() => setCameraView(id)}>{label}</button>)}
           </div>
           <div className="cc-shots" role="group" aria-label="Shot controls">
             {SHOT_MODES.map((mode) => (

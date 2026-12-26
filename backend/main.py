@@ -122,7 +122,7 @@ def live_match_detail(league_id: str, event_id: str, response: Response):
         detail = live_scores.get_match_detail(league_id, event_id)
     except Exception as exc:  # noqa: BLE001
         raise _live_error(exc) from exc
-    response.headers["Cache-Control"] = "public, max-age=15"
+    response.headers["Cache-Control"] = "no-store" if detail["match"]["state"] == "live" else "public, max-age=15"
     awards = []
     for award in detail.get("awards") or []:
         # ESPN's cricket headshot links often 404, so the dataset photo and Wikipedia come first.

@@ -14,7 +14,7 @@
   font-weight: 600;
   min-width: 0;
 }
-.ipl-matchup select {
+.ipl-matchup select, .ipl-picks select {
   color: #f8fbff;
   background: #10212c;
   border: 1px solid #486170;
@@ -45,3 +45,41 @@
 .ipl-at-crease span:last-child { text-align: right; }
 .ipl-at-crease span:last-child b { color: #ffdb7a; }
 .hand-arena:has(.cricket-scene[data-cheering="you"], .cricket-scene[data-cheering="computer"]) :is(.hand-duel, .arena-heading) { visibility: hidden; }
+.hand-main .hand-arena[hidden], .hand-main .hand-controls[hidden] { display: none; }
+.ipl-team-sheet, .ipl-selection {
+  padding: clamp(12px, 2vw, 26px);
+  background: radial-gradient(ellipse at 50% 0, #254a53, transparent 62%), #0b1821;
+  color: #f7faf8;
+}
+.ipl-team-sheet header, .ipl-selection { text-align: center; }
+.ipl-team-sheet header span { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; text-transform: uppercase; color: #ffdb7a; }
+.ipl-team-sheet h2, .ipl-selection h2 { margin: 8px 0 18px; font: 700 clamp(22px, 3vw, 34px)/1.12 var(--font-display); }
+.ipl-xis, .ipl-xis section > div, .ipl-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ipl-xis h3 { font: 700 22px var(--font-display); border-left: 5px solid var(--club); padding-left: 11px; margin: 10px 0 14px; }
+.ipl-xis section > div { grid-template-columns: repeat(auto-fit, minmax(min(100%, 198px), 1fr)); gap: 5px; }
+.ipl-player-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f7fbff;
+  padding: 7px;
+  text-align: left;
+  border: 1px solid #ffffff17;
+  border-radius: 9px;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--club) 24%, #11222d), #122331);
+}
+.ipl-player-card em { font: 600 14px var(--font-display); color: #c3d2dd; }
+.ipl-player-card b { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.ipl-player-card small, .ipl-xis h3 small { display: block; font: 500 11px var(--font-body); color: #b9d1dd; overflow-wrap: anywhere; }
+.ipl-player-card .dr-avatar { flex: none; object-fit: cover; border-radius: 50%; background: #233b49; }
+.ipl-player-card .dr-avatar-initials { display: grid; place-items: center; }
+.ipl-picks { max-width: 680px; margin: 0 auto 18px; text-align: left; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); }
+.ipl-picks label { display: grid; gap: 5px; margin-top: 12px; font-size: 12px; color: #c9d9df; }
+.ipl-picks select { border-left-color: var(--club); }
+@media (max-width: 580px) {
+  .ipl-xis .ipl-player-card { padding: 6px; gap: 4px; }
+  .ipl-xis .ipl-player-card em { display: none; }
+  .ipl-xis .ipl-player-card b { font-size: 11px; }
+  .ipl-xis .ipl-player-card small { font-size: 9px; }
+  .ipl-xis h3 { font-size: 18px; }
+}

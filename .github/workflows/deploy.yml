@@ -82,10 +82,13 @@ jobs:
 
       - id: url
         name: Read the API URL and smoke-test it
+        shell: bash
         run: |
           url=$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')
           echo "url=$url" >> "$GITHUB_OUTPUT"
-          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors "$url/api/status"
+          for path in status games/fours games/guess-player games/guess-player/players; do
+            curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors "$url/api/$path" | jq -e 'type == "object" or type == "array"'
+          done
 
   deploy-site:
     needs: deploy-api
@@ -115,4 +118,15 @@ jobs:
             || { echo "::error::GCP_SA_KEY is not a valid service-account JSON key. Re-create it (docs/DEPLOY.md)."; exit 1; }
           echo "GOOGLE_APPLICATION_CREDENTIALS=$key" >> "$GITHUB_ENV"
       - name: Deploy the site to Firebase Hosting
-        run: npx --yes firebase-tools@16 deploy --only hosting --project "$PROJECT_ID" --non-interactive
+        run: |
+          jq --arg id "$SERVICE" --arg region "$REGION" \
+            '(.hosting.rewrites[] | select(.source == "/api/games/**").run) += {serviceId: $id, region: $region}' \
+            firebase.json > firebase.deploy.json
+          npx --yes firebase-tools@16 deploy --config firebase.deploy.json --only hosting --project "$PROJECT_ID" --non-interactive
+      - name: Check the daily games through Firebase Hosting
+        shell: bash
+        run: |
+          games="https://${PROJECT_ID}.web.app/api/games"
+          curl -fsS "$games/fours" | jq -e '.day and (.players | length == 16)'
+          curl -fsS "$games/guess-player" | jq -e '.day and .max_guesses'
+          curl -fsS "$games/guess-player/players" | jq -e 'type == "array" and length > 0'

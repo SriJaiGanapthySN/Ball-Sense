@@ -5,7 +5,8 @@ import { secondsLeft } from "../lib/handMultiplayer.js";
 import { franchises, IPL } from "../lib/iplGame.js";
 import { loadModel } from "../lib/dreamData.js";
 import { createDreamClient } from "../lib/dreamClient.js";
-import { Badge, Loading, Rating, RoleBadge, TeamChip } from "./DreamPrimitives.jsx";
+import { fmt, ROLE_LABEL } from "../lib/dreamFormat.js";
+import { Avatar, Badge, Loading, Rating, RoleBadge, TeamChip } from "./DreamPrimitives.jsx";
 import { Results } from "./DreamSeason.jsx";
 import Scorecard from "./DreamScorecard.jsx";
 import "./Dream.css";
@@ -21,8 +22,9 @@ function Instructions() {
     <ol>
       <li>Manage one of ten franchises. In a private room, share the code with up to nine friends. Computers manage unclaimed teams when the host starts.</li>
       <li>Spend 100 virtual crore on 1 keeper, 5 batting slots and 5 frontline bowlers. Up to 4 overseas players. All-rounders count in their listed slot.</li>
-      <li>Players open at 1 or 2 Cr. Computer bids run automatically up to a private limit. Raise by 1 Cr or pass for this player. A leading bid is binding. We reserve 2 Cr for each unfilled slot.</li>
-      <li>Solo has no clock. Online, 12 seconds without a raise closes a lot. If you disconnect for a minute, the computer takes over bidding. Auto-finish delegates only your remaining bids.</li>
+      <li>Lots open at 1 or 2 Cr. Watch the franchise paddles for rival bids. Add 1 Cr or pass. Every bid restarts the 12-second clock. If no rivals remain the hammer comes down early. The purse reserves 2 Cr per empty slot.</li>
+      <li>Each franchise has two Right to Match (RTM) cards. If another team leads for one of your former players, request RTM. They may add 1 Cr once. Match their final price to sign the player. Only a successful match spends a card.</li>
+      <li>In private rooms the computer takes over after a minute offline. Auto-finish delegates your remaining bids and RTM decisions.</li>
       <li>Unsold domestic players fill any gaps at base price. Choose a captain, then start the shared 70-match league, two qualifiers, eliminator and final. Everyone can reveal the same results at their own pace.</li>
     </ol>
   </details>;
@@ -56,7 +58,7 @@ function AuctionSetup({ model, game }) {
           <button type="button" key={id} className={id === mode ? "selected" : ""} aria-pressed={id === mode} onClick={() => setMode(id)}>{label}</button>
         ))}
       </div>
-      <p className="dr-muted">{solo ? "You vs nine computer owners. Bid at your own pace." : joining ? "Enter the host's code and pick an unclaimed franchise." : "Invite 1-9 friends by code. Other teams bid automatically."}</p>
+      <p className="dr-muted">{solo ? "Outbid nine computer owners. 12 seconds per bid, two RTM cards." : joining ? "Enter the host's code and pick an unclaimed franchise." : "Invite 1-9 friends by code. Other teams bid automatically."}</p>
       {!solo && <div className="au-inputs">
         <label>Owner name<input autoComplete="nickname" required maxLength={24} placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} /></label>
         {joining && <label>Room code<input autoComplete="off" required pattern="[A-Z2-9]{6}" placeholder="ABC234" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0, 6))} /></label>}
@@ -97,46 +99,110 @@ function Lobby({ game, connected }) {
   </div>;
 }
 
+function BidPaddles({ room }) {
+  const { lot } = room;
+  const bids = Object.fromEntries(lot.bids.map(({ team, price }) => [team, price]));
+  return <div className="au-paddles" aria-label="Franchise bids">
+    {teams.map(({ id, color, code }) => {
+      const high = lot.leader === id;
+      const actor = lot.actor === id;
+      const label = actor ? "Deciding" : high ? lot.stage === "sold" ? "Won" : "Leading" : lot.passed.includes(id) ? "Passed" : id === room.seat ? "You" : "Rival";
+      return <div key={id} style={{ "--kit": color }} className={high ? "highest" : actor ? "deciding" : ""}>
+        <b key={high ? lot.price : 0}>{code}</b>
+        <small>{high || bids[id] ? `${high ? lot.price : bids[id]} Cr` : label}</small>
+      </div>;
+    })}
+  </div>;
+}
+
+function BidControls({ room, paused, send, left }) {
+  const { lot, seat } = room;
+  const leader = franchises[lot.leader]?.code;
+  const former = franchises[IPL.players[lot.pid].former].code;
+  if (lot.stage === "sold") {
+    const matched = room.recent[0].matched;
+    return <div role="status" className="au-hammer">
+      <Gavel size={29} />{leader ? `${matched ? "RTM / " : ""}Sold to ${leader} for ${lot.price} Cr` : "Unsold"}
+    </div>;
+  }
+  if (lot.stage === "open") {
+    return <>
+      <div className="au-offer" role="status">
+        {leader ? <><Gavel key={lot.price} size={20} /><b>{leader} bid {lot.price} Cr</b> {left <= 3 ? "Going twice..." : left <= 6 ? "Going once..." : `${lot.bids.length} ${lot.bids.length === 1 ? "bid" : "bids"}`}</> : "Bidding is open"}
+      </div>
+      <div className="au-bids" key={lot.pid}>
+        <button className="btn" disabled={paused || !lot.canBid} onClick={() => send("BID", { amount: lot.next })}><Gavel size={17} />Bid {lot.next} Cr</button>
+        <button className="btn btn-secondary" disabled={paused || !lot.canBid} onClick={() => send("PASS")}>Pass</button>
+      </div>
+    </>;
+  }
+  const decision = {
+    rtm: [`${former} can use Right to Match on ${leader}'s bid.`, "USE_RTM", "Use RTM", "DECLINE_RTM", "Decline"],
+    raise: [`${former} requested RTM. ${leader} can make one final raise.`, "RAISE", `Raise to ${lot.price + 1} Cr`, "HOLD", "Hold price"],
+    match: [`${former} can match ${leader}'s final offer for one card.`, "MATCH", `Match ${lot.price} Cr`, "DECLINE_MATCH", "Let go"],
+  }[lot.stage];
+  const [text, accept, yes, decline, no] = decision;
+  const mine = lot.actor === seat && !room.players[seat].auto;
+  return <div className="au-decision" key={lot.stage}>
+    <b role="status">{text}</b>
+    {mine ? <div className="au-bids">
+      <button className="btn" disabled={paused || (accept === "RAISE" && lot.price + 1 > lot.limit)} onClick={() => send(accept)}>{yes}</button>
+      <button className="btn btn-secondary" disabled={paused} onClick={() => send(decline)}>{no}</button>
+    </div> : <span>Waiting for {franchises[lot.actor].name}</span>}
+  </div>;
+}
+
 function AuctionFloor({ game, connected, model }) {
   const { room, send, now } = game;
   const { lot, seat, players } = room;
   const auto = useRef(null);
   const card = IPL.players[lot.pid];
   const stats = model.card(`${lot.pid}:${card.year}`);
+  const sold = Object.values(room.squads).reduce((sum, squad) => sum + Object.keys(squad).length, 0);
   const left = secondsLeft(room.deadline, now);
   const mine = Object.keys(room.squads[seat]).map((pid) => IPL.players[pid]);
   const leading = lot.leader === seat;
   const paused = !connected || left === 0;
-  const status = leading ? "You lead" : players[seat].auto ? "Computer managing your bids" : lot.passed.includes(seat) ? "Passed on this lot"
+  const status = players[seat].auto ? "Computer managing your bids" : lot.stage !== "open" ? "" : leading ? "You lead" : lot.passed.includes(seat) ? "Passed on this lot"
     : !lot.limit ? "Slot or overseas limit reached" : !lot.canBid ? "Above your remaining bid limit" : "Your move";
 
   return <>
-    <section className="dr-panel dr-stack au-lot" aria-label="Current lot">
+    <section className="dr-panel dr-stack au-lot" aria-label="Current lot" data-stage={lot.stage}>
       <div className="dr-actions au-split">
         <span className="game-label amber"><Gavel size={16} />LOT {room.turn}</span>
-        {left !== null && <span className="au-clock"><Clock3 size={16} />{left}s</span>}
+        <span className="dr-sub">{sold}/110 signed</span>
+        <span className="au-clock"><Clock3 size={16} />{lot.stage === "sold" ? "Next in " : ""}{left}s</span>
       </div>
-      <div className="au-player" aria-live="polite">
-        <span><RoleBadge role={card.slot} /> {slotNames[card.slot]} / {card.country}</span>
-        <h2>{card.name}</h2>
-        <div className="dr-actions">
-          <Rating value={card.rating} />
-          <span>{card.year} · {stats.m} matches</span>
-          {stats.bat && <span>{stats.bat.runs} runs</span>}
-          {stats.bowl && <span>{stats.bowl.wkts} wickets</span>}
+      <progress aria-label="Auction progress" max="110" value={sold} />
+      <div className="au-profile" aria-live="polite">
+        <Avatar key={lot.pid} player={card} size={93} eager />
+        <div className="au-player">
+          <span><RoleBadge role={card.slot} /> {slotNames[card.slot]} / {card.country}</span>
+          <h2>{card.name}</h2>
+          <div className="dr-actions">
+            <Rating value={card.rating} /><span>{ROLE_LABEL[card.role]} / {card.hand}HB</span>
+            <span>Former club: {franchises[card.former].code}</span>
+          </div>
         </div>
       </div>
+      <div className="au-stats">
+        <span>IPL {card.year}<b>{stats.m} matches</b></span>
+        <span>Runs<b>{stats.bat?.runs ?? "-"}</b></span><span>Average<b>{fmt(stats.bat?.avg)}</b></span>
+        <span>Strike rate<b>{fmt(stats.bat?.sr)}</b></span><span>Wickets<b>{stats.bowl?.wkts ?? "-"}</b></span><span>Economy<b>{fmt(stats.bowl?.econ, 2)}</b></span>
+      </div>
+      <BidPaddles room={room} />
       <div className="au-totals">
-        <span><b>{lot.price || lot.base} Cr</b>{lot.leader ? `Leading: ${franchises[lot.leader].code}` : "Base price"}</span>
+        <span><b>{lot.price || lot.base} Cr</b>{lot.leader ? `Base ${lot.base} Cr` : "Base price"}</span>
         <span><b>{room.purse[seat]} Cr</b>Your purse</span>
-        <span><b>{lot.limit} Cr</b>Bid limit</span>
+        <span className="au-rtm-cards"><b>{room.rtm[seat]} RTM</b>
+          <small aria-hidden="true">{[1, 2].map((n) => <i key={n} className={n <= room.rtm[seat] ? "available" : ""} />)}</small>
+          Cards left
+        </span>
       </div>
-      <div className="au-bids">
-        <button className="btn" disabled={paused || !lot.canBid} onClick={() => send("BID", { amount: lot.next })}><Gavel size={17} />Bid {lot.next} Cr</button>
-        <button className="btn btn-secondary" disabled={paused || !lot.canBid} onClick={() => send("PASS")}>Pass</button>
-      </div>
+      <progress className="au-countdown" aria-label="Bid time left" max={lot.seconds} value={left} />
+      <BidControls room={room} paused={paused} send={send} left={left} />
       <div className="dr-actions au-split">
-        <span role="status" className="dr-hl">{status}</span>
+        <span className="dr-hl">{status}{lot.canBid && ` / Limit ${lot.limit} Cr`}</span>
         {!players[seat].auto && mine.length < 11 && <button className="text-button" disabled={!connected} onClick={() => auto.current.showModal()}><FastForward size={15} />Auto-finish my XI</button>}
       </div>
       <div className="dr-actions">
@@ -144,7 +210,7 @@ function AuctionFloor({ game, connected, model }) {
         <Badge>Overseas {mine.filter((p) => p.country !== "India").length}/4</Badge>
       </div>
       <dialog className="room-leave-dialog" ref={auto}>
-        <h2>Hand over bidding?</h2><p>The computer will buy the rest of your XI. You still choose your captain.</p>
+        <h2>Hand over bidding?</h2><p>The computer will handle your remaining bids and RTM cards. You still choose your captain.</p>
         <div className="dr-actions">
           <button className="btn btn-secondary" onClick={() => auto.current.close()}>Keep bidding</button>
           <button className="btn" disabled={!connected} onClick={() => { auto.current.close(); send("AUTO"); }}>Auto-finish</button>
@@ -155,7 +221,7 @@ function AuctionFloor({ game, connected, model }) {
       <div className="dr-panel-head"><h3>Recent lots</h3></div>
       {room.recent.map((sale) => <div className="au-row" key={`${sale.pid}-${sale.team}`}>
         <span>{IPL.players[sale.pid].name}</span>
-        <b>{sale.team ? `Sold to ${franchises[sale.team].code} / ${sale.price} Cr` : "Unsold"}</b>
+        <b>{sale.team ? `${sale.matched ? "RTM" : "Sold"} to ${franchises[sale.team].code} / ${sale.price} Cr` : "Unsold"}</b>
       </div>)}
     </section>}
   </>;
@@ -173,7 +239,7 @@ function Squads({ room, model }) {
         <summary>
           <TeamChip model={model} teamKey={id} size={28} />
           <span><b>{name}</b><small>{owner ? `${owner.name}${owner.connected ? "" : " / Offline"}${owner.auto ? " / Auto" : ""}` : lobby ? "Open" : "Computer"}</small></span>
-          {!lobby && <span><b>{squad.length}/11</b><small>{room.purse[id]} Cr</small></span>}
+          {!lobby && <span><b>{squad.length}/11</b><small>{room.purse[id]} Cr / {room.rtm[id]} RTM</small></span>}
           {lobby && room.host === id && <Badge tone="warn">Host</Badge>}
         </summary>
         {squad.length ? squad.map(([pid, price]) => <div key={pid} className="au-row">

@@ -33,6 +33,16 @@ CHASE = _event([
 ], summary="Australia need 86 runs from 45 balls")
 
 
+def _delivery(sequence, balls, runs, *, wide=False):
+    return {
+        "id": str(sequence), "sequence": sequence, "period": 2, "team": {"displayName": "Australia"},
+        "homeScore": "0", "awayScore": f"{runs}/3", "scoreValue": 1,
+        "over": {"number": 13, "overs": 12 + (balls - 72) / 10, "complete": balls == 78 and not wide, "wide": wide},
+        "innings": {"number": 2, "runs": runs, "wickets": 3, "balls": balls, "ballLimit": 120,
+                    "remainingRuns": 181 - runs, "remainingBalls": 120 - balls},
+    }
+
+
 class NormalisationTests(unittest.TestCase):
     def test_chase_orders_innings_and_keeps_target(self):
         match = client.normalize_match(CHASE, {"id": "9", "name": "Australia in India"})
@@ -156,6 +166,83 @@ class FeedTests(unittest.TestCase):
                 client.get_match_detail("../x", "1")
             self.assertEqual(error.exception.status_code, 404)
             fetch.assert_not_called()
+
+    def test_open_live_match_tracks_the_last_page_and_keeps_away_score_in_sync(self):
+        pages = [[_delivery(1, 75, 95)], [_delivery(2, 76, 96)]]
+        fetched_pages = []
+
+        def fetch(path, params):
+            if path.endswith("/summary"):
+                return {"header": CHASE, "matchcards": [{"headline": "Batting", "inningsNumber": "2",
+                        "teamName": "Australia", "runs": "95", "playerDetails": []}]}
+            fetched_pages.append(params["page"])
+            return {"commentary": {"pageCount": len(pages), "items": pages[params["page"] - 1]}}
+
+        with patch.object(client, "_get", side_effect=fetch), patch.object(client.time, "monotonic", return_value=0) as clock:
+            response = Response()
+            first = main.live_match_detail("9", "1", response)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertLessEqual(first["refresh_after_seconds"], 3)
+            self.assertEqual(first["balls"][0]["batting_score"], "96/3")
+            self.assertEqual(first["match"]["score"][-1]["o"], 12.4)
+            self.assertEqual(first["scorecard"][0]["total"], "96/3 (12.4 ov)")
+            self.assertEqual(first["match"]["team_info"][1]["score"], "96/3 (12.4 ov)")
+            self.assertEqual(first["match"]["status"], "Australia need 85 runs from 44 balls")
+
+            pages[1].append(_delivery(3, 76, 97, wide=True))
+            clock.return_value = 3
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(lambda _: client.get_match_detail("9", "1"), range(4)))
+            self.assertEqual(fetched_pages, [1, 2, 2])
+            self.assertTrue(all(detail["match"]["score"][-1]["r"] == 97 for detail in results))
+            self.assertEqual([ball["id"] for ball in results[0]["balls"]], ["3", "2", "1"])
+            self.assertEqual(first["match"]["score"][-1]["r"], 96)
+
+            pages.append([_delivery(4, 77, 98)])
+            clock.return_value = 6
+            next_page = client.get_match_detail("9", "1")
+            self.assertEqual(fetched_pages[-2:], [2, 3])
+            self.assertEqual([ball["id"] for ball in next_page["balls"]], ["4", "3", "2"])
+
+    def test_commentary_outage_keeps_previous_balls_until_a_newer_delivery_arrives(self):
+        def commentary(delivery):
+            return {"commentary": {"items": [delivery]}}
+
+        replies = [commentary(_delivery(2, 76, 96)), client.LiveScoresError("timeout"),
+                   commentary(_delivery(1, 75, 95)), commentary(_delivery(3, 77, 97))]
+
+        def fetch(path, _params):
+            if path.endswith("/summary"):
+                return {"header": CHASE}
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        with patch.object(client, "_get", side_effect=fetch), patch.object(client.time, "monotonic", return_value=0) as clock:
+            for index, (delivery, delayed) in enumerate([("2", False), ("2", True), ("2", True), ("3", False)]):
+                clock.return_value = index * 3
+                result = client.get_match_detail("9", "1")
+                self.assertEqual(result["balls"][0]["id"], delivery)
+                self.assertEqual(result["commentary_delayed"], delayed)
+                self.assertEqual(result["match"]["score"][-1]["r"], 96 if delivery == "2" else 97)
+
+    def test_commentary_lag_does_not_overwrite_a_more_recent_score(self):
+        commentary = {"commentary": {"items": [_delivery(1, 74, 94)]}}
+        with patch.object(client, "_get", side_effect=[{"header": CHASE}, commentary]):
+            result = client.get_match_detail("9", "1")
+        self.assertTrue(result["commentary_delayed"])
+        self.assertEqual(result["match"]["score"][-1]["r"], 95)
+        self.assertEqual(result["balls"][0]["batting_score"], "94/3")
+
+    def test_a_finished_match_is_not_reloaded_at_the_live_rate(self):
+        finished = _event([_competitor("India", 1), _competitor("Australia", 2)], state="post", summary="India won by 10 runs")
+        with patch.object(client, "_get", return_value={"header": finished}) as fetch, patch.object(client.time, "monotonic", return_value=0) as clock:
+            client.get_match_detail("9", "1")
+            calls = fetch.call_count
+            clock.return_value = 10
+            client.get_match_detail("9", "1")
+            self.assertEqual(fetch.call_count, calls)
 
     def test_detail_parses_toss_and_scorecard(self):
         summary = {

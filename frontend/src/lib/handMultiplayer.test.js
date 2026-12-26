@@ -50,11 +50,12 @@ test("room session parsing tolerates blocked or corrupted storage", () => {
 });
 
 test("auction state updates the price on the same lot without the Hand Cricket delivery merge", () => {
-  const first = { game: "auction", type: "STATE", matchId: "room", version: 10, turn: 2, lot: { price: 2 } };
-  const raised = { ...first, version: 11, lot: { price: 3 } };
+  const first = { game: "auction", type: "STATE", phase: "bidding", matchId: "room", version: 10, turn: 2, rtm: { mi: 2 }, lot: { stage: "open", price: 2 } };
+  const raised = { ...first, version: 11, lot: { stage: "open", price: 3 } };
   assert.equal(mergeRoomState(first, raised), raised);
   assert.equal(mergeRoomState(raised, first), raised);
   assert.equal(roomProtocolError(raised, "auction"), "");
+  assert.match(roomProtocolError({ ...raised, lot: { price: 3 } }, "auction"), /out of date/);
   assert.match(roomProtocolError(raised), /out of date/);
   assert.equal(roomSocketUrl(new URL("https://example.net"), "ABC234", "/api", "auction"), "wss://example.net/api/auction/rooms/ABC234/ws");
 });
@@ -117,7 +118,8 @@ test("outdated backends report an actionable error instead of offering unsupport
   const oldState = { type: "STATE", phase: "toss", context: { coin: "heads", tossWinner: "you" } };
   assert.match(roomProtocolError(oldState), /out of date.*Restart the backend/);
   assert.match(roomProtocolError({ ...oldState, phase: "lobby" }), /out of date/);
-  assert.equal(roomProtocolError({ ...oldState, toss: { stage: "call", caller: "computer" } }), "");
+  assert.match(roomProtocolError({ ...oldState, toss: { stage: "call" } }), /out of date/);
+  assert.equal(roomProtocolError({ ...oldState, context: initialHandContext(), toss: { stage: "call", caller: "computer" } }), "");
   assert.equal(roomProtocolError({ type: "PONG" }), "");
   assert.equal(roomProtocolError(null), "");
 });

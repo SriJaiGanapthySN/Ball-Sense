@@ -48,8 +48,11 @@ export function recoveryFrame(start, home, facing, homeFacing, elapsedMs) {
   };
 }
 
-const flightPoint = (flight, height, shot) => [
-  shot === "leave" ? -0.68 * flight : 0, height, -7.6 + flight * 14.6,
+// The original third-person rig leads with its right shoulder (a left-handed batter).
+export const stanceSide = (hand) => hand === "R" ? -1 : 1;
+
+const flightPoint = (flight, height, shot, hand) => [
+  shot === "leave" ? -0.68 * flight * stanceSide(hand) : 0, height, -7.6 + flight * 14.6,
 ];
 
 function bounceFraction(length) {
@@ -57,12 +60,12 @@ function bounceFraction(length) {
   return /short|bouncer/.test(length) ? 0.48 : /full|yorker/.test(length) ? 0.9 : 0.72;
 }
 
-export function pitchPoint(length, shot) {
+export function pitchPoint(length, shot, hand) {
   const bounce = bounceFraction(length);
-  return bounce === null ? null : flightPoint(bounce, 0.17, shot);
+  return bounce === null ? null : flightPoint(bounce, 0.17, shot, hand);
 }
 
-export function bowlingFrame(progress, length = "good length", shot) {
+export function bowlingFrame(progress, length = "good length", shot, hand) {
   const delivery = clamp(progress);
   const runUp = smooth(delivery / 0.58);
   const flight = clamp((delivery - 0.58) / 0.42);
@@ -79,7 +82,7 @@ export function bowlingFrame(progress, length = "good length", shot) {
     facing: Math.PI, released: delivery >= 0.58, flight,
     arm: -Math.PI * windup - Math.PI * smooth(flight),
     stride: delivery < 0.58 ? Math.sin(runUp * 10.4 * 2.9) * Math.sin(runUp * Math.PI) * 0.8 : Math.sin(flight * Math.PI * 2) * (1 - flight) * 0.4,
-    ball: flightPoint(flight, height, shot),
+    ball: flightPoint(flight, height, shot, hand),
   };
 }
 
@@ -114,13 +117,13 @@ export function chaseFrame(home, target, elapsedMs) {
 }
 
 export function deliveryShotPlan(delivery) {
-  if (delivery.shot === "leave") return { target: [-0.68, 1.1, 10.55], sector: "keeper", chase: false };
+  if (delivery.shot === "leave") return { target: [-0.68 * stanceSide(delivery.hand), 1.1, 10.55], sector: "keeper", chase: false };
   if (delivery.runs === 0) return { target: [delivery.side * 0.65, 0.14, 5.6], sector: "blocked", chase: false };
   return shotPlan(delivery.overthrow ? 1 : delivery.runs, delivery.side, delivery.ball);
 }
 
 export function shotPosition(delivery, plan, elapsedMs) {
-  const start = bowlingFrame(1, delivery.length, delivery.shot).ball;
+  const start = bowlingFrame(1, delivery.length, delivery.shot, delivery.hand).ball;
   const duration = delivery.shot === "leave" ? 350 : delivery.runs === 0 ? 560 : 1700;
   const travel = 1 - (1 - clamp(elapsedMs / duration)) ** 1.4;
   const ball = lerp(start, plan.target, travel);
@@ -140,13 +143,15 @@ export function chasePlayback(delivery, elapsedMs, returnPath) {
   const end = returnPath?.caughtAt ?? outcomeDuration(delivery);
   const followMs = delivery.wicket ? 2100 : delivery.runs === 0 ? 850 : Math.min(end, 2450);
   const progress = clamp((elapsedMs - bowlingMs) / followMs);
-  const cheer = cheerProgress(delivery, elapsedMs, bowlingMs + followMs);
+  const signalMs = !delivery.wicket && delivery.runs >= 4 ? UMPIRE_SIGNAL_MS / 2 : 0;
+  const signal = signalMs ? clamp((elapsedMs - bowlingMs - followMs) / signalMs) * UMPIRE_SIGNAL_MS : 0;
+  const cheer = cheerProgress(delivery, elapsedMs, bowlingMs + followMs + signalMs);
   return {
     approach: clamp(elapsedMs / bowlingMs),
     bowling: elapsedMs < bowlingMs,
-    fieldTime: progress * end,
+    fieldTime: progress * end + signal,
     cheer,
-    complete: progress === 1 && cheer === null,
+    complete: progress === 1 && (!signalMs || signal === UMPIRE_SIGNAL_MS) && cheer === null,
   };
 }
 
@@ -325,9 +330,10 @@ export function cheerProgress(delivery, elapsedMs, start = outcomeDuration(deliv
 }
 
 // A travelling ripple, two alternating punches, then a jump and a held high V.
-export function cheerPose(index, progress, wicket) {
+export function cheerPose(index, progress, wicket, runs = 6) {
+  const sweep = !wicket && runs !== 6;
   const side = index % 2 ? 1 : -1;
-  const delay = (wicket ? 3 - index : index) * 0.038;
+  const delay = (wicket ? 3 - index : sweep ? Math.abs(index - 1.5) * 2 : index) * 0.038;
   const t = clamp((progress - delay) / 0.86);
   const wave = Math.sin(t * Math.PI * 2);
   const jump = Math.sin(Math.PI * clamp((t - 0.56) / 0.27));
@@ -335,6 +341,12 @@ export function cheerPose(index, progress, wicket) {
   const high = smooth((t - 0.49) / 0.17);
   const twist = Math.sin(t * Math.PI * 4) * 0.18 * (1 - high);
   const hands = [-1, 1].map((arm) => {
+    if (sweep) {
+      const lead = arm === (index < 2 ? 1 : -1);
+      const pump = 0.5 - 0.5 * Math.cos(t * Math.PI * 4);
+      const lift = lead ? Math.max(high, pump) : (1 - pump) * (1 - high);
+      return [arm * (0.4 + 0.32 * pump), 1.23 + lift, -0.37 - 0.18 * (1 - lift)];
+    }
     const first = arm === side;
     const punch = smooth((t - (first ? 0 : 0.19)) / 0.15) * (1 - smooth((t - (first ? 0.18 : 0.36)) / 0.15));
     const reach = Math.max(high, punch);
@@ -342,7 +354,7 @@ export function cheerPose(index, progress, wicket) {
     return [arm * (0.37 + 0.2 * reach + shake), 1.15 + 1.13 * reach, -0.34 - 0.26 * Math.sin(reach * Math.PI) + reach * 0.16];
   });
   return {
-    hands, twist, bend, jump: jump * 0.31, sway: side * wave * 0.105,
+    hands, twist, bend, jump: jump * (sweep ? 0.13 : 0.31), sway: side * wave * 0.105,
     step: side * Math.sin(t * Math.PI * 4) * (1 - high),
     spread: 0.14 + 0.13 * Math.abs(wave) + 0.23 * jump,
     shake: Math.sin(progress * Math.PI * 25 + index) * 0.43,

@@ -93,7 +93,7 @@ export default function App() {
           ) : !GAME_TABS.includes(tab) ? (
             <div className="content" key={tab}>
               {tab === "predict" && <PredictorTab />}
-              {tab === "live" && <LiveTab live={live} onSimulate={(match) => { setImportedScenario(scenarioFromMatch(match)); setTab("whatif"); }} />}
+              {tab === "live" && <LiveTab live={live} onOpenMatch={setOpenMatch} onSimulate={(match) => { setImportedScenario(scenarioFromMatch(match)); setTab("whatif"); }} />}
               {tab === "compare" && <PlayerComparisonTab />}
               {tab === "dashboard" && <DashboardTab />}
               {tab === "guess" && <GuessPlayerTab />}
@@ -108,7 +108,7 @@ export default function App() {
           <div key="chase" className="content" hidden={tab !== "chase"}>{openedGames.includes("chase") && <ChaseTab active={tab === "chase"} />}</div>
           </Suspense>
         </main>
-        {openMatch && <MatchDetail match={openMatch} onClose={() => setOpenMatch(null)} />}
+        {openMatch && <MatchDetail key={`${openMatch.league_id}:${openMatch.id}`} match={openMatch} onUpdate={live.updateMatch} onClose={() => setOpenMatch(null)} />}
       </div>
     </div>
   );

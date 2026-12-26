@@ -8,7 +8,7 @@ import { BATTER_HOME, NON_STRIKER_HOME, deliveryBattingEnds, strikerIndexForDeli
 import { DISMISSALS, FIELD_POSITIONS, CATCH_POSITIONS, KEEPER_INDEX, CHEER_MS, TEAM_COLORS, FIELDER_SPEED, CHEER_STAGE_CENTRES, CEREMONY_ORIGIN, inCheerStageBay, shotPlan, chaseFrame, handshakeLineFrame, awardFrame, cheeringTeam, presentationDuration, matchSummary, tossFrame, dismissalFrame, outcomeDuration, runningFrame, samplePresentation } from "./cricketPresentation.js";
 import { opponentPlan, sampleOpponent, training } from "./cricketOpponent.js";
 import { formatOvers, handCricketMachine, handMatchInsights, handInningsLimits, initialHandContext, oversToBalls, SCENARIO_PRESETS, scenarioFromMatch, simulateChase, validateScenario } from "./cricketGames.js";
-import { defaultMatch, handPlayers, inningsPlayers, IPL, matchTeams } from "./iplGame.js";
+import { defaultMatch, handPlayers, handSelection, inningsPlayers, IPL, matchTeams, selectHandPlayers } from "./iplGame.js";
 import { chasePlayback, cheerPose, cheerProgress } from "./cricketPresentation.js";
 
 test("named batters rotate for singles and overs but not the counted no-ball, then reset each innings and Super Over", () => {
@@ -30,6 +30,33 @@ test("named batters rotate for singles and overs but not the counted no-ball, th
   assert.notEqual(read("computer").striker.name, opening.striker.name);
   assert.deepEqual(read("you", 1), opening);
   assert.equal(strikerIndexForDelivery(context), 0);
+});
+
+test("custom openers, replacements and over bowlers stay on the right round's scorecard", () => {
+  const teams = matchTeams(defaultMatch);
+  const context = initialHandContext();
+  const bat = teams.you.xi, bowl = teams.computer.bowlers;
+  const choose = (seat, ids) => { context.lineups = selectHandPlayers(context, handSelection(context, teams, seat), ids); };
+  assert.throws(() => choose("you", [bat[1], bat[1]]));
+  choose("you", [bat[1], bat[0]]);
+  choose("computer", [bowl[2]]);
+  const regulation = handInningsLimits(context);
+  const card = () => handPlayers(context, teams, "you", 0, regulation);
+  assert.equal(card().striker.hand, "R");
+  context.history = [1, 2, 2, 2, 2, 0].map((runs, i) => ({ batting: "you", runs, batRuns: runs, ball: i + 1, wicket: i === 5, dismissal: i === 5 ? "caught" : null }));
+  context.scores.you = { runs: 9, wickets: 1, balls: 6 };
+  assert.throws(() => choose("you", [bat[0]]));
+  assert.throws(() => choose("computer", [bowl[2]]));
+  choose("you", [bat[4]]);
+  choose("computer", [bowl[3]]);
+  assert.equal(card().partner.pid, bat[4]);
+  assert.equal(card().bowlerId, bowl[3]);
+  assert.equal(card().bowlers[0].wickets, 1);
+  context.superOver = 1;
+  context.scores.you = { runs: 0, wickets: 0, balls: 0 };
+  choose("you", [bat[0], bat[1]]);
+  assert.equal(handPlayers(context, teams, "you", 1, handInningsLimits(context)).striker.hand, "L");
+  assert.equal(card().striker.pid, bat[1]);
 });
 
 test("a late chase starts with the surviving opener and never introduces a twelfth player", () => {

@@ -1,8 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dayLabel, filterMatches, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "./liveMatches.js";
+import { dayLabel, filterMatches, formatMatchDate, matchDay, matchState, mergeMatchUpdate, orderMatches, sectionMatches } from "./liveMatches.js";
 
 const at = (day, hour = 12) => new Date(2026, 11, day, hour).toISOString();
+
+test("a delivery updates only the selected fixture and its ticker scores without losing list metadata", () => {
+  const match = { league_id: "9", id: "1", state: "live", series: "Cup", score: [{ r: 30 }], team_info: [
+    { name: "A", abbreviation: "AAA", score: "30/1" }, { name: "B" },
+  ] };
+  const feed = { fetched_at: at(26), matches: [match, { ...match, league_id: "8" }] };
+  const detail = { fetched_at: at(26, 13), match: { ...match, score: [{ r: 36 }], team_info: [{ name: "B" }, { name: "A", score: "36/1" }] } };
+  const updated = mergeMatchUpdate(feed, detail);
+  assert.equal(updated.matches[0].score[0].r, 36);
+  assert.equal(updated.matches[0].team_info[0].score, "36/1");
+  assert.equal(updated.matches[0].team_info[0].abbreviation, "AAA");
+  assert.equal(updated.matches[1], feed.matches[1]);
+  assert.equal(feed.matches[0].team_info[0].score, "30/1");
+  assert.equal(mergeMatchUpdate(updated, detail), updated);
+  assert.equal(mergeMatchUpdate(feed, { ...detail, fetched_at: at(25) }), feed);
+});
 
 test("fixtures run soonest-first and results most-recent-first, after live matches", () => {
   const matches = [

@@ -21,7 +21,7 @@ def initial_context(overs, wicket_limit):
         "batting": "you", "battingFirst": "you",
         "superOver": 0, "completedRounds": [],
         "scores": {side: {"runs": 0, "wickets": 0, "balls": 0} for side in SIDES},
-        "target": None, "history": [], "lastBall": None, "result": None,
+        "target": None, "history": [], "lineups": {}, "lastBall": None, "result": None,
         "tossWinner": None, "coin": None,
     }
 
@@ -90,6 +90,29 @@ class Room(GameRoom):
         self.pending.clear()
         self.context["result"] = {"winner": winner, "margin": margin, "reason": reason}
         self.transition("finished", now)
+
+    def selection(self, side):
+        context = self.context
+        batting = context["batting"]
+        score = context["scores"][batting]
+        key = f"{context['superOver']}:{batting}"
+        lineup = context["lineups"].setdefault(key, {"batters": [], "bowlers": []})
+        team = IPL["teams"][self.setup[side]]
+        if side == batting:
+            used = lineup["batters"]
+            return used, 2 + score["wickets"] - len(used), [pid for pid in team["xi"] if pid not in used]
+        used = lineup["bowlers"]
+        options = [pid for pid in team["bowlers"] if not used or pid != used[-1]]
+        return used, 1 + score["balls"] // 6 - len(used), options
+
+    def select_players(self, side, ids):
+        used, count, options = self.selection(side)
+        if count <= 0 or side in self.pending:
+            raise MatchError("Your players are already locked for this delivery.")
+        if (not isinstance(ids, list) or len(ids) != count or any(pid not in options for pid in ids)
+                or len(set(ids)) != count):
+            raise MatchError("Select eligible, distinct players from your own XI.")
+        used.extend(ids)
 
     def action(self, side, message, now=None):
         now = time.time() if now is None else now
@@ -165,12 +188,20 @@ class Room(GameRoom):
             batting = side if message["choice"] == "bat" else other_side(side)
             self.context.update(batting=batting, battingFirst=batting)
             self.transition("ready", now)
+        elif event == "LINEUP" and self.phase == "playing":
+            self.select_players(side, message.get("ids"))
+            if not any(self.selection(team)[1] for team in SIDES):
+                self.deadline = now + TURN_SECONDS
         elif event == "PICK" and self.phase == "playing":
             pick = message.get("pick")
             if type(pick) is not int or not 1 <= pick <= 6 or message.get("turn") != self.turn:
                 raise MatchError("Choose a number from 1 to 6 for the current ball.")
             if side in self.pending:
                 raise MatchError("Your number is already locked.")
+            # Older clients submit only a hand. Lock defaults for that seat, never its opponent.
+            _, count, options = self.selection(side)
+            if count:
+                self.select_players(side, options[:count])
             self.pending[side] = pick
             if len(self.pending) == 2:
                 self.score(now)
@@ -270,6 +301,8 @@ class Room(GameRoom):
                 self.transition(self.after_reveal, now)
             else:
                 waiting = self.pending if self.phase == "playing" else self.ready
+                if self.phase == "playing" and any(self.selection(side)[1] for side in SIDES):
+                    waiting = {side for side in SIDES if not self.selection(side)[1]}
                 winner = next(iter(waiting)) if len(waiting) == 1 else "tie"
                 self.finish(winner, "Turn timed out" if winner != "tie" else "Match abandoned", "timeout" if winner != "tie" else "abandoned", now)
         elif not progressed:

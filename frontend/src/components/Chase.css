@@ -135,7 +135,7 @@
   font-size: 12px;
 }
 .cc-mini-btn[aria-pressed="true"], .cc-mini-btn:hover, .cc-shot-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); background: #102239; }
-.cc-cameras { justify-self: start; }
+.cc-cameras { justify-self: start; display: grid; grid-template-columns: repeat(2, auto); }
 .cc-shots { gap: 7px; }
 .cc-shot-btn { min-height: 49px; padding: 10px 14px; gap: 9px; text-transform: uppercase; font: 800 18px/1 var(--font-display); }
 .cc-shot-btn.big { background: var(--gold); border-color: var(--gold); color: #101923; }
@@ -163,6 +163,7 @@
   100% { opacity: 0; transform: translate(-50%, -60%); }
 }
 .cc-result-modal { top: 56%; width: min(390px, 94%); background: var(--glass); border: 1px solid var(--gold); padding: 22px; border-radius: 14px; display: grid; gap: 12px; }
+.cc-stage:has([data-ceremony="victory"]) .cc-result-modal { top: auto; bottom: 3%; transform: translateX(-50%); }
 .cc-result-modal strong { font: italic 900 36px/1 var(--font-display); color: var(--gold); text-transform: uppercase; }
 .cc-result-actions { display: flex; justify-content: center; gap: 10px; }
 @media (max-width: 1100px) {
@@ -230,7 +231,8 @@
   .cc-stage { height: calc(100svh - 12px); }
   .cc-over, .cc-scorebug-sub + .cc-scorebug-sub { display: none; }
   .cc-hud-bottom { grid-template-columns: auto 1fr auto; }
-  .cc-cameras { flex-direction: column; }
+  .cc-cameras { grid-template-columns: auto; gap: 2px; }
+  .cc-cameras button { min-height: 28px; padding-block: 3px; }
   .cc-shots { grid-column: 2; }
   .cc-radar { grid-column: 3; }
   .cc-result-modal { top: 63%; gap: 6px; padding: 10px; }
@@ -239,6 +241,10 @@
   .cc-stage { height: calc(100svh - 74px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cc-callout { animation: none; top: 36%; }
-  .cc-callout-title { font-size: 32px; }
+  .cc-callout { animation: none; top: auto; bottom: 145px; left: auto; right: 14px; width: auto; transform: none; text-align: right; }
+  .cc-callout-title { font-size: 26px; margin: 0; }
+  .cc-callout-pill { display: none; }
+}
+@media (prefers-reduced-motion: reduce) and (orientation: landscape) {
+  .cc-callout { right: 30px; bottom: 37%; }
 }

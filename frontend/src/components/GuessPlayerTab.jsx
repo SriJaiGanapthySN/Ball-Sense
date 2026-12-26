@@ -118,15 +118,24 @@ export default function GuessPlayerTab() {
   const [record, setRecord] = useState(readRecord);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [copied, setCopied] = useState(false);
   const [party, setParty] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const howRef = useRef(null);
 
   useEffect(() => {
-    getGuessPuzzle().then(setPuzzle).catch((failure) => setError(failure.message));
-    getGuessPlayers().then(setPlayers).catch((failure) => setError(failure.message));
-  }, []);
+    let current = true;
+    setError(null);
+    Promise.all([getGuessPuzzle(), getGuessPlayers()])
+      .then(([next, list]) => {
+        if (!current) return;
+        setPuzzle(next);
+        setPlayers(list);
+      })
+      .catch((failure) => { if (current) setError(failure.message); });
+    return () => { current = false; };
+  }, [loadAttempt]);
 
   // Saved after every change; another tab playing the same game updates this one rather than racing it.
   useEffect(() => {
@@ -243,7 +252,9 @@ export default function GuessPlayerTab() {
           <PlayerFinder players={players} exclude={guessedIds} busy={busy} onPick={guessPlayer}
             placeholder={`Guess ${guesses.length + 1} of ${maxGuesses}`} />
         )}
-        {error && <p className="gtp-error" role="alert">{error}</p>}
+        {error && <p className="gtp-error" role="alert">
+          {error} {!puzzle && <button type="button" className="gtp-how-link" onClick={() => setLoadAttempt((value) => value + 1)}>Try again</button>}
+        </p>}
 
         {finished && (
           <section className={`gtp-stage gtp-done ${game.won ? "won" : "lost"}`} aria-live="polite">

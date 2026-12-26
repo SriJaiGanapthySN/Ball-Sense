@@ -1,6 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { dailyRequest } from "../api.js";
 import { currentStreak, findPlayers, formatCountdown, GUESS_STORAGE_KEY, loadGuessRecord, msUntilNextPuzzle, puzzleDay, recordGuess, shareText } from "./guessPlayer.js";
+
+test("player search and scoring recover on the site origin with the same guess history", async (t) => {
+  const base = "https://service.example/api";
+  const payload = { day: "2026-12-26", guesses: ["1", "2"] };
+  const players = [{ id: "1", name: "Mohammad Nabi" }];
+  const paths = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    paths.push(url);
+    if (url.endsWith("/players")) {
+      if (url.startsWith(base)) throw new TypeError("Failed to fetch");
+      return Response.json(players);
+    }
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), payload);
+    return url.startsWith(base) ? new Response(null, { status: 404 }) : Response.json({ attempt: 2 });
+  });
+  assert.deepEqual(await dailyRequest("guess-player/players", undefined, base), players);
+  assert.equal((await dailyRequest("guess-player/guess", payload, base)).attempt, 2);
+  assert.deepEqual(paths, [`${base}/games/guess-player/players`, "/api/games/guess-player/players",
+    `${base}/games/guess-player/guess`, "/api/games/guess-player/guess"]);
+});
+
+test("the daily game client does not retry a rejected date or override the server error", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ detail: "That puzzle is not available." }, { status: 400 }));
+  await assert.rejects(dailyRequest("guess-player/guess", { day: "2020-01-01", guesses: ["1"] }, "https://service.example/api"),
+    { status: 400, message: "That puzzle is not available." });
+  assert.equal(fetch.mock.callCount(), 1);
+});
 
 const storage = (values) => ({ getItem: (key) => values[key] ?? null });
 const tiles = (...states) => states.map((state) => ({ state }));

@@ -2,6 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from src.game_room import IPL
 from src.hand_multiplayer import MatchError, Room, innings_limits
 
 
@@ -65,6 +66,34 @@ class HandMultiplayerTests(unittest.TestCase):
         self.assertEqual(room.phase, "reveal")
         with self.assertRaises(MatchError):
             self.action(room, "computer", "PICK", pick=2)
+
+    def test_lineup_locks_are_owned_by_the_correct_captain_and_survive_reconnect(self):
+        room = self.make_room(overs=2, wickets=3)
+        self.start(room)
+        bat = IPL["teams"]["mi"]["xi"]
+        bowl = IPL["teams"]["csk"]["bowlers"]
+        for ids in ([bat[0], bat[0]], [bowl[0], bat[0]], [bat[0]], [None, None]):
+            with self.assertRaises(MatchError):
+                self.action(room, "you", "LINEUP", ids=ids)
+        self.action(room, "you", "LINEUP", ids=[bat[3], bat[1]])
+        self.action(room, "computer", "LINEUP", ids=[bowl[2]])
+        self.ball(room, 2, 2)
+        self.both_ready(room)
+        with self.assertRaises(MatchError):
+            self.action(room, "you", "LINEUP", ids=[bat[3]])
+        self.action(room, "you", "LINEUP", ids=[bat[4]])
+        for _ in range(5):
+            self.ball(room, 1, 2)
+            self.both_ready(room)
+        with self.assertRaises(MatchError):
+            self.action(room, "computer", "LINEUP", ids=[bowl[2]])
+        self.action(room, "computer", "LINEUP", ids=[bowl[4]])
+        room.connect("computer", False)
+        room.connect("computer", True)
+        for side in ("you", "computer"):
+            self.assertEqual(room.snapshot(side)["context"]["lineups"]["0:you"], {
+                "batters": [bat[3], bat[1], bat[4]], "bowlers": [bowl[2], bowl[4]],
+            })
 
     def test_shots_and_lengths_control_dismissals_without_changing_hand_scores(self):
         for batting in ("you", "computer"):

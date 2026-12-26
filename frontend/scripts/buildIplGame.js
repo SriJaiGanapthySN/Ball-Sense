@@ -5,6 +5,29 @@ import { isBatter, rulesFor, usualXI } from "../src/lib/dreamRules.js";
 
 const model = buildModel(JSON.parse(readFileSync(new URL("../src/lib/dream/ipl.json", import.meta.url), "utf8")));
 const year = 2026;
+// Cricsheet's match XIs include players outside the 16 most-used players exported by Dream XI.
+// These are their most recent IPL teams in the 2024-26 archive, keyed by Cricsheet ID.
+const outsideRoster = {
+  csk: ["2ed569a0", "e84ac20c", "9eb1455b", "83c3e8e3", "cbf58a86", "a90e53ec"],
+  dc: ["b63e358a", "1ee08e9a", "ad427b5c", "9f77963a", "944533a5", "68c56d09", "fb5f69e4", "3c28853f", "926c7443"],
+  gt: ["d027ba9f", "afa7e784", "9061a703", "57ca01b3"],
+  kkr: ["f12fe2a1"],
+  lsg: ["ff1e12a0", "acdc62f5", "44aac2f0", "cf0ccafa", "97290faf", "2d140b79", "b483905d", "35f173a0", "d8d67045"],
+  mi: ["372455c4", "402f8494", "ba6b2f91", "bafd0398", "d45c29b1"],
+  pbks: ["4b31f3a3", "28c78fb3", "d4d929b0", "e1b9f3a9"],
+  rcb: ["b0946605", "9385de2e", "9e7225b0", "ee1b6c27"],
+  rr: ["4bd09374", "5724e517", "350bb1b1", "92500ad5"],
+  srh: ["50c6bc2b", "1399b39c", "1ac746c8", "03a83c50", "14f96089", "de7d833e"],
+};
+// Missing styles and namesakes checked against the Cricsheet register's linked athlete profiles.
+const hands = {
+  L: ["Robin Minz", "Vaibhav Sooryavanshi", "Sediqullah Atal", "Prashant Veer", "Sahil Parakh", "Ravichandran Smaran",
+    "Nishant Sindhu", "Sushant Mishra", "Arshad Khan", "Mohsin Khan", "Harpreet Singh"],
+  R: ["Saurabh Dubey", "Digvesh Rathi", "Himmat Singh", "Ayush Mhatre", "Urvil Patel", "Madhav Tiwari", "Salil Arora",
+    "Abhinandan Singh", "AM Ghazanfar", "Kartik Sharma", "Brijesh Sharma", "Ashok Sharma", "Mukul Choudhary", "Shivang Kumar",
+    "Gurjapneet Singh", "Praful Hinge", "Sakib Hussain", "Yash Raj Punja", "Akshat Raghuwanshi", "Tejasvi Dahiya"],
+};
+const portraits = { "Mohsin Khan": 1132005, "Harpreet Singh": 340854, "Ashok Sharma": 1299879, "Nishant Sindhu": 1292506, "Sakib Hussain": 1340422 };
 const names = {
   "AM Ghazanfar": "AM Ghazanfar", "B Sai Sudharsan": "Sai Sudharsan", "BJ Dwarshuis": "Ben Dwarshuis",
   "CV Varun": "Varun Chakravarthy", "DS Rathi": "Digvesh Rathi", "D Madushanka": "Dilshan Madushanka",
@@ -44,8 +67,12 @@ for (const key of model.season(year).teams) {
 
 // A single card per person. Every possible combination of these slots meets Dream XI's role and overs rules.
 const latest = new Map();
+const clubs = new Map();
 for (let season = year - 2; season <= year; season++) {
   for (const card of model.seasonCards(season)) latest.set(card.pid, card);
+  for (const key of model.season(season).teams) {
+    for (const { card } of model.roster(key, season)) clubs.set(card.id, key);
+  }
 }
 const players = {};
 for (const [pid, card] of latest) {
@@ -55,7 +82,13 @@ for (const [pid, card] of latest) {
   // These three IPL players have overseas namesakes in the historical profile lookup.
   const country = ["12314277", "c33d8116", "28c78fb3"].includes(pid) ? "India" : card.player.country;
   const rating = Math.round((card.rating.ovr + model.careers.get(pid).rating.ovr) / 2);
-  players[pid] = { name: commonName(card.player), country, year: card.year, slot, rating };
+  const name = commonName(card.player);
+  const former = clubs.get(card.id) || Object.keys(outsideRoster).find((key) => outsideRoster[key].includes(pid));
+  const hand = Object.keys(hands).find((key) => hands[key].includes(name)) || card.player.hand;
+  if (!former || !["L", "R"].includes(hand)) throw new Error(`Check franchise and batting hand for ${name} (${pid})`);
+  const img = portraits[name] ? `https://a.espncdn.com/i/headshots/cricket/players/full/${portraits[name]}.png`
+    : pid === "12314277" ? null : card.player.img;
+  players[pid] = { name, country, year: card.year, slot, rating, former, role: card.player.role, hand, img };
 }
 const out = new URL("../../data/ipl_game.json", import.meta.url);
 writeFileSync(out, `${JSON.stringify({ year, teams, players })}\n`);

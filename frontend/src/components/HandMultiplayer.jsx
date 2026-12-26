@@ -6,8 +6,8 @@ import { DELIVERY_MS } from "../lib/cricketOpponent.js";
 import { deliveryLabel, matchSummary } from "../lib/cricketPresentation.js";
 import { inviteCode, multiplayerToss, roomInviteUrl, secondsLeft } from "../lib/handMultiplayer.js";
 import CricketArena from "./CricketArena.jsx";
-import IplMatchup, { HandPlayers } from "./IplMatchup.jsx";
-import { defaultMatch, grounds, matchTeams } from "../lib/iplGame.js";
+import IplMatchup, { HandPlayers, PlayerPicker, TossLineups } from "./IplMatchup.jsx";
+import { defaultMatch, grounds, handPlayers, handSelection, matchTeams } from "../lib/iplGame.js";
 import HandScorecard from "./HandScorecard.jsx";
 
 const EMPTY_CONTEXT = initialHandContext();
@@ -51,10 +51,14 @@ export default function HandMultiplayer({ active, HandSign }) {
   const ready = room?.ready.includes(seat);
   const locked = room?.locked.includes(seat) || multiplayer.pickPending;
   const fieldBusy = revealing || !!lastBall && completedBall !== lastBall;
-  const canPick = phase === "playing" && bothConnected && !locked && !fieldBusy;
+  const selecting = phase === "playing" && !fieldBusy;
+  const selection = selecting && handSelection(context, teams, seat);
+  const waiting = selecting && handSelection(context, teams, opponent);
+  const canPick = selecting && bothConnected && !locked && !selection && !waiting;
   const summary = matchSummary(context);
   const insights = handMatchInsights(context, seat);
   const limits = handInningsLimits(context);
+  const players = handPlayers(context, teams, context.batting, context.superOver, limits, fieldBusy);
   const roundTitle = context.superOver ? `SUPER OVER ${context.superOver}` : null;
   const remaining = secondsLeft(room?.deadline, now);
   const reconnectRemaining = secondsLeft(room?.players[opponent]?.reconnectUntil, now);
@@ -194,15 +198,18 @@ export default function HandMultiplayer({ active, HandSign }) {
     })}</div>}
     <div className="hand-main">
       <div className="hand-scoreboard">{["you", "computer"].map((side) => <div key={side} style={{ borderColor: teams[side].color }} className={`hand-score ${side} ${context.batting === side && ["playing", "reveal"].includes(phase) ? "batting" : ""}`}><span className="team-role">{names[side]}{side === seat && room && <small>YOU</small>}</span><span>{teams[side].name}{context.batting === side && ["playing", "reveal"].includes(phase) && <span className="batting-label">BATTING</span>}</span><strong aria-label={`${names[side]} score`}>{context.scores[side].runs}<small>/{context.scores[side].wickets}</small></strong><em>{formatOvers(context.scores[side].balls)} overs</em></div>)}<div className="innings-marker">{roundTitle && <span>{roundTitle}</span>}<span>INNINGS</span><strong>0{context.innings}</strong>{context.target != null && <span>TARGET {context.target}</span>}</div></div>
-      {["playing", "reveal"].includes(phase) && <HandPlayers context={context} teams={teams} limits={limits} pending={fieldBusy} />}
-      <div className={`hand-arena ${revealing ? "revealing" : ""}`}>
-        <CricketArena teams={teams} venue={match.venue} active={active} phase={arenaPhase} lastBall={displayedBall} presentedBall={completedBall} revealing={revealing} cameraView={cameraView} motion={animate} batting={context.batting} bowlingLength={lastBall?.length || "good length"} tossStage={toss.stage} tossCoin={context.coin} tossTiming={phase === "toss" ? { ...room.toss, serverOffset: multiplayer.clockOffset } : null} ceremony={ceremony} winner={context.result?.winner} scoreboard={context} awardTeams={summary.award.map((entry) => entry.side).join(",")} onPresentationComplete={(delivery) => { if (delivery === lastBall && !revealing) setCompletedBall(delivery); }} onCeremonyComplete={(stage) => setCeremony((previous) => previous !== stage ? previous : stage === "victory" ? "handshakes" : stage === "handshakes" ? "award" : previous)} />
+      {phase === "ready" && <TossLineups context={context} teams={teams} names={names} />}
+      {selection && <PlayerPicker selection={selection} team={teams[seat]} disabled={!bothConnected} onConfirm={(ids) => multiplayer.send("LINEUP", { ids })} />}
+      {!selection && waiting && <p className="ipl-selection" role="status">Waiting for {names[opponent]} to choose {waiting.role === "bowlers" ? "a bowler" : "the batting lineup"}.</p>}
+      {["playing", "reveal"].includes(phase) && !selection && !waiting && <HandPlayers players={players} />}
+      <div hidden={phase === "ready" || !!selection || !!waiting} className={`hand-arena ${revealing ? "revealing" : ""}`}>
+        <CricketArena players={players} teams={teams} venue={match.venue} active={active && phase !== "ready" && !selection && !waiting} phase={arenaPhase} lastBall={displayedBall} presentedBall={completedBall} revealing={revealing} cameraView={cameraView} motion={animate} batting={context.batting} bowlingLength={lastBall?.length || "good length"} tossStage={toss.stage} tossCoin={context.coin} tossTiming={phase === "toss" ? { ...room.toss, serverOffset: multiplayer.clockOffset } : null} ceremony={ceremony} winner={context.result?.winner} scoreboard={context} awardTeams={summary.award.map((entry) => entry.side).join(",")} onPresentationComplete={(delivery) => { if (delivery === lastBall && !revealing) setCompletedBall(delivery); }} onCeremonyComplete={(stage) => setCeremony((previous) => previous !== stage ? previous : stage === "victory" ? "handshakes" : stage === "handshakes" ? "award" : previous)} />
         <div className="arena-heading"><span className="eyebrow">{ceremony === "award" ? "POST-MATCH PRESENTATION" : phase === "toss" ? "THE TOSS / CAPTAINS AT THE CENTRE" : phase === "setup" ? grounds[match.venue].city : phase === "lobby" ? `${room.context.overs} OVERS / ${room.context.wicketLimit} WICKETS` : `${roundTitle ? `${roundTitle} / ` : ""}${context.batting === seat ? "YOUR XI / BATTING" : "YOUR XI / BOWLING"}`}</span><h2>{ceremony === "award" ? `${summary.award.map((entry) => names[entry.side]).join(" & ")} / Player of the Match` : ceremony === "handshakes" ? "Well played." : headline}</h2></div>
         {!["setup", "lobby", "toss", "ready"].includes(phase) && <div className="hand-duel">{["you", "computer"].map((side, index) => <div key={side} className={`hand-player ${side}`}><HandSign value={revealing ? null : displayedBall?.[side]} /><span>{names[side]}<strong>{revealing ? "?" : displayedBall?.[side] || "--"}</strong></span>{index === 0 && <span className="room-vs">VS</span>}</div>)}</div>}
         <div className="delivery-announcement" role="status" aria-live="polite">{phase === "finished" ? `${resultText} / ${context.result.margin}` : revealing ? "Both numbers are locked" : phase === "reveal" ? fieldBusy ? deliveryLabel(displayedBall) : "Waiting for both players" : phase === "playing" ? locked ? "Your number is locked" : room.locked.includes(opponent) ? "Opponent ready. Your move." : `${names[context.batting]} batting` : phase === "toss" ? toss.announcement : phase === "superOverBreak" ? `Super Over ${(context.superOver || 0) + 1} / ${context.overs === 1 ? 3 : 6} balls per side` : phase === "inningsBreak" ? `${names[context.battingFirst === "you" ? "computer" : "you"]} needs ${context.target} to win` : phase === "lobby" ? room.players.computer ? `${names.you} vs ${names.computer}` : `Room ${room.code} / Waiting for a challenger` : grounds[match.venue].name}</div>
       </div>
       {room && <>
-        <div className="hand-controls">
+        <div className="hand-controls" hidden={!!selection || !!waiting}>
           {["lobby", "ready", "inningsBreak", "superOverBreak"].includes(phase) && <button className="btn" disabled={!bothConnected || ready || fieldBusy} onClick={() => multiplayer.send("READY")}><Check size={17} />{ready ? "Waiting for opponent" : phase === "lobby" ? "Ready for toss" : phase === "inningsBreak" ? "Ready for the chase" : phase === "superOverBreak" ? `Ready for Super Over ${(context.superOver || 0) + 1}` : "Ready to play"}</button>}
           {phase === "toss" && <div className="toss-desk">
             <div className="toss-desk-header"><Coins size={22} /><div><span>AWAY CAPTAIN'S CALL</span><strong>{toss.callerName}</strong></div><span className="toss-countdown"><Clock3 size={14} />{bothConnected && remaining != null ? `${remaining}s` : "--"}</span></div>

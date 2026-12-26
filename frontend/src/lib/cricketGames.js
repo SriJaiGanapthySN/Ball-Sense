@@ -11,7 +11,7 @@ export const initialHandContext = () => ({
   overs: 2, wicketLimit: 3, innings: 1, batting: "you", battingFirst: "you",
   superOver: 0, completedRounds: [],
   scores: { you: emptyScore(), computer: emptyScore() },
-  target: null, history: [], lastBall: null, result: null, tossWinner: null, coin: null,
+  target: null, history: [], lineups: {}, lastBall: null, result: null, tossWinner: null, coin: null,
 });
 export const handInningsLimits = (context) => ({
   balls: context.superOver ? context.overs === 1 ? 3 : 6 : context.overs * 6,
@@ -68,6 +68,7 @@ export const handCricketMachine = createMachine({
     ready: { on: { START: "playing" } },
     playing: {
       on: {
+        LINEUP: { actions: assign(({ event }) => ({ lineups: event.lineups })) },
         BALL: {
           guard: ({ event }) => validPick(event.you) && validPick(event.computer),
           target: "resolving",

@@ -13,6 +13,8 @@ XI_SIZE = sum(SLOTS.values())
 PURSE = 100
 MAX_BASE = 2
 LOT_SECONDS = 12
+SALE_SECONDS = 2
+RIVAL_SECONDS = 1
 CAPTAIN_SECONDS = 90
 
 
@@ -37,7 +39,12 @@ class AuctionRoom(GameRoom):
         self.lot = None
         self.leader = None
         self.price = 0
-        self.cpu_limit = 0
+        self.rtm = dict.fromkeys(TEAMS, 2)
+        self.stage = "open"
+        self.actor = None
+        self.trail = []
+        self.values = {}
+        self.cpu_at = None
         self.seed = None
 
     def join(self, name, team, now=None):
@@ -67,6 +74,7 @@ class AuctionRoom(GameRoom):
         self.phase = "bidding"
         self.queue = sorted(POOL, key=lambda pid: POOL[pid]["rating"] + random.uniform(-22, 22))
         self.next_lot(now)
+        self.advance(now)
 
     def limit(self, team, pid):
         squad = self.squads[team]
@@ -82,18 +90,20 @@ class AuctionRoom(GameRoom):
     def next_price(self):
         return self.price + 1 if self.leader else base_price(self.lot)
 
+    def manual(self, team):
+        return team in self.players and team not in self.automatic
+
     def can_bid(self, team):
-        return (team in self.players and team not in self.automatic and team not in self.passed
+        return (self.stage == "open" and self.manual(team) and team not in self.passed
                 and team != self.leader and self.limit(team, self.lot) >= self.next_price())
 
-    def sell(self, pid, team, price):
+    def sell(self, pid, team, price, matched=False):
         if team:
             self.squads[team][pid] = price
             self.purse[team] -= price
-        self.history.append({"pid": pid, "team": team, "price": price})
+        self.history.append({"pid": pid, "team": team, "price": price, "matched": matched})
 
     def next_lot(self, now):
-        # Computer owners use proxy bids. Resolve uncontested lots in the same turn.
         while self.queue and not all(len(squad) == XI_SIZE for squad in self.squads.values()):
             pid = self.queue.pop()
             base = base_price(pid)
@@ -102,22 +112,20 @@ class AuctionRoom(GameRoom):
                 continue
             self.turn += 1
             self.lot = pid
+            self.stage = "open"
+            self.actor = self.leader = self.cpu_at = None
+            self.price = 0
+            self.deadline = now + LOT_SECONDS
             self.passed.clear()
-            bids = []
+            self.trail.clear()
+            self.values.clear()
             for team, limit in limits.items():
-                if limit < base or team in self.players and team not in self.automatic:
+                if limit < base:
                     continue
                 average = self.purse[team] / (XI_SIZE - len(self.squads[team]))
                 value = average * (0.45 + POOL[pid]["rating"] / 100) * random.uniform(0.7, 1.3)
-                bids.append((min(limit, max(base, round(value))), random.random(), team))
-            bids.sort(reverse=True)
-            self.leader = bids[0][2] if bids else None
-            self.cpu_limit = bids[0][0] if bids else 0
-            self.price = min(self.cpu_limit, bids[1][0] + 1) if len(bids) > 1 else base if bids else 0
-            if any(self.can_bid(team) for team in self.players):
-                self.deadline = None if self.solo else now + LOT_SECONDS
-                return
-            self.sell(pid, self.leader, self.price)
+                self.values[team] = min(limit, max(base, round(value)))
+            return
 
         # If all eligible owners passed, recall unsold domestic players at base price.
         # The pool contains at least ten complete domestic XIs, even with no overseas bids.
@@ -144,9 +152,107 @@ class AuctionRoom(GameRoom):
             self.deadline = None
             self.seed = secrets.token_hex(12)
 
-    def settle(self, now):
-        self.sell(self.lot, self.leader, self.price)
-        self.next_lot(now)
+    def offer(self, team, price, now):
+        self.leader = team
+        self.price = price
+        self.trail.append({"team": team, "price": price})
+        self.deadline = now + LOT_SECONDS
+        self.cpu_at = None
+
+    def rivals(self):
+        return [team for team, value in self.values.items() if not self.manual(team) and team != self.leader
+                and team not in self.passed and value >= self.next_price()]
+
+    def rival_bid(self, now):
+        team = random.choice(self.rivals())
+        price = min(self.values[team], self.price + 3) if self.leader else base_price(self.lot)
+        self.offer(team, price, now)
+
+    def settle(self, now, matched=False):
+        if matched:
+            self.leader = POOL[self.lot]["former"]
+            self.rtm[self.leader] -= 1
+        self.sell(self.lot, self.leader, self.price, matched)
+        self.stage = "sold"
+        self.actor = self.cpu_at = None
+        self.deadline = now + SALE_SECONDS
+
+    def close_bids(self, now):
+        former = POOL[self.lot]["former"]
+        if (self.leader and former != self.leader and self.rtm[former]
+                and self.limit(former, self.lot) >= self.price
+                and (self.manual(former) or self.values[former] >= self.price)):
+            self.stage, self.actor = "rtm", former
+            self.deadline = now + LOT_SECONDS
+            self.cpu_at = None
+        else:
+            self.settle(now)
+
+    def decide_rtm(self, event, now):
+        former = POOL[self.lot]["former"]
+        if (self.stage, event) in (("rtm", "DECLINE_RTM"), ("match", "DECLINE_MATCH")):
+            self.settle(now)
+            return
+        if self.stage == "rtm" and event == "USE_RTM":
+            self.stage, self.actor = "raise", self.leader
+        elif self.stage == "raise" and event in ("RAISE", "HOLD"):
+            if event == "RAISE":
+                price = self.price + 1
+                if price > self.limit(self.leader, self.lot):
+                    raise MatchError("A final raise would exceed the available purse.")
+                self.offer(self.leader, price, now)
+            if self.price > self.limit(former, self.lot):
+                self.settle(now)
+                return
+            self.stage, self.actor = "match", former
+        elif self.stage == "match" and event == "MATCH":
+            if not self.rtm[former] or self.price > self.limit(former, self.lot):
+                raise MatchError("This player can no longer be matched.")
+            self.settle(now, matched=True)
+            return
+        else:
+            raise MatchError("The right-to-match decision has moved on.")
+        self.deadline = now + LOT_SECONDS
+        self.cpu_at = None
+
+    def automatic_decision(self, now):
+        willing = self.values[self.actor] >= self.price
+        if self.stage == "rtm":
+            event = "USE_RTM" if willing else "DECLINE_RTM"
+        elif self.stage == "raise":
+            event = "RAISE" if self.values[self.actor] > self.price else "HOLD"
+        else:
+            event = "MATCH" if willing else "DECLINE_MATCH"
+        self.decide_rtm(event, now)
+
+    def advance(self, now):
+        # Only fast-forward when nobody can act. A visible rival bid is one server tick, not a client prediction.
+        while self.phase == "bidding":
+            watching = any(self.manual(team) for team in self.values)
+            if self.stage == "sold":
+                if watching:
+                    return
+                self.next_lot(now)
+            elif self.stage == "open":
+                interested = any(self.can_bid(team) for team in self.players)
+                if self.rivals():
+                    if interested or self.manual(self.leader):
+                        if self.cpu_at is None:
+                            self.cpu_at = now + RIVAL_SECONDS
+                        return
+                    self.rival_bid(now)
+                elif interested:
+                    self.cpu_at = None
+                    return
+                else:
+                    self.close_bids(now)
+            elif self.manual(self.actor):
+                return
+            elif watching:
+                self.cpu_at = now + RIVAL_SECONDS
+                return
+            else:
+                self.automatic_decision(now)
 
     def remove_owner(self, team, now):
         del self.players[team]
@@ -155,8 +261,8 @@ class AuctionRoom(GameRoom):
         if not self.players:
             self.deadline = None
             return
-        if self.phase == "bidding" and not any(self.can_bid(key) for key in self.players):
-            self.settle(now)
+        if self.phase == "bidding":
+            self.advance(now)
         elif self.phase == "captains":
             self.finish_captains()
 
@@ -167,7 +273,8 @@ class AuctionRoom(GameRoom):
         event = message.get("type")
         if event == "LEAVE":
             self.remove_owner(team, now)
-        elif message.get("phase") != self.phase or message.get("turn") != self.turn:
+        # Auto-finish delegates the rest of the auction, even if the hammer fell during confirmation.
+        elif message.get("phase") != self.phase or (event != "AUTO" and message.get("turn") != self.turn):
             raise MatchError("The auction has moved on. Check the current lot.")
         elif event == "START" and self.phase == "lobby":
             if team != self.host or len(self.players) < 2 or not all(p.connected for p in self.players.values()):
@@ -179,10 +286,14 @@ class AuctionRoom(GameRoom):
                 raise MatchError("Pick one captain from your own XI.")
             self.captains[team] = pid
             self.finish_captains()
-        elif self.phase == "bidding" and event in ("BID", "PASS", "AUTO"):
+        elif self.phase == "bidding":
             if event == "AUTO":
                 self.automatic.add(team)
-            elif not self.can_bid(team):
+            elif self.stage in ("rtm", "raise", "match"):
+                if self.actor != team or not self.manual(team):
+                    raise MatchError("Wait for the other franchise's RTM decision.")
+                self.decide_rtm(event, now)
+            elif event not in ("BID", "PASS") or not self.can_bid(team):
                 raise MatchError("Your franchise cannot bid on this lot.")
             elif event == "PASS":
                 self.passed.add(team)
@@ -190,21 +301,15 @@ class AuctionRoom(GameRoom):
                 amount = message.get("amount")
                 if type(amount) is not int or amount != self.next_price():
                     raise MatchError("The price changed. Review the next bid.")
-                if self.cpu_limit > amount:
-                    self.price = amount + 1
-                else:
-                    self.price, self.leader = amount, team
-                if not self.solo:
-                    self.deadline = now + LOT_SECONDS
-            if not any(self.can_bid(key) for key in self.players):
-                self.settle(now)
+                self.offer(team, amount, now)
+            self.advance(now)
         else:
             raise MatchError("That action is not available in this auction.")
         self.touch(now)
 
     def expire(self, now=None):
         now = time.time() if now is None else now
-        if self.solo or self.phase == "season":
+        if not self.players or self.phase == "season" or self.solo and not self.players[self.host].connected:
             return False
         changed = False
         for team, player in list(self.players.items()):
@@ -216,13 +321,25 @@ class AuctionRoom(GameRoom):
             elif self.phase == "bidding" and team not in self.automatic:
                 self.automatic.add(team)
                 changed = True
-        if self.deadline is not None and now >= self.deadline:
+        if self.phase == "bidding" and self.cpu_at is not None and now >= self.cpu_at:
+            if self.stage == "open":
+                self.rival_bid(now)
+            else:
+                self.automatic_decision(now)
+            changed = True
+        elif self.deadline is not None and now >= self.deadline:
             if self.phase == "bidding":
-                self.settle(now)
+                if self.stage == "open":
+                    self.close_bids(now)
+                elif self.stage == "sold":
+                    self.next_lot(now)
+                else:
+                    self.decide_rtm({"rtm": "DECLINE_RTM", "raise": "HOLD", "match": "DECLINE_MATCH"}[self.stage], now)
             elif self.phase == "captains":
                 self.finish_captains(timed_out=True)
             changed = True
         if changed:
+            self.advance(now)
             self.touch(now)
         return changed
 
@@ -232,7 +349,8 @@ class AuctionRoom(GameRoom):
             lot = {
                 "pid": self.lot, "leader": self.leader, "price": self.price, "base": base_price(self.lot),
                 "next": self.next_price(), "limit": self.limit(team, self.lot), "canBid": self.can_bid(team),
-                "passed": list(self.passed),
+                "passed": list(self.passed), "stage": self.stage, "actor": self.actor,
+                "bids": [bid.copy() for bid in self.trail], "seconds": SALE_SECONDS if self.stage == "sold" else LOT_SECONDS,
             }
         return {
             "type": "STATE", "game": "auction", "code": self.code, "seat": team, "matchId": self.match_id,
@@ -240,7 +358,7 @@ class AuctionRoom(GameRoom):
             "players": {key: {"name": player.name, "connected": player.connected, "auto": key in self.automatic}
                         for key, player in self.players.items()},
             "purse": self.purse.copy(), "squads": {key: squad.copy() for key, squad in self.squads.items()},
-            "captains": self.captains.copy(), "seed": self.seed, "lot": lot,
+            "captains": self.captains.copy(), "seed": self.seed, "lot": lot, "rtm": self.rtm.copy(),
             "recent": [sale.copy() for sale in reversed(self.history[-6:])],
             "deadline": None if self.deadline is None else int(self.deadline * 1000),
             "serverNow": int(time.time() * 1000),

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyChaseBall, BOWLING_LENGTHS, CHASE_SCENARIOS, createChaseState, resolveChaseBall } from "./chaseGame.js";
-import { bowlingFrame, chasePlayback, deliveryShotPlan, pitchPoint, returnTimeline, shotPosition } from "./cricketPresentation.js";
+import { bowlingFrame, chasePlayback, deliveryShotPlan, pitchPoint, returnTimeline, shotPosition, umpireSignalFrame } from "./cricketPresentation.js";
 
 test("chase scenarios cover easy, medium and hard with valid targets", () => {
   for (const tier of ["easy", "medium", "hard"]) {
@@ -81,6 +81,30 @@ test("a four lands inside the rope, while a six clears it on the full", () => {
     assert.ok(rope > 0);
     assert.equal(arc.slice(0, rope).some(([, y]) => y < 0.25), runs === 4);
   }
+});
+
+test("a leave passes on the correct side of each batter from the pitch mark to the keeper", () => {
+  const follow = (hand) => {
+    const ball = { shot: "leave", hand, length: "good length" };
+    const plan = deliveryShotPlan(ball);
+    const mark = pitchPoint(ball.length, ball.shot, hand);
+    const contact = bowlingFrame(1, ball.length, ball.shot, hand).ball;
+    assert.deepEqual(shotPosition(ball, plan, 0), contact);
+    return [mark[0], contact[0], plan.target[0]];
+  };
+  const left = follow("L"), right = follow("R");
+  assert.ok(left.every((x) => x < 0));
+  assert.deepEqual(right, left.map((x) => -x));
+});
+
+test("the Chase director finishes the umpire's boundary signal before the stage cut", () => {
+  const ball = { runs: 6, batting: "you" };
+  const frames = Array.from({ length: 130 }, (_, i) => chasePlayback(ball, i * 50));
+  const signal = frames.filter((frame) => umpireSignalFrame(ball, frame.fieldTime).kind === "six");
+  assert.ok(signal.length > 1);
+  assert.ok(signal.every((frame) => frame.cheer === null && !frame.complete));
+  assert.ok(frames.indexOf(signal.at(-1)) < frames.findIndex((frame) => frame.cheer !== null));
+  assert.ok(frames.at(-1).complete);
 });
 
 test("the chase camera follows the run-up and the full two-run return before unlocking", () => {

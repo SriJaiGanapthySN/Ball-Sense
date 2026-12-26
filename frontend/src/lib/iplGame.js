@@ -29,15 +29,16 @@ export function inningsPlayers(batting, fielding, deliveries, { startBalls = 0, 
   const bowlers = [];
   let wickets = startWickets;
   function enter(index) {
-    const line = { name: IPL.players[batting.xi[index]].name, runs: 0, balls: 0, fours: 0, sixes: 0 };
+    const pid = batting.xi[index];
+    const line = { pid, name: IPL.players[pid].name, hand: IPL.players[pid].hand, runs: 0, balls: 0, fours: 0, sixes: 0 };
     batters.push(line);
     return line;
   }
-  const overBowler = (balls) => IPL.players[fielding.bowlers[Math.floor(balls / 6) % fielding.bowlers.length]].name;
+  const overBowler = (balls) => fielding.bowlers[Math.floor(balls / 6) % fielding.bowlers.length];
   let striker = enter(0);
   let partner = enter(wickets + 1);
   for (const ball of deliveries) {
-    const name = overBowler(ball.ball - 1);
+    const name = IPL.players[overBowler(ball.ball - 1)].name;
     let bowler = bowlers.find((line) => line.name === name);
     if (!bowler) {
       bowler = { name, balls: 0, runs: 0, wickets: 0 };
@@ -58,13 +59,42 @@ export function inningsPlayers(batting, fielding, deliveries, { startBalls = 0, 
     }
     if (changesStrike(ball)) [striker, partner] = [partner, striker];
   }
-  return { striker, partner, bowler: overBowler(startBalls + deliveries.length), batters, bowlers };
+  const bowlerId = overBowler(startBalls + deliveries.length);
+  return { striker, partner, bowler: IPL.players[bowlerId].name, bowlerId, batters, bowlers };
+}
+
+export function handSelection(context, teams, seat) {
+  const { batting, scores, superOver } = context;
+  const key = `${superOver}:${batting}`;
+  const lineup = context.lineups[key] || { batters: [], bowlers: [] };
+  const score = scores[batting];
+  const bat = seat === batting;
+  const role = bat ? "batters" : "bowlers";
+  const used = lineup[role];
+  const count = (bat ? 2 + score.wickets : 1 + Math.floor(score.balls / 6)) - used.length;
+  if (count <= 0) return null;
+  const options = bat ? teams[seat].xi.filter((pid) => !used.includes(pid))
+    : teams[seat].bowlers.filter((pid) => pid !== used.at(-1));
+  return { key, lineup, role, count, options, over: Math.floor(score.balls / 6) + 1 };
+}
+
+export function selectHandPlayers(context, selection, ids) {
+  const { key, lineup, role, count, options } = selection;
+  if (ids.length !== count || new Set(ids).size !== count || !ids.every((pid) => options.includes(pid))) {
+    throw new Error("Select eligible, distinct players from your own XI.");
+  }
+  return { ...context.lineups, [key]: { ...lineup, [role]: [...lineup[role], ...ids] } };
 }
 
 export function handPlayers(context, teams, side, round, limits, pending = false) {
   const balls = context.history.filter((ball) => ball.batting === side && (ball.superOver || 0) === round);
   if (pending) balls.pop();
-  return inningsPlayers(teams[side], teams[side === "you" ? "computer" : "you"], balls, {
+  const batting = teams[side], fielding = teams[side === "you" ? "computer" : "you"];
+  const lineup = context.lineups[`${round}:${side}`];
+  const order = lineup?.batters || [];
+  const xi = [...order, ...batting.xi.filter((pid) => !order.includes(pid))];
+  const bowlers = fielding.bowlers.map((pid, index) => lineup?.bowlers[index] || pid);
+  return inningsPlayers({ xi }, { bowlers }, balls, {
     totalBalls: limits.balls, wicketLimit: limits.wickets,
   });
 }

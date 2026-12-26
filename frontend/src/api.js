@@ -6,9 +6,13 @@ export function apiUrl(path, base = API_BASE) {
 
 async function request(path, options) {
   const res = await fetch(apiUrl(path), {
-    headers: { "Content-Type": "application/json" },
+    headers: options?.body ? { "Content-Type": "application/json" } : { Accept: "application/json" },
     ...options,
   });
+  return readResponse(res);
+}
+
+async function readResponse(res) {
   if (!res.ok) {
     let message = res.statusText;
     try {
@@ -33,8 +37,8 @@ export const predictSeries = (payload) =>
 
 export const getLiveMatches = () => request("/live-matches");
 
-export const getMatchDetail = (leagueId, eventId) =>
-  request(`/live-matches/${encodeURIComponent(leagueId)}/${encodeURIComponent(eventId)}`);
+export const getMatchDetail = (leagueId, eventId, signal) =>
+  request(`/live-matches/${encodeURIComponent(leagueId)}/${encodeURIComponent(eventId)}`, { signal, cache: "no-store" });
 
 export const searchPlayers = (q, limit = 15, activeOnly = false) =>
   request(`/players/search?q=${encodeURIComponent(q)}&limit=${limit}${activeOnly ? "&active=true" : ""}`);
@@ -51,9 +55,31 @@ export const getDashboardRunsByYear = (format, team = "") =>
 export const getDashboardTeamPerformance = (team = "") => request(`/dashboard/team-performance?team=${encodeURIComponent(team)}`);
 export const getDashboardTeams = () => request("/dashboard/teams");
 
-export const getGuessPuzzle = () => request("/games/guess-player");
-export const getGuessPlayers = () => request("/games/guess-player/players");
-export const submitGuess = (payload) => request("/games/guess-player/guess", { method: "POST", body: JSON.stringify(payload) });
+const missingGameRoute = (res) => res.status === 404 || (res.ok && !/[/+]json\b/i.test(res.headers.get("content-type") || ""));
 
-export const getFoursPuzzle = () => request("/games/fours");
-export const submitFoursGuess = (payload) => request("/games/fours/guess", { method: "POST", body: JSON.stringify(payload) });
+// Firebase pins /api/games to the site's revision. Only these stateless checks are safe to replay.
+export async function dailyRequest(path, payload, base = API_BASE) {
+  const direct = apiUrl(`/games/${path}`, base);
+  const hosted = apiUrl(`/games/${path}`, "/api");
+  const options = payload === undefined
+    ? { headers: { Accept: "application/json" } }
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
+  let response;
+  try {
+    response = await fetch(direct, options);
+  } catch (error) {
+    if (!(error instanceof TypeError) || direct === hosted) throw error;
+  }
+  if (direct !== hosted && (!response || missingGameRoute(response))) {
+    response = await fetch(hosted, { ...options, cache: "reload" });
+  }
+  if (missingGameRoute(response)) throw new Error("The daily game is temporarily unavailable. Please try again.");
+  return readResponse(response);
+}
+
+export const getGuessPuzzle = () => dailyRequest("guess-player");
+export const getGuessPlayers = () => dailyRequest("guess-player/players");
+export const submitGuess = (payload) => dailyRequest("guess-player/guess", payload);
+
+export const getFoursPuzzle = () => dailyRequest("fours");
+export const submitFoursGuess = (payload) => dailyRequest("fours/guess", payload);

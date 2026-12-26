@@ -84,6 +84,7 @@ export default function useGameRoom(game) {
             return;
           }
           const next = mergeRoomState(roomRef.current, message);
+          if (game === "auction" && roomRef.current && next.turn !== roomRef.current.turn) setError("");
           roomRef.current = next;
           setRoom(next);
           setConnection("connected");
@@ -163,7 +164,7 @@ export default function useGameRoom(game) {
     const current = roomRef.current;
     if (socket?.readyState !== WebSocket.OPEN || !current || (type === "PICK" && pickRef.current)) return false;
     // A late animation acknowledgement must never confirm the next innings for the player.
-    if (type === "READY" && (!room || room.phase !== current.phase || room.turn !== current.turn || room.matchId !== current.matchId)) return false;
+    if (["READY", "LINEUP", "PICK"].includes(type) && (!room || room.phase !== current.phase || room.turn !== current.turn || room.matchId !== current.matchId)) return false;
     if (type === "PICK") {
       pickRef.current = true;
       setPickPending(true);
