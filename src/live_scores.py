@@ -623,8 +623,7 @@ def _where_to_watch(payload: dict, match: dict) -> dict:
     if not channels:
         host = (((payload.get("gameInfo") or {}).get("venue") or {}).get("address") or {}).get("country") or ""
         channels = list(_HOST_WATCH.get(host.lower(), []))
-    link = next((l.get("href") for l in (header.get("links") or []) if l.get("href")), None)
-    return {"channels": channels, "match_url": link}
+    return {"channels": channels}
 
 
 def _videos(payload: dict) -> list[dict]:

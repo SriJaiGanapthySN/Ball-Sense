@@ -443,6 +443,12 @@ body::before {
 .watch-link:hover { text-decoration: underline; }
 .ball-by-ball { padding-top: 10px; border-top: 1px solid var(--line); }
 .comm-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.comm-item { display: grid; gap: 8px; }
+.over-summary { padding: 10px 12px; border-radius: 10px; background: linear-gradient(135deg, rgba(95, 207, 143, .14), rgba(230, 182, 76, .08)); border: 1px solid rgba(95, 207, 143, .35); display: grid; gap: 8px; }
+.over-summary-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+.over-summary-head strong { color: var(--accent-2, #5fcf8f); letter-spacing: .05em; }
+.over-summary-head span { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.over-summary-balls { display: flex; flex-wrap: wrap; gap: 6px; }
 .comm-ball { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
 .comm-over { display: flex; flex-direction: column; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .comm-over strong { font-size: 13px; color: var(--text); }

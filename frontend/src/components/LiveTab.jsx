@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, ExternalLink, Film, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
+import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, Film, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
 import TeamBadge from "./TeamBadge.jsx";
 import { getMatchDetail } from "../api.js";
 import { countBy, dayLabel, filterMatches, formatLabel, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "../lib/liveMatches.js";
@@ -158,6 +158,20 @@ function ballBadge(ball) {
   return { label: String(ball.runs ?? 0), cls: ball.runs ? "run" : "dot" };
 }
 
+function overSummaryMap(balls) {
+  const byOver = new Map();
+  for (const ball of balls) {
+    if (ball.over_number == null) continue;
+    const key = `${ball.period ?? 1}-${ball.over_number}`;
+    if (!byOver.has(key)) byOver.set(key, []);
+    byOver.get(key).push(ball);
+  }
+  for (const list of byOver.values()) {
+    list.sort((a, b) => (a.over ?? 0) - (b.over ?? 0));
+  }
+  return byOver;
+}
+
 function BallByBall({ balls, live }) {
   if (!balls?.length) {
     return (
@@ -168,23 +182,43 @@ function BallByBall({ balls, live }) {
       </p>
     );
   }
+  const overs = overSummaryMap(balls);
   return (
     <section className="ball-by-ball" aria-label="Ball-by-ball commentary">
       <ol className="comm-list">
         {balls.map((ball, index) => {
           const badge = ballBadge(ball);
+          const overKey = `${ball.period ?? 1}-${ball.over_number}`;
+          const overBalls = overs.get(overKey) || [];
+          const overRuns = ball.over_runs ?? overBalls.reduce((sum, b) => sum + (b.runs || 0), 0);
           return (
-            <li key={ball.id || index} className={`comm-ball ${badge.cls}`}>
-              <div className="comm-over">
-                <strong>{ball.over}</strong>
-                <span className={`comm-badge ${badge.cls}`}>{badge.label}</span>
-              </div>
-              <div className="comm-body">
-                <div className="comm-head">
-                  <strong>{ball.title}</strong>
-                  {ball.home_score && <span className="comm-score">{ball.home_score}</span>}
+            <li key={ball.id || index} className="comm-item">
+              {ball.complete && ball.over_number != null && (
+                <div className="over-summary" aria-label={`End of over ${ball.over_number}`}>
+                  <div className="over-summary-head">
+                    <strong>END OF OVER {ball.over_number}</strong>
+                    <span>{overRuns} {overRuns === 1 ? "run" : "runs"}{ball.home_score ? ` · ${ball.home_score}` : ""}</span>
+                  </div>
+                  <div className="over-summary-balls">
+                    {overBalls.map((ob, idx) => {
+                      const b = ballBadge(ob);
+                      return <span key={ob.id || idx} className={`comm-badge ${b.cls}`}>{b.label}</span>;
+                    })}
+                  </div>
                 </div>
-                {ball.text && <p>{ball.text}</p>}
+              )}
+              <div className={`comm-ball ${badge.cls}`}>
+                <div className="comm-over">
+                  <strong>{ball.over}</strong>
+                  <span className={`comm-badge ${badge.cls}`}>{badge.label}</span>
+                </div>
+                <div className="comm-body">
+                  <div className="comm-head">
+                    <strong>{ball.title}</strong>
+                    {ball.home_score && <span className="comm-score">{ball.home_score}</span>}
+                  </div>
+                  {ball.text && <p>{ball.text}</p>}
+                </div>
               </div>
             </li>
           );
@@ -219,11 +253,6 @@ function MatchVideos({ videos }) {
               {video.duration ? <span>{formatDuration(video.duration)}</span> : null}
             </div>
             {video.description && <p>{video.description}</p>}
-            {video.url && (
-              <a className="watch-link" href={video.url} target="_blank" rel="noopener noreferrer">
-                Watch on ESPN<ExternalLink size={12} />
-              </a>
-            )}
           </div>
         </article>
       ))}
@@ -232,22 +261,15 @@ function MatchVideos({ videos }) {
 }
 
 function WhereToWatch({ info }) {
-  if (!info?.channels?.length && !info?.match_url) return null;
+  if (!info?.channels?.length) return null;
   return (
     <section className="watch-box" aria-label="Where to watch">
       <div className="watch-head"><Tv size={14} /><strong>Where to watch live</strong></div>
-      {info.channels?.length > 0 && (
-        <ul className="watch-list">
-          {info.channels.map((entry) => (
-            <li key={`${entry.region}-${entry.channels}`}><span>{entry.region}</span><strong>{entry.channels}</strong></li>
-          ))}
-        </ul>
-      )}
-      {info.match_url && (
-        <a className="watch-link" href={info.match_url} target="_blank" rel="noopener noreferrer">
-          Live commentary & match centre on ESPNcricinfo<ExternalLink size={13} />
-        </a>
-      )}
+      <ul className="watch-list">
+        {info.channels.map((entry) => (
+          <li key={`${entry.region}-${entry.channels}`}><span>{entry.region}</span><strong>{entry.channels}</strong></li>
+        ))}
+      </ul>
     </section>
   );
 }

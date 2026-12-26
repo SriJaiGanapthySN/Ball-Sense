@@ -138,14 +138,18 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
   if (padded) {
     part(head, new THREE.SphereGeometry(1, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.57), helmet, [0, 0.021, 0.01], [0.158, 0.162, 0.148]);
     ellipsoid(head, [0.171, 0.011, 0.079], [0, 0.072, -0.111], helmet);
+    tube(head, [[-0.148, 0.068, -0.045], [0, 0.073, -0.184], [0.148, 0.068, -0.045]], 0.005, trim);
     for (const height of [-0.035, -0.082, -0.125]) tube(head, [[-0.142, height, -0.08], [-0.105, height, -0.159], [0, height, -0.187], [0.105, height, -0.159], [0.142, height, -0.08]], 0.0045, dark);
     for (const side of [-1, 1]) {
       tube(head, [[side * 0.093, 0.027, -0.161], [side * 0.102, -0.133, -0.147]], 0.0045, dark);
+      tube(head, [[side * 0.136, -0.04, 0.002], [side * 0.08, -0.132, -0.055], [0, -0.148, -0.07]], 0.006, dark);
       ellipsoid(head, [0.019, 0.058, 0.035], [side * 0.145, -0.031, 0.002], helmet);
     }
   } else if (cap) {
     part(head, new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), kit, [0, 0.027, 0.012], [0.142, 0.141, 0.135]);
     ellipsoid(head, [0.15, 0.012, 0.091], [0, 0.039, -0.123], kit);
+    ellipsoid(head, [0.018, 0.008, 0.018], [0, 0.169, 0.012], trim);
+    ellipsoid(head, [0.024, 0.022, 0.006], [0, 0.095, -0.125], trim);
   }
 
   const arms = [];

@@ -18,6 +18,7 @@ const WhatIfTab = lazy(() => import("./components/WhatIfTab.jsx"));
 const DreamTab = lazy(() => import("./components/DreamTab.jsx"));
 const GuessPlayerTab = lazy(() => import("./components/GuessPlayerTab.jsx"));
 const FoursTab = lazy(() => import("./components/FoursTab.jsx"));
+const ChaseTab = lazy(() => import("./components/ChaseTab.jsx"));
 
 const PAGES = {
   home: { title: "Match Centre", category: "Your cricket workspace" },
@@ -31,9 +32,10 @@ const PAGES = {
   dream: { title: "Dream XI Season Sim", category: "The Pavilion" },
   guess: { title: "Daily Game", category: "The Pavilion" },
   fours: { title: "Cricket Fours", category: "The Pavilion" },
+  chase: { title: "Chase Challenge", category: "The Pavilion" },
 };
 
-const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream"];
+const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream", "chase"];
 
 // A room invite opens Hand Cricket; a shared page link (?tab=guess) opens that page.
 const firstTab = () => (inviteCode(window.location.search) ? "handcricket" : linkedTab(window.location.search, PAGES) || "home");
@@ -100,6 +102,7 @@ export default function App() {
           <div key="bookcricket" className="content" hidden={tab !== "bookcricket"}>{openedGames.includes("bookcricket") && <BookCricketTab active={tab === "bookcricket"} />}</div>
           <div key="whatif" className="content" hidden={tab !== "whatif"}>{openedGames.includes("whatif") && <WhatIfTab importedScenario={importedScenario} active={tab === "whatif"} />}</div>
           <div key="dream" className="content" hidden={tab !== "dream"}>{openedGames.includes("dream") && <DreamTab />}</div>
+          <div key="chase" className="content" hidden={tab !== "chase"}>{openedGames.includes("chase") && <ChaseTab active={tab === "chase"} />}</div>
           </Suspense>
         </main>
         {openMatch && <MatchDetail match={openMatch} onClose={() => setOpenMatch(null)} />}

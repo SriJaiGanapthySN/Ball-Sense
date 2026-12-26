@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, FlaskConical, Grid2x2, Hand, Home, LayoutDashboard, Radio, Trophy, Users, UserSearch } from "lucide-react";
+import { BarChart3, BookOpen, FlaskConical, Grid2x2, Hand, Home, LayoutDashboard, Radio, Target, Trophy, Users, UserSearch } from "lucide-react";
 
 const TABS = [
   { id: "home", label: "Overview", icon: Home, group: "Match centre" },
@@ -12,6 +12,7 @@ const TABS = [
   { id: "dream", label: "Dream XI Sim", icon: Trophy, group: "The pavilion" },
   { id: "guess", label: "Guess the Player", icon: UserSearch, group: "The pavilion" },
   { id: "fours", label: "Cricket Fours", icon: Grid2x2, group: "The pavilion" },
+  { id: "chase", label: "Chase Challenge", icon: Target, group: "The pavilion" },
 ];
 const GROUPS = ["Match centre", "Intelligence", "The pavilion"];
 

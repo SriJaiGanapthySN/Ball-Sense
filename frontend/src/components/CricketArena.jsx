@@ -138,7 +138,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     const floodlight = new THREE.DirectionalLight("#fff2df", 2.6);
     floodlight.position.set(-12, 32, 10);
     floodlight.castShadow = true;
-    floodlight.shadow.mapSize.set(1024, 1024);
+    floodlight.shadow.mapSize.set(2048, 2048);
     Object.assign(floodlight.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 85 });
     floodlight.shadow.bias = -0.001;
     floodlight.shadow.normalBias = 0.08;
@@ -183,7 +183,10 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       group.position.z = end * 8.4;
       scene.add(group);
       wicketGroups.push(group);
-      for (const offset of [-0.35, 0, 0.35]) box([0.09, 1.25, 0.09], amber, [offset, 0.69, 0], group);
+      for (const offset of [-0.35, 0, 0.35]) {
+        box([0.09, 1.25, 0.09], amber, [offset, 0.69, 0], group);
+        box([0.098, 0.06, 0.098], mint, [offset, 1.31, 0], group);
+      }
       for (const offset of [-0.18, 0.18]) {
         const bail = box([0.37, 0.09, 0.1], chalk, [offset, 1.37, 0], group);
         bail.userData.homeX = offset;
@@ -376,9 +379,13 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const bat = new THREE.Group();
       bat.position.set(0, -0.38, 0);
       player.userData.elbows[0].add(bat);
-      box([0.085, 0.38, 0.085], leather, [0, -0.14, 0], bat);
-      box([0.25, 0.72, 0.11], material("#d6bf84"), [0, -0.67, 0], bat);
-      box([0.14, 0.18, 0.015], helmetMaterial, [0, -0.6, -0.065], bat);
+      addMesh(new THREE.CylinderGeometry(0.044, 0.046, 0.38, 12), leather, [0, -0.14, 0], bat);
+      addMesh(new THREE.CylinderGeometry(0.048, 0.048, 0.05, 12), mint, [0, -0.30, 0], bat);
+      const willow = material("#dcc68c", { roughness: 0.52 });
+      box([0.25, 0.70, 0.09], willow, [0, -0.66, 0], bat);
+      box([0.11, 0.66, 0.06], willow, [0, -0.65, 0.055], bat);
+      box([0.254, 0.045, 0.096], charcoal, [0, -1.01, 0], bat);
+      box([0.16, 0.22, 0.015], helmetMaterial, [0, -0.6, -0.055], bat);
       return bat;
     });
     const bowler = cricketer(BOWLER_HOME, bowlingKit);
