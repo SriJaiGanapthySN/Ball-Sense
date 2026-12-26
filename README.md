@@ -93,7 +93,7 @@ graph TD
 * **Framework**: React 18.3, Vite 5
 * **Graphics & 3D**: Three.js (Procedural geometries, instanced meshes, custom shaders/lighting)
 * **State Management**: XState v5 (Game state machine) & React Hooks
-* **Charts & Styling**: Recharts 3.0, Lucide React Icons, Custom Responsive CSS ("Floodlit pitch" palette: night-outfield green, chalk white, trophy gold; slim icon rail navigation)
+* **Charts & Styling**: Recharts 3.0, Lucide React Icons, Custom Responsive CSS ("Floodlit pitch" palette: night-outfield green, chalk white, trophy gold; labelled sidebar on desktop and a scrollable tab bar on narrow screens)
 * **Utilities**: Seedrandom (Deterministic simulation reproducibility)
 
 ### Backend

@@ -32,7 +32,7 @@ const PAGES = {
   whatif: { title: "What If Lab", category: "The Pavilion" },
   dream: { title: "Dream XI Season Sim", category: "The Pavilion" },
   auction: { title: "IPL Auction", category: "The Pavilion" },
-  guess: { title: "Daily Game", category: "The Pavilion" },
+  guess: { title: "Guess the Player", category: "The Pavilion" },
   fours: { title: "Cricket Fours", category: "The Pavilion" },
   chase: { title: "Chase Challenge", category: "The Pavilion" },
 };

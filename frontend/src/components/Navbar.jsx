@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { BarChart3, BookOpen, FlaskConical, Gavel, Grid2x2, Hand, Home, LayoutDashboard, Radio, Target, Trophy, Users, UserSearch } from "lucide-react";
 
 const TABS = [
@@ -17,10 +18,21 @@ const TABS = [
 ];
 const GROUPS = ["Match centre", "Intelligence", "The pavilion"];
 
-/** Slim icon rail that opens over the page to show labels on hover or keyboard focus; a top bar on phones. */
 export default function Navbar({ tab, setTab }) {
+  const rail = useRef(null);
+  const activeTab = useRef(null);
+
+  useEffect(() => {
+    const button = activeTab.current;
+    // Font loading and switching between sidebar and top bar can move the active tab off-screen.
+    const observer = new ResizeObserver(() => button.scrollIntoView({ block: "nearest", inline: "center" }));
+    observer.observe(rail.current);
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [tab]);
+
   return (
-    <nav className="rail" aria-label="Main navigation">
+    <nav className="rail" ref={rail} aria-label="Main navigation">
       <button className="rail-brand" onClick={() => setTab("home")} aria-label="Ballsense overview">
         <span className="rail-mark" aria-hidden="true" />
         <strong className="rail-wordmark" aria-hidden="true">Ball<span>sense</span></strong>
@@ -32,6 +44,7 @@ export default function Navbar({ tab, setTab }) {
             {TABS.filter((item) => item.group === group).map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
+                ref={tab === id ? activeTab : null}
                 className={`rail-link ${tab === id ? "active" : ""}`}
                 onClick={() => setTab(id)}
                 aria-current={tab === id ? "page" : undefined}

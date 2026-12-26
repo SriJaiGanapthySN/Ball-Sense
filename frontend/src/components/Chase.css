@@ -25,6 +25,7 @@
   background: linear-gradient(100deg, #040f1bec, #07162866 75%), linear-gradient(transparent 52%, #05101977),
     url("/cricket-ground.jpg") center 60% / cover;
 }
+.cc-intro { container-type: inline-size; }
 .cc-intro p { margin: 20px 0 28px; max-width: 40ch; color: #d9e4ec; line-height: 1.5; }
 .cc-kicker, .cc-bowler-card small {
   font-size: 11px;
@@ -35,7 +36,7 @@
 }
 .cc-hub .cc-brand {
   margin: 14px 0 0;
-  font: italic 900 clamp(58px, 6vw, 102px)/.94 var(--font-display);
+  font: italic 900 clamp(44px, 14cqw, 102px)/.94 var(--font-display);
   text-transform: uppercase;
   text-shadow: 0 4px 18px #030a14aa;
 }
@@ -74,7 +75,7 @@
 .cc-card:hover, .cc-card.selected { border-color: var(--gold); background: #ffc54512; }
 
 /* Keep the centre of the pitch clear at both camera angles. */
-.cc-stage { height: clamp(355px, calc(100svh - 160px), 880px); }
+.cc-stage { container-type: inline-size; height: clamp(355px, calc(100svh - 160px), 880px); }
 .cc-stage:fullscreen { height: 100dvh; width: 100%; border: none; border-radius: 0; }
 .cc-stage .cricket-scene::after {
   content: "";
@@ -166,7 +167,7 @@
 .cc-stage:has([data-ceremony="victory"]) .cc-result-modal { top: auto; bottom: 3%; transform: translateX(-50%); }
 .cc-result-modal strong { font: italic 900 36px/1 var(--font-display); color: var(--gold); text-transform: uppercase; }
 .cc-result-actions { display: flex; justify-content: center; gap: 10px; }
-@media (max-width: 1100px) {
+@container (max-width: 950px) {
   .cc-hud-bottom { grid-template-columns: 1fr auto; }
   .cc-cameras { grid-column: 1; }
   .cc-shots { grid-column: 1; }
@@ -184,7 +185,7 @@
   .cc-hud-top { grid-template-columns: 1fr auto; }
   .cc-shot-btn { padding: 10px; gap: 5px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
   .chase-workspace .workspace-header { padding-block: 10px; }
   .chase-workspace .workspace-eyebrow, .chase-workspace .workspace-date { display: none; }
   .app-shell .chase-workspace .workspace-header h1 { margin: 0; font-size: 26px; }
@@ -237,7 +238,7 @@
   .cc-radar { grid-column: 3; }
   .cc-result-modal { top: 63%; gap: 6px; padding: 10px; }
 }
-@media (max-width: 760px) and (max-height: 510px) and (orientation: landscape) {
+@media (max-width: 1100px) and (max-height: 510px) and (orientation: landscape) {
   .cc-stage { height: calc(100svh - 74px); }
 }
 @media (prefers-reduced-motion: reduce) {
