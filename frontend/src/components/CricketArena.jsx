@@ -7,16 +7,16 @@ import { returnTimeline, overthrowFrame, victoryFrame, VICTORY_MS, deliveryShotP
 import { BATTER_HOME, NON_STRIKER_HOME, deliveryBattingEnds, strikerIndexForDelivery } from "../lib/cricketPresentation.js";
 import { FIELD_POSITIONS, KEEPER_INDEX, TEAM_COLORS, FIELDER_SPEED, CHEER_STAGE_CENTRES, CEREMONY_ORIGIN, inCheerStageBay, TOSS_MS, HANDSHAKE_MS, POST_MATCH_MS, shotPlan, chaseFrame, handshakeLineFrame, awardFrame, cheeringTeam, presentationDuration, tossFrame, dismissalFrame, outcomeDuration, runningFrame } from "../lib/cricketPresentation.js";
 
-export default function CricketArena({ active, phase, lastBall, presentedBall = null, revealing, cameraView, motion, batting, bowlingLength = "good length", tossStage = "none", tossCoin = null, tossTiming = null, ceremony = null, awardTeams = "", winner = "tie", teamNames = null, scoreboard = null, onPresentationComplete, onCeremonyComplete }) {
+export default function CricketArena({ active, phase, lastBall, presentedBall = null, revealing, cameraView, motion, batting, bowlingLength = "good length", showPitchMarker = false, tossStage = "none", tossCoin = null, tossTiming = null, ceremony = null, awardTeams = "", winner = "tie", teamNames = null, scoreboard = null, onPresentationComplete, onCeremonyComplete }) {
   const hostRef = useRef(null);
-  const stateRef = useRef({ phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, ceremony, awardTeams });
+  const stateRef = useRef({ phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, showPitchMarker, tossStage, tossCoin, ceremony, awardTeams });
   const engineRef = useRef(null);
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
-    stateRef.current = { phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete };
+    stateRef.current = { phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, showPitchMarker, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete };
     engineRef.current?.render();
-  }, [phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete]);
+  }, [phase, lastBall, presentedBall, revealing, cameraView, motion, batting, bowlingLength, showPitchMarker, tossStage, tossCoin, tossTiming, ceremony, awardTeams, winner, teamNames, scoreboard, onPresentationComplete, onCeremonyComplete]);
 
   useEffect(() => {
     if (!active || (!unavailable && motion) || revealing || (!ceremony && (!lastBall || lastBall === presentedBall))) return;
@@ -175,6 +175,14 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       box([3.1, 0.04, 0.07], chalk, [0, 0.11, end * 8.4]);
       for (const side of [-1, 1]) box([0.06, 0.04, 2.2], chalk, [side * 1.55, 0.11, end * 7.7]);
     }
+    const pitchMarkerGroup = new THREE.Group();
+    pitchMarkerGroup.position.set(0, 0.1, 2.8);
+    pitchMarkerGroup.visible = false;
+    scene.add(pitchMarkerGroup);
+    const markerCore = addMesh(new THREE.CircleGeometry(0.42, 24), material("#38bdf8", { emissive: "#38bdf8", emissiveIntensity: 1.8, transparent: true, opacity: 0.75 }), [0, 0, 0], pitchMarkerGroup);
+    markerCore.rotation.x = -Math.PI / 2;
+    const markerRing = addMesh(new THREE.RingGeometry(0.55, 0.72, 24), material("#bae6fd", { emissive: "#7dd3fc", emissiveIntensity: 2.0, side: THREE.DoubleSide }), [0, 0.01, 0], pitchMarkerGroup);
+    markerRing.rotation.x = -Math.PI / 2;
 
     const wicketGroups = [];
     const bails = [];
@@ -1053,12 +1061,32 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       }
       if (tossing || cheering || recovering || state.ceremony) trail.forEach((point) => { point.visible = false; });
       const pitchView = state.cameraView === "pitch";
+      const chaseView = state.cameraView === "chase";
+      const helmetView = state.cameraView === "helmet";
       const director = state.cameraView === "director";
       const drift = state.motion ? Math.sin(time * 0.00016) * 0.4 + pointer.x * 0.4 : 0;
+      const bounceZ = { yorker: 6.2, "full toss": 6.9, "good length": 2.8, short: -0.6 }[state.bowlingLength] ?? 2.8;
+      pitchMarkerGroup.visible = Boolean(state.showPitchMarker && !delivery && !recovering && state.phase === "playing");
+      pitchMarkerGroup.position.set(0.12, 0.1, bounceZ);
+      const pulse = 1 + Math.sin(time * 0.006) * 0.12;
+      markerRing.scale.set(pulse, pulse, 1);
+
       let cameraShot = "AERIAL / WIDE";
       cameraTarget.set(compact ? 32 : 33, compact ? 47 : 32, compact ? 56 : 42);
       lookTarget.set(0, 0, 0);
-      if (pitchView || director) {
+      if (chaseView) {
+        cameraTarget.set(0.4 + drift * 0.25, 2.85, -16.8);
+        lookTarget.set(0, 1.15, 7.5);
+        cameraShot = "BROADCAST / BOWLER END";
+        if (!state.revealing && delivery && !recovering && !delivery.wicket && boundary && currentShot) {
+          cameraTarget.set(direction * 18, delivery.runs === 6 ? 18 : 13, 18);
+          lookTarget.set(currentShot.target[0] * 0.45, delivery.runs === 6 ? 4 : 0.7, currentShot.target[2] * 0.45);
+        }
+      } else if (helmetView) {
+        cameraTarget.set(-0.25, 1.92, 7.1);
+        lookTarget.set(0, 1.2, -9.5);
+        cameraShot = "HELMET CAM";
+      } else if (pitchView || director) {
         cameraTarget.set(pitchView ? 4 : -2 + drift, compact ? 7 : 5.5, pitchView ? 25 : -28);
         lookTarget.set(0, 1, pitchView ? -2 : 3);
         cameraShot = pitchView ? "CREASE / FIXED" : "END ON / LIVE";

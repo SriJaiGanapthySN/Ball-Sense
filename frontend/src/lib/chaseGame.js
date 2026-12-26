@@ -17,10 +17,11 @@ export const CHASE_SCENARIOS = {
 };
 
 export const SHOT_MODES = [
-  { id: "defend", label: "Defend", hint: "Safe · 0–1 runs", risk: "Very low" },
-  { id: "rotate", label: "Rotate", hint: "Singles & twos", risk: "Low" },
-  { id: "attack", label: "Attack", hint: "Gaps & 4s", risk: "Medium" },
-  { id: "loft", label: "Go Big", hint: "Sixes or out", risk: "High" },
+  { id: "defend", key: "1", label: "Defend", hint: "Safe · 0–1 runs", risk: "Very low" },
+  { id: "rotate", key: "2", label: "Rotate", hint: "Singles & twos", risk: "Low" },
+  { id: "attack", key: "3", label: "Attack", hint: "Gaps & 4s", risk: "Medium" },
+  { id: "loft", key: "4", label: "Go Big", hint: "Sixes or out", risk: "High" },
+  { id: "leave", key: "5", label: "Leave", hint: "Let it go · 0 runs", risk: "None" },
 ];
 
 export const BOWLING_LENGTHS = ["yorker", "good length", "short", "full toss"];
@@ -63,6 +64,9 @@ export function nextBowlerLength(rng = Math.random) {
 }
 
 export function resolveChaseBall({ shot, length, difficulty = "medium", rng = Math.random }) {
+  if (shot === "leave") {
+    return { runs: 0, wicket: false, dismissal: null, length, shot };
+  }
   const table = OUTCOME_TABLES[shot]?.[length] || OUTCOME_TABLES.rotate["good length"];
   const mult = DIFFICULTY_RISK_MULTIPLIER[difficulty] ?? 1.0;
   // Adjust wicket probability by difficulty, normalizing the remaining probabilities.
