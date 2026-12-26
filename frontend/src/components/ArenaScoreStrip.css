@@ -1,0 +1,74 @@
+.arena-strip {
+  container-type: inline-size;
+  position: relative;
+  color: #f7fbff;
+  background: linear-gradient(105deg, #0b1d33, #132d45 48%, #081a2a);
+  border-block: 1px solid #ffffff30;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.strip-line {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr 1fr;
+  grid-template-areas: "total pair demand bowling";
+  align-items: stretch;
+  border-right: 5px solid var(--bowl-color);
+}
+.strip-line > div { min-width: 0; display: grid; align-content: center; gap: 5px; padding: 10px clamp(9px, 1.5cqw, 22px); }
+.strip-line small { font-size: 11px; color: #c3d4e5; white-space: nowrap; }
+.strip-line b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip-line .strip-total {
+  grid-area: total;
+  padding: 0;
+  gap: 0;
+  grid-template-columns: 42% 1fr;
+  align-content: stretch;
+  background: #071726;
+  text-align: center;
+}
+.strip-total > div { display: grid; align-content: center; gap: 3px; }
+.strip-sides {
+  background: linear-gradient(125deg, color-mix(in srgb, var(--bat-color) 65%, #03142a), #0c2036);
+  border-left: 5px solid var(--bat-color);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  padding-right: 8px;
+}
+.strip-sides b { font-size: clamp(14px, 2cqw, 21px); }
+.strip-tally { container-type: inline-size; }
+.strip-tally strong { font: 900 min(24cqw, 34px)/1 var(--font-display); }
+.strip-pair { grid-area: pair; }
+.strip-pair > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 7px; }
+.strip-pair span { white-space: nowrap; }
+.strip-pair .on-strike { color: #82f3cf; }
+.strip-demand { grid-area: demand; background: #0414228c; text-align: center; }
+.strip-demand small { white-space: normal; }
+.strip-demand strong { color: #ffce63; font-size: clamp(14px, 1.8cqw, 19px); }
+.strip-bowling { grid-area: bowling; text-align: center; }
+.strip-balls { display: flex; justify-content: center; gap: 4px; }
+.arena-strip .ball-token { width: 20px; height: 20px; font-size: 11px; font-weight: 700; color: #d4e3ee; background: #ffffff12; }
+.arena-strip .ball-token.boundary { background: #83ebc9; color: #092434; }
+.arena-strip .ball-token.wicket { background: #d43851; color: white; }
+.arena-strip .ball-token.no-ball { font-size: 9px; }
+
+@container (max-width: 850px) {
+  .strip-line { font-size: 12px; grid-template-columns: 1fr 1.2fr 1fr 1fr; }
+  .strip-pair small { display: none; }
+  .strip-pair > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .strip-line small { font-size: 10px; }
+  .strip-balls { gap: 3px; }
+  .arena-strip .ball-token { width: 18px; height: 18px; font-size: 10px; }
+}
+@container (min-width: 541px) and (max-width: 650px) {
+  .strip-line > div { padding: 6px 5px; }
+  .strip-line small { font-size: 9px; }
+  .strip-balls { gap: 2px; }
+}
+@container (max-width: 540px) {
+  .strip-line { grid-template-columns: 1fr 1fr; grid-template-areas: "total demand" "pair bowling"; border-right-width: 3px; }
+  .strip-line > div { padding: 6px 8px; gap: 3px; }
+  .strip-total > div { padding-block: 5px; }
+  .strip-pair > div { gap: 4px; }
+  .strip-line b { white-space: normal; overflow-wrap: anywhere; }
+  .strip-bowling, .strip-pair { border-top: 1px solid #ffffff24; }
+}

@@ -14,6 +14,7 @@ export function leagueFormat(model, n) {
   const test = model.format === "Test";
   if (model.kind === "national") return { schedule: "single", rounds: 1, playoff: test ? "final2" : "semis", points: test ? { win: 12, tie: 6, draw: 4 } : { win: 2, tie: 1, draw: 1 } };
   if (model.id === "wpl") return { schedule: "double", rounds: 2, playoff: "elim3", points: { win: 2, tie: 1, draw: 1 } };
+  if (model.id === "bbl") return { schedule: "bbl8", rounds: 1, playoff: "page", points: { win: 2, tie: 1, draw: 1 } };
   return { schedule: n === 10 ? "ipl10" : "double", rounds: 2, playoff: "page", points: { win: 2, tie: 1, draw: 1 } };
 }
 
@@ -98,6 +99,13 @@ export function buildFixtures(format, n, rng) {
     for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) {
       fixtures.push([i, j]);
       if (format.rounds === 2) fixtures.push([j, i]);
+    }
+    if (format.schedule === "bbl8") {
+      // Seven opponents, plus three return fixtures per team within two shuffled groups.
+      const order = shuffle(all, rng);
+      for (const group of [order.slice(0, 4), order.slice(4)]) {
+        group.forEach((a, i) => group.slice(i + 1).forEach((b) => fixtures.push([a, b])));
+      }
     }
   }
   const rounds = [];

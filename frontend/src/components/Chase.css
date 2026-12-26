@@ -58,10 +58,7 @@
 .cc-play-now span { padding-left: 12px; border-left: 1px solid #10152144; font: 700 13px/1.4 var(--font-body); text-transform: none; }
 .cc-picker { background: var(--glass); padding: 22px; border-radius: 16px; border: var(--edge); backdrop-filter: blur(10px); }
 .cc-picker .ipl-matchup { margin: 0 0 18px; padding-bottom: 16px; border-bottom: var(--edge); }
-.cc-batters, .cc-bowler-card b { display: grid; gap: 2px; font-size: 12px; line-height: 1.3; margin-top: 4px; }
-.cc-batters b { color: #8deccc; }
-.cc-bowler-card b { margin: 0 0 5px; }
-.cc-stage:has(.cricket-scene:is([data-cheering="you"], [data-cheering="computer"])) :is(.cc-scorebug, .cc-bowler-card, .cc-pitch-pill, .cc-radar) { visibility: hidden; }
+.cc-stage:has(.cricket-scene:is([data-cheering="you"], [data-cheering="computer"])) :is(.cc-bowler-card, .cc-pitch-pill, .cc-radar) { visibility: hidden; }
 .cc-hub-head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
 .cc-hub-head h3 { margin: 0; font-size: 24px; line-height: 1.1; text-transform: uppercase; }
 .cc-tiers { display: flex; background: #040d17; border-radius: 8px; padding: 4px; }
@@ -75,7 +72,9 @@
 .cc-card:hover, .cc-card.selected { border-color: var(--gold); background: #ffc54512; }
 
 /* Keep the centre of the pitch clear at both camera angles. */
-.cc-stage { container-type: inline-size; height: clamp(355px, calc(100svh - 160px), 880px); }
+.cc-stage { container-type: inline-size; display: grid; grid-template-rows: minmax(0, 1fr) auto; height: clamp(355px, calc(100svh - 160px), 880px); }
+.cc-field { position: relative; min-width: 0; }
+.cc-field:has(.cc-result-modal) .cc-cameras { visibility: hidden; }
 .cc-stage:fullscreen { height: 100dvh; width: 100%; border: none; border-radius: 0; }
 .cc-stage .cricket-scene::after {
   content: "";
@@ -106,22 +105,12 @@
 .cc-hud-top { top: 0; }
 .cc-hud-bottom { bottom: 0; align-items: end; }
 .cc-controls-mini, .cc-cameras, .cc-shots { display: flex; gap: 6px; pointer-events: auto; }
-.cc-scorebug, .cc-bowler-card, .cc-radar, .cc-mini-btn, .cc-shot-btn, .cc-pitch-pill, .cc-callout-pill {
+.cc-bowler-card, .cc-radar, .cc-mini-btn, .cc-shot-btn, .cc-pitch-pill, .cc-callout-pill {
   border: var(--edge);
   border-radius: 9px;
   background: var(--glass);
   box-shadow: 0 3px 10px #0003;
 }
-.cc-scorebug { justify-self: start; padding: 12px 15px; border-left: 4px solid #469cff; }
-.cc-scorebug-main { display: flex; gap: 18px; align-items: baseline; justify-content: space-between; }
-.cc-scorebug-main strong { color: var(--gold); font: 900 30px/1.06 var(--font-display); }
-.cc-scorebug-main span, .cc-scorebug-sub { font-size: 13px; font-weight: 600; }
-.cc-scorebug-sub { margin-top: 3px; }
-.cc-scorebug-sub + .cc-scorebug-sub { color: #b7c7d8; }
-.cc-over { display: flex; gap: 5px; margin-top: 8px; }
-.cc-over span { display: grid; place-items: center; border-radius: 50%; height: 21px; width: 21px; font: 700 12px var(--font-body); background: #ffffff21; }
-.cc-over .out { background: #ba352f; }
-.cc-over .boundary { background: var(--gold); color: #101923; }
 .cc-pitch-pill { padding: 8px 14px; font-size: 12px; font-weight: 700; }
 .cc-bowler-box { display: grid; justify-items: end; gap: 8px; }
 .cc-bowler-card { padding: 8px 14px; text-align: right; }
@@ -137,7 +126,7 @@
 }
 .cc-mini-btn[aria-pressed="true"], .cc-mini-btn:hover, .cc-shot-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); background: #102239; }
 .cc-cameras { justify-self: start; display: grid; grid-template-columns: repeat(2, auto); }
-.cc-shots { gap: 7px; }
+.cc-shots { grid-column: 2; justify-content: center; gap: 7px; }
 .cc-shot-btn { min-height: 49px; padding: 10px 14px; gap: 9px; text-transform: uppercase; font: 800 18px/1 var(--font-display); }
 .cc-shot-btn.big { background: var(--gold); border-color: var(--gold); color: #101923; }
 .cc-shot-btn:disabled { cursor: default; opacity: .66; }
@@ -169,9 +158,7 @@
 .cc-result-actions { display: flex; justify-content: center; gap: 10px; }
 @container (max-width: 950px) {
   .cc-hud-bottom { grid-template-columns: 1fr auto; }
-  .cc-cameras { grid-column: 1; }
   .cc-shots { grid-column: 1; }
-  .cc-radar { grid-column: 2; grid-row: 1 / 3; }
 }
 @media (max-width: 900px) {
   .cc-hub { grid-template-columns: minmax(0, 1fr); gap: 24px; background-position: 60% center; }
@@ -198,20 +185,12 @@
   .cc-card { padding: 10px; }
   .cc-card small { font-size: 12px; }
   .cc-hud-top, .cc-hud-bottom { padding: 9px; gap: 6px; }
-  .cc-scorebug { padding: 8px; border-left-width: 3px; }
-  .cc-scorebug-main { gap: 8px; }
-  .cc-scorebug-main strong { font-size: 23px; }
-  .cc-scorebug-main span, .cc-scorebug-sub, .cc-mini-btn { font-size: 11px; }
-  .cc-over { gap: 4px; }
-  .cc-over span { width: 17px; height: 17px; font-size: 10px; }
   .cc-bowler-card { padding: 5px 8px; }
   .cc-bowler-card strong { font-size: 18px; }
   .cc-bowler-card small { font-size: 9px; }
-  .cc-batters, .cc-bowler-card b { font-size: 11px; }
-  .cc-mini-btn { padding: 6px 9px; min-height: 35px; }
+  .cc-mini-btn { padding: 6px 9px; min-height: 35px; font-size: 11px; }
   .cc-controls-mini { gap: 3px; }
   .cc-hud-bottom { grid-template-columns: 1fr auto; }
-  .cc-cameras { grid-column: 1; }
   .cc-shots { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .cc-shot-btn { font-size: clamp(13px, 4vw, 16px); padding: 9px 3px; }
   .cc-key { display: none; }
@@ -221,25 +200,32 @@
 @media (max-width: 480px) {
   .cc-bowler-box { max-width: 115px; }
   .cc-controls-mini .cc-mini-btn { padding-inline: 7px; }
-}
-@media (max-width: 360px) {
-  .cc-scorebug-main { flex-wrap: wrap; gap: 2px 6px; }
-  .cc-scorebug-main strong { font-size: 20px; }
+  .cc-field .fallback-crease { height: 92px; }
 }
 @media (max-height: 510px) and (orientation: landscape) {
   .chase-workspace:has(.cc-stage) .workspace-header { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .chase-workspace .content { padding: 6px; }
   .cc-stage { height: calc(100svh - 12px); }
-  .cc-over, .cc-scorebug-sub + .cc-scorebug-sub { display: none; }
-  .cc-hud-bottom { grid-template-columns: auto 1fr auto; }
-  .cc-cameras { grid-template-columns: auto; gap: 2px; }
-  .cc-cameras button { min-height: 28px; padding-block: 3px; }
-  .cc-shots { grid-column: 2; }
-  .cc-radar { grid-column: 3; }
-  .cc-result-modal { top: 63%; gap: 6px; padding: 10px; }
+  .cc-hud-top, .cc-hud-bottom { padding-block: 6px; }
+  .cc-cameras, .cc-bowler-box { gap: 3px; }
+  .cc-mini-btn { min-height: 28px; padding-block: 3px; }
+  .cc-bowler-card { line-height: 1; padding-block: 3px; }
+  .cc-radar { width: 56px; }
+  .cc-shot-btn { min-height: 40px; padding-block: 6px; }
+  .cc-shots { grid-column: 1; }
+  .cc-result-modal { top: calc(50% + 18px); gap: 5px; padding: 7px; font-size: 13px; }
+  .cc-result-modal strong { font-size: 22px; }
+  .cc-field .fallback-crease { display: none; }
+  .cc-field .arena-fallback { text-align: center; padding-inline: 31%; }
 }
 @media (max-width: 1100px) and (max-height: 510px) and (orientation: landscape) {
   .cc-stage { height: calc(100svh - 74px); }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .cc-bowler-box { display: flex; flex-direction: row-reverse; align-items: flex-start; max-width: none; }
+  .cc-bowler-card strong { font-size: 14px; }
+  .cc-stage .strip-tally strong { font-size: min(24cqw, 22px); }
+  .cc-field .arena-fallback { font-size: 10px; line-height: 1.2; padding-inline: 36%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cc-callout { animation: none; top: auto; bottom: 145px; left: auto; right: 14px; width: auto; transform: none; text-align: right; }

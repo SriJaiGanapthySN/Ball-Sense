@@ -1,7 +1,7 @@
 """Builds the Dream XI datasets (frontend/src/lib/dream/<competition>.json) from Cricsheet JSON.
 
-Competitions: ipl, wpl (franchise leagues) and t20i, odi, test (men's national teams, calendar-year
-"seasons"). Sources are Cricsheet zips (ODC-BY licence), looked up in dataset/cricsheet/, the repo root
+The playable leagues are ipl, bbl and sa20. The historical WPL and international fixtures are also
+supported for engine tests. Sources are Cricsheet zips (ODC-BY licence), looked up in dataset/cricsheet/, the repo root
 (ipl_json.zip or an extracted ipl_json/ folder) - `--download` fetches any that are missing.
 
 The output holds raw per-phase outcome counts per player-season ("card") plus exact career-style stats
@@ -9,7 +9,7 @@ and league base rates. Ratings and the simulation indices are derived from the c
 frontend/src/lib/dreamModel.js, so the model has a single implementation.
 
     python -m src.build_dream_data              # every competition whose sources are present
-    python -m src.build_dream_data ipl wpl      # only these
+    python -m src.build_dream_data ipl bbl sa20 # playable leagues
     python -m src.build_dream_data --download   # fetch missing Cricsheet zips and the captain lists first
 
 Matches captained per player come from Wikipedia lists (see dream_captains.py), because Cricsheet has no captain data.
@@ -29,9 +29,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import dream_captains
+from . import build_guess_players, dream_captains
 
 ROOT = Path(__file__).resolve().parent.parent
+LEAGUES = json.loads((ROOT / "data" / "leagues.json").read_text(encoding="utf-8"))
 RAW_DIR = ROOT / "dataset" / "cricsheet"
 OUT_DIR = ROOT / "frontend" / "src" / "lib" / "dream"
 CSV_PATH = ROOT / "dataset" / "ball_by_ball_data.csv"
@@ -80,6 +81,17 @@ IPL_TEAMS = {
     "rps": ("RPS", ["Rising Pune Supergiants", "Rising Pune Supergiant"]),
     "gt": ("GT", ["Gujarat Titans"]), "lsg": ("LSG", ["Lucknow Super Giants"]),
 }
+BBL_TEAMS = {
+    "str": ("STR", ["Adelaide Strikers"]), "hea": ("HEA", ["Brisbane Heat"]),
+    "hur": ("HUR", ["Hobart Hurricanes"]), "ren": ("REN", ["Melbourne Renegades"]),
+    "sta": ("STA", ["Melbourne Stars"]), "sco": ("SCO", ["Perth Scorchers"]),
+    "six": ("SIX", ["Sydney Sixers"]), "thu": ("THU", ["Sydney Thunder"]),
+}
+SA20_TEAMS = {
+    "dsg": ("DSG", ["Durban's Super Giants"]), "jsk": ("JSK", ["Joburg Super Kings"]),
+    "mict": ("MICT", ["MI Cape Town"]), "pr": ("PR", ["Paarl Royals"]),
+    "pc": ("PC", ["Pretoria Capitals"]), "sec": ("SEC", ["Sunrisers Eastern Cape"]),
+}
 WPL_TEAMS = {
     "mi": ("MI", ["Mumbai Indians"]), "dc": ("DC", ["Delhi Capitals"]),
     "rcb": ("RCB", ["Royal Challengers Bangalore", "Royal Challengers Bengaluru"]),
@@ -87,10 +99,14 @@ WPL_TEAMS = {
 }
 
 COMPETITIONS = {
-    "ipl": dict(label="Indian Premier League", short="IPL", fmt="T20", gender="male", kind="club",
-                sources=["ipl_json"], teams=IPL_TEAMS, countries="male"),
+    "ipl": dict(label=LEAGUES["ipl"]["label"], short="IPL", fmt="T20", gender="male", kind="club",
+                sources=["ipl_json"], teams=IPL_TEAMS, countries="male", home=LEAGUES["ipl"]["home"]),
+    "bbl": dict(label=LEAGUES["bbl"]["label"], short="BBL", fmt="T20", gender="male", kind="club",
+                sources=["bbl_json"], teams=BBL_TEAMS, countries="male", home=LEAGUES["bbl"]["home"], cross_year=True),
+    "sa20": dict(label=LEAGUES["sa20"]["label"], short="SA20", fmt="T20", gender="male", kind="club",
+                 sources=["sat_json"], teams=SA20_TEAMS, countries="male", home=LEAGUES["sa20"]["home"], cross_year=True),
     "wpl": dict(label="Women's Premier League", short="WPL", fmt="T20", gender="female", kind="club",
-                sources=["wpl_json"], teams=WPL_TEAMS, countries="female"),
+                sources=["wpl_json"], teams=WPL_TEAMS, countries="female", home="India"),
     "t20i": dict(label="T20 Internationals", short="T20I", fmt="T20", gender="male", kind="national",
                  sources=["t20s_male_json"]),
     "odi": dict(label="One-Day Internationals", short="ODI", fmt="ODI", gender="male", kind="national",
@@ -231,6 +247,10 @@ class Parsed:
             return
         date = info["dates"][0]
         year = int(date[:4])
+        # A December fixture and its January final belong to the same BBL/SA20 season.
+        season = str(info.get("season", ""))
+        if self.spec.get("cross_year") and "/" in season:
+            year = int(season.split("/")[0]) + 1
         for team, key in zip(info["teams"], keys):
             self.team_names[key][year] = team
         registry = info["registry"]["people"]
@@ -594,7 +614,7 @@ def build_players(parsed: Parsed, pids: set[int], career: dict[int, dict], keepe
         country = team_country.get(pid) or country_of.get(hexid)
         if not country and row is not None and isinstance(row["country"], str):
             country = row["country"]
-        entry = {"n": name, "c": country or ("India" if parsed.spec["kind"] == "club" else "")}
+        entry = {"n": name, "c": country or parsed.spec.get("home", "")}
         keeper = pid in keepers or (row is not None and isinstance(row["role"], str) and "keeper" in row["role"].lower())
         entry["r"] = role_of(career[pid], row["role"] if row is not None and isinstance(row["role"], str) else None, keeper, fmt)
         if row is not None:
@@ -740,7 +760,9 @@ def build(cid: str, meta: pd.DataFrame | None = None, parsed: Parsed | None = No
             entries.append([hex_of[row.pid], int(row.apps), int(round(float(position) * 10)) if position is not None and not np.isnan(position) else 0])
         rosters[f"{team}:{year}"] = entries
 
-    captains, _ = dream_captains.captain_counts(cid, players, cards_out, rosters)
+    captains = {}
+    if cid not in ("bbl", "sa20"):
+        captains, _ = dream_captains.captain_counts(cid, players, cards_out, rosters)
     tables = standings(matches, innings, spec["kind"], spec["fmt"])
     reals = real_stats(frame, matches, innings, spec["fmt"])
     finals = matches[matches["stage"] == "Final"].set_index("year")
@@ -754,6 +776,8 @@ def build(cid: str, meta: pd.DataFrame | None = None, parsed: Parsed | None = No
         if spec["kind"] == "club":
             final = finals.loc[year] if year in finals.index else None
             entry["partial"] = final is None
+            if spec.get("cross_year") and final is None:
+                entry["ok"] = False
             if final is not None and final["winner"]:
                 entry["champ"] = final["winner"]
                 entry["runner"] = final["t2"] if final["winner"] == final["t1"] else final["t1"]
@@ -809,6 +833,30 @@ def write(cid: str, data: dict) -> Path:
     return target
 
 
+def add_player_profiles(players: dict) -> None:
+    """Join on Cricsheet IDs, not initials: namesakes can bat with different hands."""
+    register = build_guess_players.load_register()
+    ids = {pid: register[pid] for pid in players if pid in register}
+    profiles = build_guess_players.espn_players(sorted(set(ids.values())))
+    roles = {"Wicketkeeper": "WK", "Batter": "BAT", "Bowler": "BOWL", "All-rounder": "AR"}
+    for pid, athlete in ids.items():
+        profile = profiles.get(athlete)
+        if not profile:
+            continue
+        player = players[pid]
+        if profile.get("name"):
+            player["n"] = profile["name"]
+        hand = build_guess_players.batting_hand(profile.get("bat"))
+        if hand:
+            player["h"] = hand[0]
+        role = build_guess_players.position_role(profile.get("position"))
+        if role and player["r"] != "WK":
+            player["r"] = roles[role]
+        if profile.get("photo") and not player.get("img"):
+            player["img"] = profile["photo"]
+    print(f"  matched {len(profiles)} public profiles for {len(players)} players")
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("competitions", nargs="*", choices=list(COMPETITIONS), help="default: all with sources present")
@@ -816,6 +864,7 @@ def main(argv=None) -> int:
     parser.add_argument("--no-meta", action="store_true", help="skip the optional CSV player metadata")
     args = parser.parse_args(argv)
     wanted = args.competitions or list(COMPETITIONS)
+    needs_captains = bool(set(wanted) - {"wpl", "bbl", "sa20"})
     needed = {name for cid in wanted for name in COMPETITIONS[cid]["sources"]}
     for cid in wanted:
         if COMPETITIONS[cid]["kind"] == "club":
@@ -824,10 +873,10 @@ def main(argv=None) -> int:
         for name in sorted(needed):
             if source_path(name) is None:
                 download(name)
-        if not dream_captains.load():
+        if needs_captains and not dream_captains.load():
             print("fetching captain lists from Wikipedia ...", flush=True)
             dream_captains.fetch()
-    if any(cid != "wpl" for cid in wanted) and not dream_captains.load():
+    if needs_captains and not dream_captains.load():
         print("note: no captain lists (matches captained will be empty); run `python -m src.dream_captains` or add --download")
     meta = None if args.no_meta else load_meta()
     for cid in wanted:
@@ -836,6 +885,8 @@ def main(argv=None) -> int:
             continue
         print(f"building {cid} ...", flush=True)
         data = build(cid, meta)
+        if args.download and cid in ("bbl", "sa20"):
+            add_player_profiles(data["players"])
         target = write(cid, data)
         print(f"  {target.relative_to(ROOT)}  {target.stat().st_size / 1e6:.2f} MB  "
               f"{len(data['players'])} players, {len(data['cards'])} cards, {len(data['seasons'])} seasons")

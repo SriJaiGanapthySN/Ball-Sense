@@ -41,7 +41,7 @@ function loadSetup(model) {
 function formatSummary(model, n) {
   const { schedule, playoff, points } = leagueFormat(model, n);
   const matches = schedule === "ipl10" ? 70 : schedule === "double" ? n * (n - 1) : (n * (n - 1)) / 2;
-  const league = { ipl10: `${matches} league matches (14 each)`, double: `double round robin (${matches} league matches)`, single: `single round robin (${matches} matches)` }[schedule];
+  const league = { ipl10: `${matches} league matches (14 each)`, bbl8: "40 league matches (10 each)", double: `double round robin (${matches} league matches)`, single: `single round robin (${matches} matches)` }[schedule];
   const then = { page: "Qualifier 1, the Eliminator, Qualifier 2 and the Final", elim3: "an Eliminator and the Final", semis: "semi-finals and the Final", final2: "the top two meet in the Final" }[playoff];
   return `${n} teams · ${league}, then ${then}.${playoff === "final2" ? ` WTC points: win ${points.win}, tie ${points.tie}, draw ${points.draw}.` : ""}`;
 }

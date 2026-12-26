@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LayoutGrid, Maximize, Minimize, Play, RotateCcw } from "lucide-react";
 import CricketArena from "./CricketArena.jsx";
+import ArenaScoreStrip from "./ArenaScoreStrip.jsx";
 import IplMatchup from "./IplMatchup.jsx";
 import { defaultMatch, grounds, inningsPlayers, matchTeams } from "../lib/iplGame.js";
 import { applyChaseBall, CHASE_SCENARIOS, createChaseState, nextBowlerLength, resolveChaseBall, SHOT_MODES } from "../lib/chaseGame.js";
@@ -162,116 +163,97 @@ export default function ChaseTab({ active = true }) {
   const runsNeeded = Math.max(0, scenario.target - game.runs);
   const ballsLeft = game.totalBalls - game.balls;
   const wicketsLeft = scenario.wicketLimit - game.wickets;
-  const rrr = ballsLeft > 0 ? ((runsNeeded / ballsLeft) * 6).toFixed(2) : "0.00";
   const callout = !pending && calloutFor(game.lastBall);
-  const over = game.log.slice(0, game.balls % 6 || 6).reverse();
-  const { striker, partner, bowler } = players;
+  const phase = game.finished ? "finished" : "playing";
+  const scoreboard = { innings: 2, batting: "you", target: scenario.target, history: game.log, scores: { you: game } };
 
   return (
     <section className="cc-wrap cc-stage" ref={stage} aria-label="Chase Challenge">
-      <CricketArena
-        chase
-        active={active}
-        phase={game.finished ? "finished" : "playing"}
-        lastBall={pending?.lastBall ?? null}
-        cameraView={cameraView}
-        motion={motion}
-        batting="you"
-        bowlingLength={nextLength}
-        winner={game.finished ? (game.won ? "you" : "computer") : "tie"}
-        ceremony={game.finished && motion ? "victory" : null}
-        players={players}
-        teams={teams}
-        venue={match.venue}
-        scoreboard={{ innings: 2, batting: "you", target: scenario.target, history: game.log, scores: { you: game } }}
-        onPresentationComplete={completeBall}
-      />
-
-      <div className="cc-hud-top">
-        <div className="cc-scorebug" aria-live="polite" style={{ borderLeftColor: teams.you.color }}>
-          <div className="cc-scorebug-main">
-            <strong>{teams.you.code} {game.runs}/{game.wickets}</strong>
-            <span>{formatOvers(game.balls)} / {scenario.totalOvers} ov</span>
-          </div>
-          <div className="cc-scorebug-sub">
-            {game.finished
-              ? (game.won ? `Won by ${wicketsLeft} wkt${wicketsLeft === 1 ? "" : "s"}` : `Short by ${runsNeeded} run${runsNeeded === 1 ? "" : "s"}`)
-              : `Need ${runsNeeded} off ${ballsLeft} · RRR ${rrr}`}
-          </div>
-          <div className="cc-scorebug-sub">vs {teams.computer.code} · Target {scenario.target}</div>
-          {!game.finished && <div className="cc-batters"><b aria-label={`On strike: ${striker.name}`}>{striker.name} * / {hand}HB</b><span aria-label={`Non-striker: ${partner.name}`}>{partner.name} / {partner.hand}HB</span></div>}
-          <div className="cc-over" aria-label="Latest over">
-            {Array.from({ length: 6 }, (_, index) => {
-              const ball = over[index];
-              return <span key={index} className={ball?.wicket ? "out" : ball?.runs >= 4 ? "boundary" : ""}>{ball?.wicket ? "W" : ball?.runs ?? "-"}</span>;
-            })}
-          </div>
-        </div>
-        <div className="cc-pitch-pill">{ground.name} · {tier.toUpperCase()}</div>
-        <div className="cc-bowler-box">
-          <div className="cc-controls-mini" role="group" aria-label="Game controls">
-            <button type="button" className="cc-mini-btn" onClick={launchScenario} title="Restart" aria-label="Restart"><RotateCcw size={16} /></button>
-            <button type="button" className="cc-mini-btn" onClick={() => setGame(null)} title="Scenarios" aria-label="Scenarios"><LayoutGrid size={16} /></button>
-            {document.fullscreenEnabled && (
-              <button type="button" className="cc-mini-btn" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}>
-                {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
-              </button>
-            )}
-          </div>
-          {!game.finished && <div className="cc-bowler-card">
-            <b>{bowler}</b>
-            <small>{pending ? "In play" : "Next delivery"}</small>
-            <strong>{nextLength}</strong>
-          </div>}
-          {notice && <span role="alert">{notice}</span>}
-        </div>
-      </div>
-
-      {callout && !game.finished && (
-        <div className="cc-callout" role="status" key={game.balls}>
-          <h3 className={`cc-callout-title ${callout.cls}`}>{callout.title}</h3>
-          <span className="cc-callout-pill">{formatOvers(game.lastBall.ball)} ov · {game.lastBall.length}</span>
-        </div>
-      )}
-
-      {game.finished ? (
-        <div className="cc-result-modal" role="status">
-          <strong>{game.won ? `${teams.you.code} win the chase!` : `${teams.computer.code} defended!`}</strong>
-          <span>
-            {game.won
-              ? `Reached ${scenario.target} with ${ballsLeft} ball${ballsLeft === 1 ? "" : "s"} and ${wicketsLeft} wicket${wicketsLeft === 1 ? "" : "s"} left.`
-              : `Finished on ${game.runs}/${game.wickets}, ${runsNeeded} run${runsNeeded === 1 ? "" : "s"} short of ${scenario.target}.`}
-          </span>
-          <div className="cc-result-actions">
-            <button type="button" className="cc-shot-btn big" onClick={launchScenario}>Play Again</button>
-            <button type="button" className="cc-shot-btn" onClick={() => setGame(null)}>Change Scenario</button>
-          </div>
-        </div>
-      ) : (
-        <div className="cc-hud-bottom">
+      <div className="cc-field">
+        <CricketArena
+          chase
+          active={active}
+          phase={phase}
+          lastBall={pending?.lastBall ?? null}
+          cameraView={cameraView}
+          motion={motion}
+          batting="you"
+          bowlingLength={nextLength}
+          winner={game.finished ? (game.won ? "you" : "computer") : "tie"}
+          ceremony={game.finished && motion ? "victory" : null}
+          players={players}
+          teams={teams}
+          venue={match.venue}
+          scoreboard={scoreboard}
+          onPresentationComplete={completeBall}
+        />
+        <div className="cc-hud-top">
           <div className="cc-cameras" role="group" aria-label="Camera view">
             {[["director", "Director"], ["pitch", "Pitch"], ["helmet", "Helmet Cam"], ["chase", "Broadcast"]].map(([id, label]) =>
               <button type="button" key={id} className="cc-mini-btn" aria-pressed={cameraView === id} onClick={() => setCameraView(id)}>{label}</button>)}
           </div>
-          <div className="cc-shots" role="group" aria-label="Shot controls">
-            {SHOT_MODES.map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                className={`cc-shot-btn ${mode.id === "loft" ? "big" : ""} ${pending?.lastBall.shot === mode.id ? "playing" : ""}`}
-                disabled={Boolean(pending)}
-                onClick={() => playShot(mode.id)}
-                aria-keyshortcuts={mode.key}
-                title={mode.hint}
-              >
-                <span className="cc-key">{mode.key}</span>
-                {mode.label}
-              </button>
-            ))}
+          <div className="cc-pitch-pill">{ground.name} · {tier.toUpperCase()}</div>
+          <div className="cc-bowler-box">
+            <div className="cc-controls-mini" role="group" aria-label="Game controls">
+              <button type="button" className="cc-mini-btn" onClick={launchScenario} title="Restart" aria-label="Restart"><RotateCcw size={16} /></button>
+              <button type="button" className="cc-mini-btn" onClick={() => setGame(null)} title="Scenarios" aria-label="Scenarios"><LayoutGrid size={16} /></button>
+              {document.fullscreenEnabled && (
+                <button type="button" className="cc-mini-btn" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}>
+                  {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+                </button>
+              )}
+            </div>
+            {!game.finished && <div className="cc-bowler-card">
+              <small>{pending ? "In play" : "Next delivery"}</small>
+              <strong>{nextLength}</strong>
+            </div>}
+            {notice && <span role="alert">{notice}</span>}
           </div>
-          <FieldMap lastBall={game.log.find((ball) => ball.runs > 0)} />
         </div>
-      )}
+
+        {callout && !game.finished && (
+          <div className="cc-callout" role="status" key={game.balls}>
+            <h3 className={`cc-callout-title ${callout.cls}`}>{callout.title}</h3>
+            <span className="cc-callout-pill">{formatOvers(game.lastBall.ball)} ov · {game.lastBall.length}</span>
+          </div>
+        )}
+
+        {game.finished ? (
+          <div className="cc-result-modal" role="status">
+            <strong>{game.won ? `${teams.you.code} win the chase!` : `${teams.computer.code} defended!`}</strong>
+            <span>
+              {game.won
+                ? `Reached ${scenario.target} with ${ballsLeft} ball${ballsLeft === 1 ? "" : "s"} and ${wicketsLeft} wicket${wicketsLeft === 1 ? "" : "s"} left.`
+                : `Finished on ${game.runs}/${game.wickets}, ${runsNeeded} run${runsNeeded === 1 ? "" : "s"} short of ${scenario.target}.`}
+            </span>
+            <div className="cc-result-actions">
+              <button type="button" className="cc-shot-btn big" onClick={launchScenario}>Play Again</button>
+              <button type="button" className="cc-shot-btn" onClick={() => setGame(null)}>Change Scenario</button>
+            </div>
+          </div>
+        ) : (
+          <div className="cc-hud-bottom">
+            <div className="cc-shots" role="group" aria-label="Shot controls">
+              {SHOT_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  className={`cc-shot-btn ${mode.id === "loft" ? "big" : ""} ${pending?.lastBall.shot === mode.id ? "playing" : ""}`}
+                  disabled={Boolean(pending)}
+                  onClick={() => playShot(mode.id)}
+                  aria-keyshortcuts={mode.key}
+                  title={mode.hint}
+                >
+                  <span className="cc-key">{mode.key}</span>
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+            <FieldMap lastBall={game.log.find((ball) => ball.runs > 0)} />
+          </div>
+        )}
+      </div>
+      <ArenaScoreStrip teams={teams} scoreboard={scoreboard} players={players} totalBalls={game.totalBalls} phase={phase} />
     </section>
   );
 }

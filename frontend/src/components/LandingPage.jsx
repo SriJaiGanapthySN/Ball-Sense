@@ -26,13 +26,13 @@ function scoreLine(match) {
 
 const startsAt = (match) => new Date(match.start_time).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** The two feed stories worth leading with: the next international and the latest international result. */
+/** Lead with a live fixture or the next start, alongside the latest league result. */
 export function headlineMatches(matches, now = Date.now()) {
-  const internationals = matches.filter((match) => match.international && match.teams?.length === 2);
+  const fixtures = matches.filter((match) => match.teams?.length === 2);
   const time = (match) => Date.parse(match.start_time || match.date || "") || 0;
-  const live = internationals.find((match) => matchState(match) === "live");
-  const next = internationals.filter((match) => matchState(match) === "upcoming" && time(match) >= now - 3_600_000).sort((a, b) => time(a) - time(b))[0];
-  const result = internationals.filter((match) => matchState(match) === "finished").sort((a, b) => time(b) - time(a))[0];
+  const live = fixtures.find((match) => matchState(match) === "live");
+  const next = fixtures.filter((match) => matchState(match) === "upcoming" && time(match) >= now - 3_600_000).sort((a, b) => time(a) - time(b))[0];
+  const result = fixtures.filter((match) => matchState(match) === "finished").sort((a, b) => time(b) - time(a))[0];
   return { lead: live || next || null, result: result || null };
 }
 
@@ -41,7 +41,7 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
   const { lead, result } = headlineMatches(matches);
   const today = new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const count = (state) => (live.feed ? matches.filter((match) => matchState(match) === state).length : null);
-  const stats = [["Live now", count("live")], ["Fixtures", count("upcoming")], ["Results", count("finished")], ["Internationals", live.feed ? matches.filter((match) => match.international).length : null]];
+  const stats = [["Live now", count("live")], ["Fixtures", count("upcoming")], ["Results", count("finished")], ["Total matches", live.feed ? matches.length : null]];
 
   return (
     <div className="overview-page home">
@@ -49,8 +49,8 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
         <img className="home-lead-photo" src="/cricket-ground.jpg" alt="" />
         <div className="home-lead-copy">
           <span className="kicker">{today}</span>
-          <h2>{live.feed ? <><em>{matches.length}</em> matches.</> : <><em>Every</em> match.</>}<br />Every ground.</h2>
-          <p>Scores and full scorecards from internationals to the domestic circuit, alongside the numbers, the models and a few games to fill the rain delays.</p>
+          <h2><em>Three</em> leagues.<br />One scoreboard.</h2>
+          <p>Follow the IPL, Big Bash League and SA20 with live scores, ball-by-ball commentary and full scorecards.</p>
           <div className="hero-actions">
             <button className="pill-button primary" onClick={() => onNavigate("live")}><Radio size={16} />Match centre</button>
             <button className="pill-button" onClick={() => onNavigate("guess")}>Today's puzzle<ArrowRight size={16} /></button>
@@ -58,7 +58,7 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
         </div>
         {lead && (
           <button className="home-lead-match" onClick={() => onOpenMatch(lead)}>
-            <span className="kicker">{matchState(lead) === "live" ? "Live now" : "Next international"}</span>
+            <span className="kicker">{matchState(lead) === "live" ? "Live now" : "Next match"} / {lead.series}</span>
             <strong>{lead.name}</strong>
             <small>{[lead.description, matchState(lead) === "live" ? scoreLine(lead) : startsAt(lead), lead.venue].filter(Boolean).join(" / ")}</small>
             <ArrowUpRight className="home-lead-arrow" size={20} aria-hidden="true" />
@@ -78,7 +78,7 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
             <span>{scoreLine(result)}</span>
             <small>{[result.description, result.series].filter(Boolean).join(" / ")}</small>
           </button>
-        ) : <p className="home-today-note">Results land here as internationals finish.</p>}
+        ) : <p className="home-today-note">Results appear here when a league match finishes.</p>}
       </aside>
 
       <section className="home-board">

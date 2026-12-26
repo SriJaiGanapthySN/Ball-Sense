@@ -16,7 +16,7 @@ export function tickerMatches(matches, limit = 18) {
     .filter((match) => match.teams?.length === 2)
     .map((match) => ({ match, state: matchState(match), time: Date.parse(match.start_time || match.date || "") || 0 }))
     .filter(({ state, time }) => state === "live" || (state === "finished" && now - time < 3 * 86_400_000) || (state === "upcoming" && time - now < 2 * 86_400_000))
-    .sort((a, b) => RANK[a.state] - RANK[b.state] || (b.match.international - a.match.international) || (a.state === "finished" ? b.time - a.time : a.time - b.time))
+    .sort((a, b) => RANK[a.state] - RANK[b.state] || (a.state === "finished" ? b.time - a.time : a.time - b.time))
     .slice(0, limit)
     .map(({ match }) => match);
 }

@@ -8,8 +8,31 @@ import { BATTER_HOME, NON_STRIKER_HOME, deliveryBattingEnds, strikerIndexForDeli
 import { DISMISSALS, FIELD_POSITIONS, CATCH_POSITIONS, KEEPER_INDEX, CHEER_MS, TEAM_COLORS, FIELDER_SPEED, CHEER_STAGE_CENTRES, CEREMONY_ORIGIN, inCheerStageBay, shotPlan, chaseFrame, handshakeLineFrame, awardFrame, cheeringTeam, presentationDuration, matchSummary, tossFrame, dismissalFrame, outcomeDuration, runningFrame, samplePresentation } from "./cricketPresentation.js";
 import { opponentPlan, sampleOpponent, training } from "./cricketOpponent.js";
 import { formatOvers, handCricketMachine, handMatchInsights, handInningsLimits, initialHandContext, oversToBalls, SCENARIO_PRESETS, scenarioFromMatch, simulateChase, validateScenario } from "./cricketGames.js";
-import { defaultMatch, handPlayers, handSelection, inningsPlayers, IPL, matchTeams, selectHandPlayers } from "./iplGame.js";
+import { arenaPlayers, arenaTeams, defaultMatch, franchises, handPlayers, handSelection, inningsPlayers, IPL, matchTeams, selectHandPlayers } from "./iplGame.js";
 import { chasePlayback, cheerPose, cheerProgress } from "./cricketPresentation.js";
+
+test("each league can field complete, named XIs without adding teams to the IPL auction", () => {
+  for (const [league, count] of [["ipl", 10], ["bbl", 8], ["sa20", 6]]) {
+    const clubs = Object.values(arenaTeams).filter((team) => team.league === league);
+    assert.equal(clubs.length, count);
+    const used = new Set();
+    for (const club of clubs) {
+      assert.equal(club.xi.length, 11);
+      assert.equal(new Set(club.bowlers).size, 5);
+      assert.ok(club.bowlers.every((id) => club.xi.includes(id)));
+      for (const id of club.xi) {
+        assert.ok(!used.has(id), `${club.name}: duplicate player ${id}`);
+        used.add(id);
+        assert.ok(arenaPlayers[id].name && ["L", "R"].includes(arenaPlayers[id].hand));
+      }
+    }
+    const teams = matchTeams({ you: clubs[0].id, computer: clubs[1].id });
+    const card = inningsPlayers(teams.you, teams.computer, []);
+    assert.equal(card.striker.pid, teams.you.xi[0]);
+    assert.equal(card.bowlerId, teams.computer.bowlers[0]);
+  }
+  assert.deepEqual(Object.keys(franchises), Object.keys(IPL.teams));
+});
 
 test("named batters rotate for singles and overs but not the counted no-ball, then reset each innings and Super Over", () => {
   const teams = matchTeams(defaultMatch);
@@ -26,10 +49,20 @@ test("named batters rotate for singles and overs but not the counted no-ball, th
   assert.equal(end.partner.name, IPL.players[teams.you.xi[2]].name);
   assert.deepEqual(end.batters.map((p) => p.runs), [1, 6, 4]);
   assert.deepEqual(end.bowlers[0], { name: opening.bowler, balls: 6, runs: 12, wickets: 0 });
+  assert.deepEqual(end.over.map((ball) => ball.runs), [1, 5, 2, 0, 2, 2]);
   assert.notEqual(end.bowler, opening.bowler);
   assert.notEqual(read("computer").striker.name, opening.striker.name);
   assert.deepEqual(read("you", 1), opening);
   assert.equal(strikerIndexForDelivery(context), 0);
+});
+
+test("the score strip retains a completed chase over until the next delivery", () => {
+  const { you, computer } = matchTeams({ you: "sco", computer: "hea" });
+  const deliveries = Array.from({ length: 7 }, (_, i) => ({ ball: 109 + i, runs: 1, batRuns: 1 }));
+  const read = (n) => inningsPlayers(you, computer, deliveries.slice(0, n), { startBalls: 108 }).over;
+  assert.deepEqual(read(0), []);
+  assert.deepEqual(read(6).map((ball) => ball.ball), [109, 110, 111, 112, 113, 114]);
+  assert.deepEqual(read(7).map((ball) => ball.ball), [115]);
 });
 
 test("custom openers, replacements and over bowlers stay on the right round's scorecard", () => {

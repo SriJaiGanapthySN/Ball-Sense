@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { buildModel } from "../src/lib/dreamModel.js";
 import { isBatter, rulesFor, usualXI } from "../src/lib/dreamRules.js";
 
-const model = buildModel(JSON.parse(readFileSync(new URL("../src/lib/dream/ipl.json", import.meta.url), "utf8")));
+const loadLeague = (id) => buildModel(JSON.parse(readFileSync(new URL(`../src/lib/dream/${id}.json`, import.meta.url), "utf8")));
+const model = loadLeague("ipl");
 const year = 2026;
 // Cricsheet's match XIs include players outside the 16 most-used players exported by Dream XI.
 // These are their most recent IPL teams in the 2024-26 archive, keyed by Cricsheet ID.
@@ -53,17 +54,22 @@ function commonName({ name, full }) {
   return name.replace(/^[A-Z]+ /, `${full.split(/\s/)[0]} `);
 }
 
-const teams = {};
-const starters = new Set();
-for (const key of model.season(year).teams) {
-  const xi = usualXI(model, key, year, rulesFor(model));
-  const bowlers = xi.filter((card) => card.level).sort((a, b) => b.ballsBowl - a.ballsBowl).slice(0, 5);
-  xi.forEach((card) => starters.add(card.pid));
-  teams[key] = {
-    name: model.teamName(key, year), code: model.teamCode(key),
-    xi: xi.map((card) => card.pid), bowlers: bowlers.map((card) => card.pid),
-  };
+function teamSheets(league) {
+  const teams = {};
+  for (const key of league.season(year).teams) {
+    const xi = usualXI(league, key, year, rulesFor(league));
+    const bowlers = xi.filter((card) => card.level).sort((a, b) => b.ballsBowl - a.ballsBowl).slice(0, 5);
+    if (xi.length !== 11 || bowlers.length !== 5) throw new Error(`Incomplete XI for ${key} ${year}`);
+    teams[key] = {
+      name: league.teamName(key, year), code: league.teamCode(key),
+      xi: xi.map((card) => card.pid), bowlers: bowlers.map((card) => card.pid),
+    };
+  }
+  return teams;
 }
+
+const teams = teamSheets(model);
+const starters = new Set(Object.values(teams).flatMap((team) => team.xi));
 
 // A single card per person. Every possible combination of these slots meets Dream XI's role and overs rules.
 const latest = new Map();
@@ -90,5 +96,19 @@ for (const [pid, card] of latest) {
     : pid === "12314277" ? null : card.player.img;
   players[pid] = { name, country, year: card.year, slot, rating, former, role: card.player.role, hand, img };
 }
-const out = new URL("../../data/ipl_game.json", import.meta.url);
-writeFileSync(out, `${JSON.stringify({ year, teams, players })}\n`);
+// Keep the auction's ten teams and eligible player pool separate from other playable clubs.
+const arena = { year, teams: {}, players: {} };
+for (const id of ["bbl", "sa20"]) {
+  const league = loadLeague(id);
+  for (const [key, team] of Object.entries(teamSheets(league))) {
+    if (teams[key] || arena.teams[key]) throw new Error(`Duplicate franchise ID: ${key}`);
+    arena.teams[key] = { ...team, league: id };
+    for (const pid of team.xi) {
+      const { name, role, hand, img } = league.players[pid];
+      if (!["L", "R"].includes(hand)) throw new Error(`Check ${name}'s hand in ${id}. Rebuild profiles with --download.`);
+      if (!players[pid]) arena.players[pid] = { name, role, hand, img };
+    }
+  }
+}
+writeFileSync(new URL("../../data/ipl_game.json", import.meta.url), `${JSON.stringify({ year, teams, players })}\n`);
+writeFileSync(new URL("../../data/league_rosters.json", import.meta.url), `${JSON.stringify(arena)}\n`);

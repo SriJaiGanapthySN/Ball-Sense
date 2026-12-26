@@ -7,7 +7,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
-IPL = json.loads((Path(__file__).resolve().parents[1] / "data" / "ipl_game.json").read_text(encoding="utf-8"))
+DATA = Path(__file__).resolve().parents[1] / "data"
+IPL = json.loads((DATA / "ipl_game.json").read_text(encoding="utf-8"))
+ARENA_TEAMS = {
+    **{key: {**team, "league": "ipl"} for key, team in IPL["teams"].items()},
+    **json.loads((DATA / "league_rosters.json").read_text(encoding="utf-8"))["teams"],
+}
 ROOM_SECONDS = 900
 RECONNECT_SECONDS = 60
 

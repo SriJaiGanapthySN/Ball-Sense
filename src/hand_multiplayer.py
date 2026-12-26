@@ -2,7 +2,7 @@ import copy
 import secrets
 import time
 import uuid
-from src.game_room import GameRoom, IPL, MatchError, Player, RECONNECT_SECONDS
+from src.game_room import ARENA_TEAMS, GameRoom, MatchError, Player, RECONNECT_SECONDS
 
 
 SIDES = ("you", "computer")
@@ -38,8 +38,9 @@ class Room(GameRoom):
             raise MatchError("Choose 1, 2, or 5 overs.")
         if type(wicket_limit) is not int or wicket_limit not in (1, 3, 5):
             raise MatchError("Choose 1, 3, or 5 wickets.")
-        if you not in IPL["teams"] or computer not in IPL["teams"] or you == computer:
-            raise MatchError("Choose two different IPL franchises.")
+        if (you not in ARENA_TEAMS or computer not in ARENA_TEAMS or you == computer
+                or ARENA_TEAMS[you]["league"] != ARENA_TEAMS[computer]["league"]):
+            raise MatchError("Choose two different franchises from the same league.")
         if venue not in VENUES:
             raise MatchError("Choose an available stadium.")
         super().__init__(code, "you", name, now)
@@ -97,7 +98,7 @@ class Room(GameRoom):
         score = context["scores"][batting]
         key = f"{context['superOver']}:{batting}"
         lineup = context["lineups"].setdefault(key, {"batters": [], "bowlers": []})
-        team = IPL["teams"][self.setup[side]]
+        team = ARENA_TEAMS[self.setup[side]]
         if side == batting:
             used = lineup["batters"]
             return used, 2 + score["wickets"] - len(used), [pid for pid in team["xi"] if pid not in used]

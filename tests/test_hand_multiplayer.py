@@ -2,13 +2,13 @@ import json
 import unittest
 from unittest.mock import patch
 
-from src.game_room import IPL
+from src.game_room import ARENA_TEAMS, IPL
 from src.hand_multiplayer import MatchError, Room, innings_limits
 
 
 class HandMultiplayerTests(unittest.TestCase):
-    def make_room(self, overs=1, wickets=1):
-        room = Room("ABC234", "Host", overs, wickets, now=100)
+    def make_room(self, overs=1, wickets=1, **setup):
+        room = Room("ABC234", "Host", overs, wickets, now=100, **setup)
         room.join("Guest", now=100)
         room.connect("you", True, 100)
         room.connect("computer", True, 100)
@@ -48,6 +48,19 @@ class HandMultiplayerTests(unittest.TestCase):
         self.both_ready(room)
         self.ball(room, 1, 1)
         self.both_ready(room)
+
+    def test_two_clubs_in_one_league_share_their_actual_player_options(self):
+        for home, away in (("six", "sco"), ("mict", "sec")):
+            room = self.make_room(you=home, computer=away)
+            self.start(room)
+            self.assertEqual(room.snapshot("computer")["setup"]["you"], home)
+            self.assertEqual(room.selection("you")[2], ARENA_TEAMS[home]["xi"])
+            self.assertEqual(room.selection("computer")[2], ARENA_TEAMS[away]["bowlers"])
+            with self.assertRaises(MatchError):
+                self.action(room, "you", "LINEUP", ids=ARENA_TEAMS[away]["xi"][:2])
+        for home, away in (("mi", "six"), ("sco", "dsg"), ("pr", "pr"), ("unknown", "csk")):
+            with self.assertRaises(MatchError):
+                self.make_room(you=home, computer=away)
 
     def test_picks_and_tokens_stay_private_until_both_commit(self):
         room = self.make_room()

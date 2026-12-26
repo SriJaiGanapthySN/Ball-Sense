@@ -25,25 +25,14 @@
   width: 100%;
   min-width: 0;
 }
-.cc-picker .ipl-matchup > :nth-child(3), .ipl-matchup details, .room-fields .ipl-matchup { grid-column: 1 / -1; }
-.hand-score > span { flex-wrap: wrap; overflow-wrap: anywhere; }
+.league-switch, .cc-picker .ipl-matchup > label:last-of-type, .ipl-matchup details, .room-fields .ipl-matchup { grid-column: 1 / -1; }
+.league-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; gap: 4px; border-radius: 10px; background: #06121c; }
+.league-switch button { border: 0; border-radius: 7px; min-height: 38px; font: 700 14px var(--font-body); color: #bed1df; background: transparent; cursor: pointer; }
+.league-switch button:hover { background: #193345; }
+.league-switch button[aria-pressed="true"] { color: #0a1723; background: var(--gold, var(--accent)); }
 .room-fields .ipl-matchup { margin: 0; }
 .ipl-matchup summary { cursor: pointer; display: list-item; color: #9bddce; }
 .ipl-matchup details p { font: 400 12px/1.6 var(--font-body); color: #d5e3e8; margin: 8px 0; }
-.ipl-at-crease {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 10px clamp(10px, 2vw, 24px);
-  background: #0d1c25;
-  color: #a9c4d4;
-  font-size: 11px;
-  line-height: 1.45;
-}
-.ipl-at-crease b { display: block; font-size: 13px; color: #fff; }
-.ipl-at-crease span:first-child b { color: #9befd0; }
-.ipl-at-crease span:last-child { text-align: right; }
-.ipl-at-crease span:last-child b { color: #ffdb7a; }
 .hand-arena:has(.cricket-scene[data-cheering="you"], .cricket-scene[data-cheering="computer"]) :is(.hand-duel, .arena-heading) { visibility: hidden; }
 .hand-main .hand-arena[hidden], .hand-main .hand-controls[hidden] { display: none; }
 .ipl-team-sheet, .ipl-selection {

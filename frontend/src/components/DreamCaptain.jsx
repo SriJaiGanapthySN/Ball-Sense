@@ -5,7 +5,6 @@ import { ROLE_LABEL } from "../lib/dreamFormat.js";
 import { Avatar, Flag, Rating, tierOf } from "./DreamPrimitives.jsx";
 import "./DreamDraft.css";
 
-const UNIT = { ipl: "IPL matches", wpl: "WPL matches", t20i: "T20Is", odi: "ODIs", test: "Tests" };
 const rated = (card, side) => (card.qualified[side] ? card.rating[side] : "-");
 
 export default function DreamCaptain({ model, xi, draft, setDraft, played, onNext, onBack, onNew }) {
@@ -13,7 +12,8 @@ export default function DreamCaptain({ model, xi, draft, setDraft, played, onNex
   const ranked = isComplete(draft) ? captainCandidates(model, xi) : [];
   // The suggested captain is pre-selected, so a newcomer can carry straight on; any other pick overrides it.
   const choice = ranked.find((entry) => entry.card.pid === (picked ?? draft.captain)) || ranked.find((entry) => entry.suggested) || null;
-  const unit = UNIT[model.id];
+  const unit = `${model.short} matches`;
+  const hasRecords = Object.keys(model.data.captains).length > 0;
 
   if (!ranked.length) {
     return (
@@ -37,7 +37,7 @@ export default function DreamCaptain({ model, xi, draft, setDraft, played, onNex
     <section className="dr-panel dr-cp" aria-labelledby="dr-cp-title">
       <div className="dr-panel-head">
         <h3 id="dr-cp-title">{played ? "Your captain" : "Choose your captain"}</h3>
-        <span className="dr-sub">{most.matches ? `${most.card.player.name} has led a side in ${most.matches} ${unit}, the most in your XI` : "Nobody in this XI has captained before: the best-rated player is suggested"}</span>
+        <span className="dr-sub">{most.matches ? `${most.card.player.name} has led a side in ${most.matches} ${unit}, the most in your XI` : "No captaincy records for this XI. The highest-rated player is suggested."}</span>
       </div>
       <fieldset className="dr-cp-fieldset" disabled={played}>
         <legend className="dr-vh">Captain</legend>
@@ -56,11 +56,11 @@ export default function DreamCaptain({ model, xi, draft, setDraft, played, onNex
                     <span className="dr-cp-name">{player.name}</span>
                     <span className="dr-cp-role">{model.kind === "national" ? null : <Flag country={player.country} size={14} />}{ROLE_LABEL[player.role]} · {card.year}</span>
                     <span className="dr-cp-rating"><Rating value={card.rating.ovr} /><small>BAT {rated(card, "bat")} · BOWL {rated(card, "bowl")}</small></span>
-                    <span className="dr-cp-led">
+                    {hasRecords && <span className="dr-cp-led">
                       <b>{matches}</b>
                       <small>{matches ? `${unit} as captain` : "Never captained"}</small>
                       <span className="dr-cp-bar" aria-hidden="true"><span style={{ width: `${(matches / top) * 100}%` }} /></span>
-                    </span>
+                    </span>}
                   </span>
                 </label>
               </li>
@@ -81,7 +81,7 @@ export default function DreamCaptain({ model, xi, draft, setDraft, played, onNex
           )}
         </div>
       </div>
-      <p className="data-footnote">The captain is named on every scorecard and in the season story; results come from the players' ratings, not from who leads. Records are matches as captain from Wikipedia's captain lists{model.id === "wpl" ? " (counted from the captain's matches for her franchise in 2023-26)" : ""}, so they can include matches before this data begins.</p>
+      <p className="data-footnote">The captain is named on every scorecard and in the season story; results come from the players' ratings, not from who leads. {hasRecords && "Captaincy records come from Wikipedia's captain lists."}</p>
     </section>
   );
 }

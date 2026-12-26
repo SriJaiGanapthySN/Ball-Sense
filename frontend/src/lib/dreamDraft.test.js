@@ -8,7 +8,7 @@ import { loadFixture } from "./dreamFixtures.js";
 import { makeRng } from "./dreamMatch.js";
 import { validateXI } from "./dreamRules.js";
 
-const COMPETITIONS = ["ipl", "wpl", "t20i", "odi", "test"];
+const COMPETITIONS = ["ipl", "bbl", "sa20", "wpl", "t20i", "odi", "test"];
 
 test("every spin lands on a full squad, and the pool has no repeats", () => {
   for (const id of COMPETITIONS) {

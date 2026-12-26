@@ -145,7 +145,7 @@ with tab_predict:
 
 # ---------------------------------------------------------------- Live tab
 with tab_live:
-    st.caption(f"Current, recent and upcoming matches from {live_scores.SOURCE}, with a historical series estimate.")
+    st.caption(f"IPL, BBL and SA20 fixtures, scores and results from {live_scores.SOURCE}.")
     if st.button("Fetch current matches"):
         try:
             matches = live_scores.get_current_matches_feed()["matches"]
@@ -156,18 +156,9 @@ with tab_live:
         if not matches:
             st.info("No current matches right now.")
 
-        model = st.session_state.get("series_model") or load_or_train()
-        formats = {"t20": "T20I", "odi": "ODI", "test": "Test"}
         for match in matches:
-            teams = match["teams"]
             with st.container(border=True):
                 st.markdown(f'<div class="match-card"><h4>{html.escape(match["name"])}</h4></div>', unsafe_allow_html=True)
                 st.caption(" | ".join(part for part in (match.get("series"), match.get("description"), match.get("status")) if part))
                 for innings in match["score"]:
                     st.write(f"{innings['inning']}: **{innings['r']}/{innings['w']}** ({innings['o']} ov)")
-                fmt = formats.get(match.get("match_type") or "")
-                if match.get("international") and fmt and len(teams) == 2:
-                    known_teams = set(model.teams_by_format.get(fmt, []))
-                    if teams[0] in known_teams and teams[1] in known_teams:
-                        prob = model.predict_proba(teams[0], teams[1], fmt, neutral=True)
-                        st.write(f"Historical series estimate: **{teams[0]}** win probability = {prob:.1%}")

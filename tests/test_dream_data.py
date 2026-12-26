@@ -50,6 +50,12 @@ class ParsingTests(unittest.TestCase):
         parsed = parsed_from([match([[ball()]], date="2010-03-12", season="2009/10"), match([[ball()]], date="2008-04-20", season="2007/08")])
         self.assertEqual([m["year"] for m in parsed.matches], [2010, 2008])
 
+    def test_december_and_january_share_the_season_ending_year(self):
+        for cid, teams in [("bbl", ("Sydney Sixers", "Brisbane Heat")), ("sa20", ("MI Cape Town", "Paarl Royals"))]:
+            parsed = parsed_from([match([[ball()]], teams=teams, date=date, season="2025/26")
+                                  for date in ("2025-12-26", "2026-01-04")], cid)
+            self.assertEqual([m["year"] for m in parsed.matches], [2026, 2026])
+
     def test_franchise_renames_merge_and_unknown_teams_are_rejected(self):
         parsed = parsed_from([match([[ball()]], teams=("Delhi Daredevils", "Rising Pune Supergiants")),
                               match([[ball()]], teams=("Delhi Capitals", "Rising Pune Supergiant"), date="2019-04-01")])

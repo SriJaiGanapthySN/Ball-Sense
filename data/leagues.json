@@ -1,0 +1,5 @@
+{
+  "ipl": { "label": "Indian Premier League", "home": "India", "maxOverseas": 4 },
+  "bbl": { "label": "Big Bash League", "home": "Australia", "maxOverseas": 3 },
+  "sa20": { "label": "SA20", "home": "South Africa", "maxOverseas": 4 }
+}

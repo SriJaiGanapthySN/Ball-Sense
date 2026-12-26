@@ -97,11 +97,11 @@ export default function DreamTab() {
         <span className="simulation-tag">SIMULATION / NOT A FORECAST</span>
       </header>
 
-      <span className="dr-label">Competition</span>
-      <div className="dr-competitions" role="radiogroup" aria-label="Competition">
+      <span className="dr-label">League</span>
+      <div className="dr-competitions" role="radiogroup" aria-label="League">
         {COMPETITIONS.map((item) => (
           <button key={item.id} role="radio" aria-checked={competition === item.id} className={`dr-comp ${competition === item.id ? "active" : ""}`} onClick={() => choose(item.id)}>
-            <strong>{item.short}</strong><span>{item.format}{item.gender === "female" ? " · Women" : " · Men"}</span>
+            <strong>{item.short}</strong><span>{item.home}</span>
           </button>
         ))}
       </div>
@@ -157,7 +157,7 @@ export default function DreamTab() {
       </div>
       <details className="dr-about">
         <summary>About the data</summary>
-      <p className="data-footnote">{meta.label}. {meta.blurb}{model ? ` / ${model.data.source.matches.toLocaleString()} matches to ${model.data.source.to.slice(0, 4)} (Cricsheet).` : ""} Ratings are computed from ball-by-ball data (Cricsheet, ODC-BY licence). Opponents are the real sides of the season you pick, each using its most-used XI. Matches abandoned without a ball bowled are not in the data, and Afghanistan's matches are withheld by Cricsheet. Simulations are model-based, not predictions.</p>
+        <p className="data-footnote">{meta.label}{model ? ` / ${model.data.source.matches.toLocaleString()} matches through ${model.data.source.to}` : ""}. {competition !== "ipl" && "Seasons are labelled by their finishing year. "}Ratings use Cricsheet ball-by-ball data (ODC-BY). Opponents use representative XIs from the season you pick. Matches abandoned without a ball bowled are not included. Simulations are not predictions.</p>
       </details>
     </section>
   );

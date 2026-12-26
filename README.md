@@ -16,10 +16,9 @@
 Ballsense goes beyond static stat tables by combining data science, live data, and real-time 3D web graphics into a single responsive application:
 
 ### 1. Live Match Centre
-* **Every competition, no API key**: Every match from 7 days ago to 14 days ahead (typically 400-600 matches) from ESPN's public cricket feed (the data behind ESPNcricinfo), covering internationals, franchise leagues, women's and domestic cricket. There is no daily quota, so the feed refreshes every minute.
-* **Browse by day and series**: A day strip (centred on today, with match counts), sections for live matches, fixtures soonest-first and results latest-first, plus series, format, competition and status filters.
+* **IPL, BBL and SA20 only**: Overview, Live Matches and the ticker share one feed for the Indian Premier League, Big Bash League and SA20. It covers 7 days back to 14 days ahead and refreshes every minute. An off-season league can have no fixtures in this window.
+* **Browse by day and league**: Filter by league or match status, or search by team, venue, league name or abbreviation. Live matches come first, followed by upcoming fixtures and recent results.
 * **Full scorecards**: Open any started match for the toss, series notes, officials and innings cards. An open live match checks for new deliveries and scores every 3 seconds while visible, refreshes immediately on return and stops at the result. The fixture card and ticker follow that match. Actual delivery latency depends on the provider.
-* **Smart filters**: Filter by status, format (T20I, ODI, Test, Twenty20, List A, First-class...), international vs domestic, and search teams, series or venues. Team logos come from the feed, with national flags and initials as fallbacks.
 * **Shared server cache**: The 22-day fixture list refreshes separately, every minute. Older results and later fixtures are cached for 15 minutes. Open live matches use a shared two-second detail cache and recheck the newest commentary page, reusing the previous full page. If commentary drops out, the last available deliveries stay visible with a delay notice.
 
 ### 2. What-If Scenario Lab (10,000 Matched Monte Carlo Simulations)
@@ -31,7 +30,8 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 ### 3. Nightfall 3D Stadium & Adaptive Hand Cricket Engine
 * **Interactive 3D Arena**: A procedural floodlit stadium built with Three.js featuring instanced crowd animation, dynamic floodlight shadows, realistic player rigs, overarm bowling actions, and directional shot gaps.
 * **Detailed Player Avatars**: Hand Cricket and Chase Challenge share articulated cricketers, panelled kits, helmet grilles, gloves, shaped pads and a willow bat with a flat face, sculpted spine and wrapped grip. These are procedural game characters, not photorealistic scans or player likenesses.
-* **IPL matchups**: Choose any two of the ten franchises and play at Wankhede, Eden Gardens, Chepauk, M. Chinnaswamy, Narendra Modi Stadium or HPCA Stadium. These are stylised grounds, with different stands, skylines and colours. The games show common names from representative 2026 XIs, not live selections. The striker, partner and bowler change as play progresses. Hand Cricket's AI profiles are separate from the playing XIs.
+* **League matchups**: Choose two different franchises from the same league: IPL (10 teams), BBL (8) or SA20 (6). Play at Wankhede, Eden Gardens, Chepauk, M. Chinnaswamy, Narendra Modi Stadium or HPCA Stadium. The games use representative XIs from seasons ending in 2026, not live selections. Hand Cricket's AI profiles are separate from the playing XIs.
+* **Broadcast score strip**: Chase Challenge and both Hand Cricket modes show the batting side, runs/wickets, overs, batters, bowler, latest over and required or current rate below the pitch. Chase batter figures count deliveries played in the scenario. Hand Cricket keeps the detailed innings and Super Over cards below the controls.
 * **Celebrations**: Both games cut to a team-colour stage on boundaries and wickets. Four performers alternate punches, jump and land in formation. The Hand Cricket boundary routine begins after the umpire's signal.
 * **Chase Challenge**: Choose one of nine T20 finishes on Easy, Medium or Hard. Use Director, Pitch, Helmet Cam or Broadcast. The stance, swing and helmet view follow the current batter's left or right hand. Pick a shot with the buttons or keys **1** Defend, **2** Rotate, **3** Attack, **4** Go Big, **5** Leave. The blue ring marks the bounce (none for a full toss). The score and next delivery update after the play, and the field map shows the last scoring shot. Reduced motion and the non-3D fallback skip the animation.
 * **Private Online Duels**: Two-player rooms with invite codes and links, server-controlled toss and scoring, hidden locked picks, reconnect support, turn deadlines, and mutually accepted rematches. Solo mode and its saved record remain separate.
@@ -46,13 +46,13 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 * **Key edges**: Every comparison lists who leads on runs, average, strike rate, hundreds, wickets, economy and bowling average in each format, computed directly from the stats (bowling rate edges require wickets from both players).
 * **In-Browser Comparison Storage**: Saves head-to-head player comparison snapshots locally using `localStorage`, so re-opening a saved matchup is instant.
 
-### 6. Dream XI Season Sim (IPL, WPL, T20I, ODI and Test)
-* **Every player, every stat**: Browse the IPL (2008-2026), the Women's Premier League (2023-2026) and men's T20I, ODI and Test cricket (2003 onwards) with 1-99 BAT, BOWL and OVR ratings, traits, season-by-season and career batting, bowling and fielding lines, and phase splits.
+### 6. Dream XI Season Sim (IPL, BBL and SA20)
+* **League data**: Browse the IPL (2008 onwards), BBL (2011/12 onwards) and SA20 (2022/23 onwards) with 1-99 BAT, BOWL and OVR ratings, traits, season-by-season and career statistics. A season spanning two calendar years is labelled by its finishing year. Unfinished BBL and SA20 seasons are available for stats, not for drafting or simulation.
 * **Spin and draft**: The draft spins by itself: a reel of team-seasons slides past and stops on a random team and year, then deals out that side's 15 most-used players with their ratings for that season (and how the real side finished). Take one and the next spin starts on its own; after eleven you have an XI. A pick is final. Picks that would leave you without a keeper, six batters or enough bowling overs (or over the overseas limit in the leagues) are locked, so every draft can be completed. You can reorder the batting order before the season.
 * **One team, one season**: A team plays a single season. Once it has, the XI is frozen and the only way on is a fresh draft from scratch (there is no replaying or saving the same XI). Name your team from the Your XI panel or the season setup before the season (a blank name plays as "My XI"); the name is the one thing kept for your next draft.
-* **Pick your captain**: See each player's rating and how many matches they have captained (from Wikipedia's captain lists), with the most experienced captain suggested. The captain is named on every scorecard and in the season story; results come from the ratings, not from who leads.
-* **Ball-by-ball season engine**: A Web Worker plays every delivery (extras, run-outs, per-phase bowling plans). Tests have follow-ons, declarations, new-ball and fourth-innings effects, and draws. Each season's engine is calibrated so the real sides replay that season's run rates and wicket rates.
-* **Seasons with the full trimmings**: Fixtures, real playoff formats (IPL Qualifier/Eliminator, WPL eliminator, international semi-finals, a Test final), full scorecards with fall of wickets, awards, records and your players' season lines. Run up to 1,000 seasons for title odds with 95% Wilson intervals.
+* **Pick your captain**: The most experienced captain is suggested when IPL captaincy records are available. BBL and SA20 use the highest-rated player instead. Results come from ratings, not from who leads.
+* **Ball-by-ball season engine**: A Web Worker plays every delivery, including extras, run-outs and phase-specific bowling plans. Each season's engine is calibrated to that season's scoring and wicket rates.
+* **Fixtures and playoffs**: The current formats simulate 70 IPL, 40 BBL or 30 SA20 league fixtures followed by a four-match playoff. All three use a common two-point win system in the simulator. Follow scorecards, awards and records or run up to 1,000 seasons for title odds.
 * **Everything is optional**: Pick any competition, or just explore the stats without ever drafting an XI. Data comes from [Cricsheet](https://cricsheet.org) ball-by-ball files (ODC-BY licence), built offline into compact JSON; captaincy records come from Wikipedia's captain lists (CC BY-SA).
 
 ---
@@ -69,10 +69,10 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 | **What If Lab** | **Monte Carlo Chase Lab** | 10,000 matched simulations, interactive scenario controls, user prediction challenges, and score progression charts. |
 | **Hand Cricket** | **3D Nightfall Arena** | XState rules engine, 3D stadium graphics, adaptive opponent, camera modes, cheer squads, and ceremony cutscenes. |
 | **Chase Challenge** | **3D T20 finishes** | Nine scenarios, five shot choices, a batter's-eye camera, an end-on broadcast camera and full-screen play. |
-| **Dream XI Sim** | **Spin, Draft, Win** | Ratings and full stats for every IPL, WPL, T20I, ODI and Test player, a spin-the-team-and-year draft with a captain pick, and ball-by-ball season simulations with scorecards, awards and title odds. |
+| **Dream XI Sim** | **Spin, Draft, Win** | IPL, BBL and SA20 ratings and stats, a team-and-year draft, captain selection and ball-by-ball seasons with scorecards, awards and title odds. |
 | **IPL Auction** | **Solo or 2-10 owners** | Bid for an eleven against friends and computer owners, name a captain and play a 74-match season with all ten auction teams. |
 | **Guess the Player** | **Daily Puzzle** | One mystery international from the twelve Test nations a day, new at midnight India time (IST). Each guess shows six clues marked green (match), amber (close) or unlit: country, role, batting hand, bowling, age (arrow towards the answer) and clubs. Eight guesses. Results share as a spoiler-free grid with a link straight to the game. Streak, win rate and guess distribution saved in the browser; the server checks every guess so far on each request, so the answer stays hidden until a win or eight different misses. |
-| **Scores Ticker** | **Match Strip** | Click a score for the full scorecard and player of the match. Chase Challenge hides the strip to leave more room for the pitch. |
+| **Scores Ticker** | **Match Strip** | Click a score for the full scorecard and player of the match. Chase Challenge and Hand Cricket hide the site ticker in favour of their own score strips. |
 
 ---
 
@@ -119,7 +119,7 @@ Cricket/
 │   └── series_model.joblib     # Trained Series Predictor model
 ├── src/                        # Python business logic & ML scripts
 │   ├── ballbyball_stats.py     # Streaming CSV aggregator & Parquet cache builder
-│   ├── build_dream_data.py     # Cricsheet JSON -> compact Dream XI data for 5 competitions
+│   ├── build_dream_data.py     # Cricsheet JSON -> compact Dream XI league data
 │   ├── build_player_bios.py    # Everyday names, birth dates & roles (Wikipedia + Cricinfo) -> data/player_bios.json
 │   ├── live_scores.py          # Keyless ESPN live feed + scorecards, normalised & cached
 │   ├── build_guess_players.py  # Guess the Player data (Cricsheet + Wikipedia + ESPNcricinfo) -> data/guess_players.json
@@ -219,7 +219,7 @@ Open **http://localhost:5173** in your browser. The Vite dev server automaticall
 
 ### Play Hand Cricket With a Friend
 
-1. Open **Hand Cricket > Online 1v1**. Enter a name, choose overs, wickets, the two IPL teams and stadium, and create a private room. The creator is the **Home captain**.
+1. Open **Hand Cricket > Online 1v1**. Enter a name, choose overs, wickets, a league (IPL, BBL or SA20), two teams and a stadium, and create a private room. The creator is the **Home captain**.
 2. Share the six-character room code or the invite link. Your friend joins as the **Away captain**. Both screens show the same teams, venue, captains and connection/readiness status.
 3. Both players select **Ready for toss**. Only the **Away captain** calls **Heads** or **Tails**. Both watch the same server-timed coin flip, landing, and result. Each selects **Continue**, the captains shake hands, and only then can the toss winner choose **Bat first** or **Bowl first**. Both players confirm they are ready to play.
 4. Each player locks a number from 1 to 6. The server reveals neither pending number until both have submitted. Matching numbers take a wicket; otherwise the batter's number scores. The existing five rule is preserved: four batting runs plus one counted no-ball extra, without a free hit.
@@ -318,17 +318,17 @@ python -m src.series_predictor
 ### 4. Rebuild the Dream XI Data
 Turns [Cricsheet](https://cricsheet.org) ball-by-ball JSON into per-competition outcome counts, exact stats, real standings and ratings inputs:
 ```powershell
-# IPL needs ipl_json.zip (or an extracted ipl_json/) in the repo root; --download fetches everything else
-python -m src.build_dream_data --download
+# Fetch missing Cricsheet archives and match BBL/SA20 player profiles by register ID
+python -m src.build_dream_data ipl bbl sa20 --download
 
-# Rebuild only some competitions (ipl, wpl, t20i, odi, test), skipping the optional CSV player metadata
-python -m src.build_dream_data ipl wpl --no-meta
+# Regenerate the compact catalogues shared by the games and the API
+node .\frontend\scripts\buildIplGame.js
 ```
-*Output*: Generates `frontend/src/lib/dream/{ipl,wpl,t20i,odi,test}.json` (about 5 MB in total). Raw downloads land in `dataset/cricsheet/` (git-ignored). Cricsheet data is licensed ODC-BY.
+*Output*: Generates `frontend/src/lib/dream/{ipl,bbl,sa20}.json` from the `ipl_json`, `bbl_json` and `sat_json` archives. Raw downloads land in `dataset/cricsheet/` (git-ignored). Cricsheet data is licensed ODC-BY. Only the three leagues in `data/leagues.json` are offered in the app; older competition fixtures remain available for engine tests.
 
-After changing the IPL data, run `node frontend/scripts/buildIplGame.js` at the repository root to regenerate `data/ipl_game.json`. Ship the same catalogue with the API and frontend. It uses representative 2026 XIs and auction cards that qualify as a top-seven batter, a top-seven keeper or a four-over bowler. When changing the date range, refresh the generator's former-club entries for players outside the 16-player Dream XI rosters against Cricsheet match XIs. Check missing hands and headshots against the profiles linked by the Cricsheet player register.
+Ship `data/ipl_game.json` and `data/league_rosters.json` with both the API and frontend. The second file adds BBL and SA20 teams without adding anyone to the IPL auction. When changing seasons, refresh the generator's IPL former-club entries for players outside the 16-player Dream XI rosters against Cricsheet match XIs. Check missing hands and portraits against profiles linked by the Cricsheet register.
 
-Captain records are not in Cricsheet. `--download` also fetches Wikipedia's captain lists (CC BY-SA; the IPL list and each Full Member's Test, ODI and T20I captains), cached in `dataset/cricsheet/_captains.json`, and `src/dream_captains.py` matches them to players by name (an ambiguous name is left unmatched, never guessed). The Women's Premier League has no such list, so its 2023-26 season captains are a small table in that file. Counts can include matches from before the data begins.
+Captain records are not in Cricsheet. For IPL, `--download` also fetches Wikipedia's captain lists (CC BY-SA), cached in `dataset/cricsheet/_captains.json`. `src/dream_captains.py` leaves ambiguous names unmatched.
 
 ### 5. Rebuild the Guess the Player Data
 Refreshes the players behind the daily game (needs internet, no API keys):
@@ -387,9 +387,7 @@ after changing the CSVs.
 
 ## Notes / limitations
 
-- The Dream XI Sim covers men's IPL, the Women's Premier League and men's T20I/ODI/Test cricket between
-  the 11 ICC Full Members (Afghanistan's matches are withheld by Cricsheet; women's internationals are
-  not included). Matches abandoned without a ball bowled are not in the data. Ratings, prices and
+- The Dream XI Sim covers men's IPL, BBL and SA20. Matches abandoned without a ball bowled are not in the data. Ratings, prices and
   simulated results are model outputs, not predictions.
 - The leaderboard CSVs contain only *top all-time* career rows, not the full player pool.
 - The series predictor only trains on rows it can confidently parse into two competing teams

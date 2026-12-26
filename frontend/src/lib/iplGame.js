@@ -1,11 +1,15 @@
 import catalog from "../../../data/ipl_game.json" with { type: "json" };
+import rosters from "../../../data/league_rosters.json" with { type: "json" };
 import { teamColor } from "./dreamTeams.js";
 import { changesStrike } from "./cricketPresentation.js";
 
 export const IPL = catalog;
-export const franchises = Object.fromEntries(Object.entries(IPL.teams).map(([id, team]) => [
-  id, { ...team, id, color: teamColor({ id: "ipl" }, id, team.name) },
-]));
+export const arenaPlayers = { ...rosters.players, ...IPL.players };
+export const arenaTeams = Object.fromEntries(Object.entries({ ...IPL.teams, ...rosters.teams }).map(([id, team]) => {
+  const league = team.league || "ipl";
+  return [id, { ...team, id, league, year: league === "ipl" ? IPL.year : rosters.year, color: teamColor({ id: league }, id, team.name) }];
+}));
+export const franchises = Object.fromEntries(Object.keys(IPL.teams).map((id) => [id, arenaTeams[id]]));
 
 export const grounds = {
   mumbai: { name: "Wankhede", city: "Mumbai", trim: "#38bcff", seats: ["#154475", "#207bb5", "#47a9d9"] },
@@ -19,7 +23,7 @@ export const grounds = {
 export const defaultMatch = { you: "mi", computer: "csk", venue: "mumbai" };
 
 export function matchTeams(match) {
-  return { you: franchises[match.you], computer: franchises[match.computer] };
+  return { you: arenaTeams[match.you], computer: arenaTeams[match.computer] };
 }
 
 // Both games count every delivery, including Hand Cricket's four plus one no-ball.
@@ -30,7 +34,7 @@ export function inningsPlayers(batting, fielding, deliveries, { startBalls = 0, 
   let wickets = startWickets;
   function enter(index) {
     const pid = batting.xi[index];
-    const line = { pid, name: IPL.players[pid].name, hand: IPL.players[pid].hand, runs: 0, balls: 0, fours: 0, sixes: 0 };
+    const line = { pid, name: arenaPlayers[pid].name, hand: arenaPlayers[pid].hand, runs: 0, balls: 0, fours: 0, sixes: 0 };
     batters.push(line);
     return line;
   }
@@ -38,7 +42,7 @@ export function inningsPlayers(batting, fielding, deliveries, { startBalls = 0, 
   let striker = enter(0);
   let partner = enter(wickets + 1);
   for (const ball of deliveries) {
-    const name = IPL.players[overBowler(ball.ball - 1)].name;
+    const name = arenaPlayers[overBowler(ball.ball - 1)].name;
     let bowler = bowlers.find((line) => line.name === name);
     if (!bowler) {
       bowler = { name, balls: 0, runs: 0, wickets: 0 };
@@ -59,8 +63,10 @@ export function inningsPlayers(batting, fielding, deliveries, { startBalls = 0, 
     }
     if (changesStrike(ball)) [striker, partner] = [partner, striker];
   }
-  const bowlerId = overBowler(startBalls + deliveries.length);
-  return { striker, partner, bowler: IPL.players[bowlerId].name, bowlerId, batters, bowlers };
+  const balls = startBalls + deliveries.length;
+  const bowlerId = overBowler(balls);
+  const over = deliveries.slice(-(balls % 6 || 6));
+  return { striker, partner, bowler: arenaPlayers[bowlerId].name, bowlerId, batters, bowlers, over };
 }
 
 export function handSelection(context, teams, seat) {

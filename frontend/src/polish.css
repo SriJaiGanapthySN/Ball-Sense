@@ -103,23 +103,22 @@ body::before {
 .fixture-prediction, .data-footnote, .overview-footer, .overview-metrics small, .overview-metrics > div > span, .game-label,
 .arena-toolbar .game-label, .room-connection, .captain-presence, .toss-desk-header span, .toss-stages li,
 .scorecard-masthead, .scorecard-strip, .broadcast-scorecard thead, .scorecard-award span, .scorecard-award small,
-.arena-telemetry small, .arena-objective small, .hand-score > span, .hand-score > em, .record-grid span,
+.arena-objective small, .record-grid span,
 .scenario-equation small, .scenario-scoreline em, .scoreline-format, .lab-preview small,
 .simulation-outcome .game-facts > div, .simulation-delta strong small, .simulation-delta > span,
 .delivery-history li strong, .online-hand .hand-player > .room-vs { font-size: 12px; }
 
 .fixture-card .live-badge, .fixture-score > span, .fixture-prediction > span, .fixture-prediction small,
 .segmented-control button > span, .quiet-label, .pavilion-item .eyebrow, .workspace-shortcuts small,
-.captain-identity > span, .scorecard-falls > span, .arena-telemetry span, .hand-pick-label,
+.captain-identity > span, .scorecard-falls > span, .hand-pick-label,
 .arena-experience .hand-pick-label, .over-tracker > span, .aside-heading > span, .delivery-history li > span,
 .delivery-history li small, .simulation-tag, .scenario-presets button > span, .scenario-presets button small,
 .challenge-tally, .lab-empty > .eyebrow, .outcome-details, .simulation-outcome > .eyebrow, .result-heading > span,
 .outcome-caption, .lab-preview > span, .record-section .eyebrow, .challenge-row .eyebrow, .arena-heading .eyebrow,
-.online-hand .hand-score > span, .scorecard-over, .banner-index, .cricket-scene::after { font-size: 11px; }
+.scorecard-over, .banner-index, .cricket-scene::after { font-size: 11px; }
 
-.hand-score .batting-label, .innings-marker span, .hand-player > span, .arena-experience .hand-player > span,
-.captain-identity small, .scorecard-team > span small, .scorecard-bowling small, .arena-experience .hand-score > .team-role,
-.online-hand .hand-score > span small, .toss-stages li > span { font-size: 10px; }
+.hand-player > span, .arena-experience .hand-player > span,
+.captain-identity small, .scorecard-team > span small, .scorecard-bowling small, .toss-stages li > span { font-size: 10px; }
 
 .text-button, .fixture-card .fixture-name, .fixture-result, .overview-empty span, .segmented-control button,
 .search-field input, .live-search-row select, .content .switch-label, .pavilion-action, .game-facts > div,
@@ -417,7 +416,6 @@ body::before {
   .pavilion-item { min-height: 164px; padding: 24px; }
   .pavilion-item h3 { font-size: 36px; }
   .overview-metrics > div, .overview-metrics > div:first-child, .overview-metrics > div:last-child, .overview-metrics > div:nth-child(n) { padding: 14px 16px; }
-  .arena-telemetry span { font-size: 9px; }
   .hand-pick-label, .arena-experience .hand-pick-label { font-size: 9px; }
 }
 

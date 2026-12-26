@@ -61,6 +61,13 @@ test("search ignores spacing, case and punctuation", () => {
   assert.equal(filterMatches(matches, { query: "  SRI-LANKA " }).length, 1);
 });
 
+test("searching by league abbreviation finds the corresponding full series name", () => {
+  const matches = ["Indian Premier League", "Big Bash League", "SA20"].map((series) => ({ series }));
+  for (const [index, query] of ["ipl", " BBL ", "sa20"].entries()) {
+    assert.deepEqual(filterMatches(matches, { query }), [matches[index]]);
+  }
+});
+
 test("scheduled fixtures and toss announcements are not live or finished", () => {
   assert.equal(matchState({ match_started: false, status: "India won the toss" }), "upcoming");
   assert.equal(matchState({ status: "India won the toss" }), "upcoming");

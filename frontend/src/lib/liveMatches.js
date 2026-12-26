@@ -1,3 +1,5 @@
+import leagues from "../../../data/leagues.json" with { type: "json" };
+
 const STATES = new Set(["live", "upcoming", "finished"]);
 
 export function matchState(match) {
@@ -99,7 +101,7 @@ export function formatLabel(match) {
 const searchKey = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 export function filterMatches(matches, { state = "all", format = "all", scope = "all", day = "all", series = "all", query = "" } = {}) {
-  const needle = searchKey(query);
+  const needle = searchKey(leagues[query.trim().toLowerCase()]?.label || query);
   return matches.filter((match) =>
     (state === "all" || matchState(match) === state) &&
     (format === "all" || formatLabel(match) === format) &&

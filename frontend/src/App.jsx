@@ -85,7 +85,7 @@ export default function App() {
             {new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" }).format(new Date())}
           </div>
         </header>
-        {tab !== "chase" && <ScoreTicker live={live} onOpen={setOpenMatch} />}
+        {tab !== "chase" && tab !== "handcricket" && <ScoreTicker live={live} onOpen={setOpenMatch} />}
         <main id="main-content" tabIndex={-1}>
           <Suspense fallback={<div className="content"><div className="skeleton-block" role="status" aria-label="Loading section" /></div>}>
           {tab === "home" ? (

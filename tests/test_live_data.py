@@ -78,12 +78,23 @@ class NormalisationTests(unittest.TestCase):
 class FeedTests(unittest.TestCase):
     def setUp(self):
         client.clear_cache()
-        self.payload = {"scores": [{"leagues": [{"id": "9", "name": "Series"}], "events": [CHASE, CHASE]}]}
+        self.payload = {"scores": [{"leagues": [{"id": "9", "name": "Big Bash League"}], "events": [CHASE, CHASE]}]}
 
     def tearDown(self):
         client.clear_cache()
 
     PAGES = client.DAYS_BACK + client.DAYS_AHEAD + 2  # every day in the window plus the current panel
+
+    def test_only_the_three_leagues_reach_the_fixture_list(self):
+        groups = [
+            {"name": "TATA Indian Premier League 2026"}, {"abbreviation": "BBL"}, {"name": "Betway SA20 2025/26"},
+            {"name": "Women's Big Bash League", "abbreviation": "WBBL"}, {"name": "Indian Street Premier League"},
+            {"name": "England tour of Australia"}, {"name": "SA20 Schools"}, {"name": "PSL"}, {},
+        ]
+        scores = [{"leagues": [league], "events": [_event([], intl="0", event_id=str(i))]} for i, league in enumerate(groups)]
+        with patch.object(client, "_get", return_value={"scores": scores}):
+            matches = main.live_matches(Response())["matches"]
+        self.assertEqual([m["series"] for m in matches], ["Indian Premier League", "Big Bash League", "SA20"])
 
     def test_feed_spans_the_window_is_cached_and_deduplicated(self):
         with patch.object(client, "_get", return_value=self.payload) as fetch:
@@ -108,7 +119,7 @@ class FeedTests(unittest.TestCase):
                 return self.payload
             if params["dates"] == today:
                 raise client.LiveScoresError("down")
-            return {"scores": [{"leagues": [{"id": "9"}], "events": [stale]}]}
+            return {"scores": [{"leagues": [{"id": "9", "name": "BBL"}], "events": [stale]}]}
 
         with patch.object(client, "_get", side_effect=fetch):
             feed = client.get_current_matches_feed()
@@ -354,8 +365,8 @@ class RouteTests(unittest.TestCase):
 
     def test_route_adds_historical_prediction_for_internationals_only(self):
         domestic = _event([_competitor("Mumbai", 1), _competitor("Delhi", 2)], intl="0", event_id="2")
-        payload = {"scores": [{"leagues": [{"id": "9"}], "events": [CHASE, domestic]}]}
-        with patch.object(client, "_get", return_value=payload):
+        feed = {"matches": [client.normalize_match(CHASE), client.normalize_match(domestic)]}
+        with patch.object(client, "get_current_matches_feed", return_value=feed):
             result = main.live_matches(Response())
         international, local = result["matches"]
         self.assertEqual(international["prediction"]["basis"], "historical_series")

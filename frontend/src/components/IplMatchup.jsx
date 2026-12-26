@@ -1,21 +1,37 @@
 import { useState } from "react";
 import { Check, Coins } from "lucide-react";
 import { Avatar } from "./DreamPrimitives.jsx";
-import { franchises, grounds, IPL } from "../lib/iplGame.js";
+import leagues from "../../../data/leagues.json" with { type: "json" };
+import { arenaPlayers, arenaTeams, grounds } from "../lib/iplGame.js";
 import "./IplMatchup.css";
 
+const clubsFor = (league) => Object.values(arenaTeams).filter((team) => team.league === league);
+
 export default function IplMatchup({ match, onChange, online = false }) {
+  const { league, year } = arenaTeams[match.you];
+  const clubs = clubsFor(league);
+  function changeLeague(next) {
+    if (next === league) return;
+    const [you, computer] = clubsFor(next);
+    onChange({ ...match, you: you.id, computer: computer.id });
+  }
+
   function changeTeam(side, id) {
     const other = side === "you" ? "computer" : "you";
     onChange({ ...match, [side]: id, [other]: match[other] === id ? match[side] : match[other] });
   }
 
   return <div className="ipl-matchup">
+    <div className="league-switch" role="group" aria-label="League">
+      {Object.entries(leagues).map(([id, { label }]) => (
+        <button type="button" key={id} title={label} aria-pressed={id === league} onClick={() => changeLeague(id)}>{id.toUpperCase()}</button>
+      ))}
+    </div>
     {["you", "computer"].map((side, index) => (
       <label key={side}>
         {online ? ["Home franchise", "Away franchise"][index] : ["Your franchise", "Opponent franchise"][index]}
-        <select style={{ borderLeftColor: franchises[match[side]].color }} value={match[side]} onChange={(event) => changeTeam(side, event.target.value)}>
-          {Object.values(franchises).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+        <select style={{ borderLeftColor: arenaTeams[match[side]].color }} value={match[side]} onChange={(event) => changeTeam(side, event.target.value)}>
+          {clubs.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
         </select>
       </label>
     ))}
@@ -25,17 +41,17 @@ export default function IplMatchup({ match, onChange, online = false }) {
       </select>
     </label>
     <details>
-      <summary>Playing XIs / IPL {IPL.year}</summary>
+      <summary>Playing XIs / {league.toUpperCase()} {year}</summary>
       {["you", "computer"].map((side) => {
-        const team = franchises[match[side]];
-        return <p key={side}><b>{team.code}</b> {team.xi.map((pid) => IPL.players[pid].name).join(", ")}</p>;
+        const team = arenaTeams[match[side]];
+        return <p key={side}><b>{team.code}</b> {team.xi.map((pid) => arenaPlayers[pid].name).join(", ")}</p>;
       })}
     </details>
   </div>;
 }
 
 function PlayerCard({ pid, number }) {
-  const player = IPL.players[pid];
+  const player = arenaPlayers[pid];
   return <div className="ipl-player-card">
     {number && <em>{String(number).padStart(2, "0")}</em>}
     <Avatar key={pid} player={player} size={37} />
@@ -78,7 +94,7 @@ export function PlayerPicker({ selection, team, onConfirm, disabled }) {
         <PlayerCard pid={ids[index]} />
         <label>{label}
           <select value={ids[index]} disabled={disabled} onChange={(e) => choose(index, e.target.value)}>
-            {options.map((pid) => <option key={pid} value={pid}>{IPL.players[pid].name} / {IPL.players[pid].hand}HB</option>)}
+            {options.map((pid) => <option key={pid} value={pid}>{arenaPlayers[pid].name} / {arenaPlayers[pid].hand}HB</option>)}
           </select>
         </label>
       </div>)}
@@ -87,13 +103,4 @@ export function PlayerPicker({ selection, team, onConfirm, disabled }) {
       <Check size={17} />{bowling ? "Confirm bowler" : count === 2 ? "Confirm openers" : "Confirm batter"}
     </button>
   </section>;
-}
-
-export function HandPlayers({ players }) {
-  const { striker, partner, bowler } = players;
-  return <div className="ipl-at-crease" aria-label="At the crease">
-    <span>On strike / {striker.hand}HB <b>{striker.name}* {striker.runs} ({striker.balls})</b></span>
-    <span>Non-striker / {partner.hand}HB <b>{partner.name} {partner.runs} ({partner.balls})</b></span>
-    <span>Bowling <b>{bowler}</b></span>
-  </div>;
 }

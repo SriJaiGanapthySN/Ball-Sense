@@ -47,6 +47,9 @@ test("fixtures: games per team and pair counts for each league size", () => {
   ipl.flat().forEach(([a, b]) => { assert.notEqual(a, b); const key = [a, b].sort().join("-"); pairs.set(key, (pairs.get(key) || 0) + 1); });
   assert.equal([...pairs.values()].filter((count) => count === 2).length, 25, "ten in-group pairs per group and the five paired teams meet twice");
   assert.equal([...pairs.values()].filter((count) => count === 1).length, 20, "the other twenty cross-group pairs meet once");
+  const bbl = buildFixtures(leagueFormat(loadFixture("bbl"), 8), 8, rng());
+  assert.deepEqual(new Set(gamesPerTeam(bbl, 8)), new Set([10]));
+  assert.equal(new Set(bbl.flat().map(([a, b]) => [a, b].sort().join("-"))).size, 28);
   assert.equal(buildFixtures({ schedule: "double", rounds: 2 }, 8, rng()).flat().length, 56);
   assert.deepEqual(new Set(gamesPerTeam(buildFixtures({ schedule: "double", rounds: 2 }, 9, rng()), 9)), new Set([16]));
   assert.deepEqual(new Set(gamesPerTeam(buildFixtures({ schedule: "double", rounds: 2 }, 5, rng()), 5)), new Set([8]));
@@ -79,7 +82,9 @@ test("league formats per competition", () => {
 });
 
 test("a season is reproducible from its seed and ends with a bracket that matches the format", () => {
-  const checks = [["ipl", 2024, ["Qualifier 1", "Eliminator", "Qualifier 2", "Final"], 70], ["wpl", 2025, ["Eliminator", "Final"], 20], ["t20i", 2024, ["Semi-final 1", "Semi-final 2", "Final"], null], ["test", 2024, ["Final"], null]];
+  const topFour = ["Qualifier 1", "Eliminator", "Qualifier 2", "Final"];
+  const checks = [["ipl", 2024, topFour, 70], ["bbl", 2026, topFour, 40], ["sa20", 2026, topFour, 30],
+    ["wpl", 2025, ["Eliminator", "Final"], 20], ["t20i", 2024, ["Semi-final 1", "Semi-final 2", "Final"], null], ["test", 2024, ["Final"], null]];
   for (const [id, year, stages, leagueMatches] of checks) {
     const league = buildLeague(loadFixture(id), year);
     const a = simulateSeason(league, { seed: "seed-1" });

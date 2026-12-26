@@ -1751,8 +1751,6 @@ label {
 .room-invite .square-button { width: 34px; height: 34px; }
 .room-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
 .online-hand .room-player-name { min-width: 0; overflow-wrap: anywhere; }
-.online-hand .hand-score > span { min-height: 18px; align-items: start; }
-.online-hand .hand-score > span small { font-size: 8px; border-bottom: 1px solid currentColor; }
 .online-hand .arena-heading h2 { font-size: 28px; overflow-wrap: anywhere; }
 .online-hand .hand-duel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
 .online-hand .hand-player { position: relative; min-width: 0; }
@@ -1784,8 +1782,6 @@ label {
   .room-fields { gap: 14px; }
   .room-enter { width: 100%; justify-content: center; }
   .online-hand .arena-heading h2 { font-size: 22px; }
-  .online-hand .hand-scoreboard { gap: 55px; }
-  .online-hand .hand-score > span { font-size: 9px; gap: 5px; }
 }
 .room-captains { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid #35443d; background: #141b18; }
 .room-captain { --captain-color: #93c3ff; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 17px 20px; min-width: 0; border-bottom: 2px solid var(--captain-color); }
@@ -1809,8 +1805,6 @@ label {
 .toss-stages li > span { display: grid; place-items: center; flex: 0 0 20px; height: 20px; border: 1px solid currentColor; border-radius: 50%; font-size: 9px; }
 .toss-stages li.reached { border-color: #d4b874; color: #e4cf9d; }
 .toss-desk .room-wait { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 42px; overflow-wrap: anywhere; }
-.arena-experience .hand-score > .team-role { min-height: 0; margin-bottom: 5px; color: #93c3ff; font-size: 8px; }
-.arena-experience .hand-score.computer > .team-role { color: #efcf5b; }
 @media (max-width: 760px) {
   .room-captain { grid-template-columns: 32px minmax(0, 1fr); padding: 13px 12px; gap: 8px; }
   .captain-kit { width: 32px; height: 38px; }
@@ -1898,17 +1892,6 @@ label {
 .arena-toolbar button[aria-pressed="true"] { color: var(--arena-mint); background: #244338; border-color: #507a6a; }
 .arena-experience .hand-layout { display: block; }
 .arena-experience .hand-main { position: relative; }
-.arena-experience .hand-scoreboard { position: relative; z-index: 2; background: linear-gradient(110deg, #182522, #131b18); padding: 16px 24px; border: 0; border-bottom: 1px solid #344b3e; border-radius: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 80px; font-variant-numeric: tabular-nums; }
-.arena-experience .hand-score { min-width: 0; border-left: 3px solid #2476d3; padding-left: 13px; }
-.arena-experience .hand-score.computer { border-left: 0; border-right: 3px solid #efc52b; padding-left: 0; padding-right: 13px; }
-.arena-experience .hand-score > strong { color: #effff8; font-size: 42px; }
-.arena-experience .hand-score > strong small { font-size: 26px; }
-.arena-experience .hand-score.you > strong { color: var(--arena-mint); }
-.arena-experience .hand-score.computer > strong { color: var(--arena-amber); }
-.arena-experience .hand-score > span, .arena-experience .hand-score > em { color: #d4e1e3; }
-.arena-experience .innings-marker { top: 27px; }
-.arena-experience .innings-marker strong { color: var(--arena-mint); }
-.arena-experience .innings-marker span { color: #bdcfd0; }
 .arena-experience .hand-arena { height: 480px; min-height: 480px; padding: 0; background: #080f15; text-align: left; border: 0; border-radius: 0; }
 .arena-experience .hand-arena::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(8,17,12,.25), transparent 24%, transparent 65%, rgba(8,17,12,.85)); }
 .arena-experience .arena-heading { position: absolute; left: 24px; bottom: 66px; max-width: 55%; z-index: 2; pointer-events: none; }
@@ -1925,12 +1908,7 @@ label {
 .arena-experience[data-outcome="boundary"] .delivery-announcement { background: #393021; border-color: #7a683f; color: #f6d59d; }
 .arena-experience[data-outcome="wicket"] .arena-heading h2 { color: #ffab94; }
 .arena-experience[data-phase="finished"] .arena-heading h2 { color: var(--arena-amber); }
-.arena-telemetry { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: relative; background: #111e23; padding: 17px 24px; gap: 20px; }
-.arena-telemetry > div { display: grid; gap: 5px; min-width: 0; }
-.arena-telemetry span { font-size: 9px; color: #95b3b8; }
-.arena-telemetry strong { font-family: var(--font-display); color: #def1ed; font-size: 24px; font-weight: 600; }
-.arena-telemetry small { color: #9aafb5; font-family: var(--font-body); font-size: 10px; }
-.chase-progress { position: absolute; inset: auto 0 0; width: 100%; height: 3px; appearance: none; border: 0; accent-color: var(--arena-mint); }
+.chase-progress { display: block; width: 100%; height: 3px; appearance: none; border: 0; accent-color: var(--arena-mint); }
 .chase-progress::-webkit-progress-bar, .arena-objective progress::-webkit-progress-bar { background: #2a3b40; }
 .chase-progress::-webkit-progress-value, .arena-objective progress::-webkit-progress-value { background: #8cf0cc; }
 .arena-experience .hand-controls { border: 0; border-radius: 0; background: #172226; padding: 22px 24px; min-height: 94px; }
@@ -1965,20 +1943,11 @@ label {
   .arena-experience .arena-toolbar { gap: 9px; }
   .arena-toolbar .game-label { font-size: 10px; }
   .arena-experience .hand-arena { height: 430px; min-height: 430px; }
-  .arena-experience .hand-scoreboard { padding: 14px 12px; gap: 60px; }
-  .arena-experience .hand-score { padding-left: 8px; }
-  .arena-experience .hand-score.computer { padding-right: 8px; }
-  .arena-experience .hand-score > strong { font-size: 36px; }
-  .arena-experience .hand-score > strong small { font-size: 24px; }
   .arena-experience .arena-heading { top: 40px; left: 12px; right: 12px; bottom: auto; text-align: center; max-width: none; }
   .arena-experience .arena-heading h2 { font-size: 25px; }
   .arena-experience .arena-heading .eyebrow { font-size: 8px; }
   .arena-experience .hand-duel { bottom: 62px; left: 50%; right: auto; transform: translateX(-50%); width: 230px; max-width: calc(100% - 24px); }
   .arena-experience .delivery-announcement { font-size: 11px; }
-  .arena-telemetry { gap: 8px; padding: 15px 12px; }
-  .arena-telemetry strong { font-size: 20px; }
-  .arena-telemetry span { font-size: 7px; }
-  .arena-telemetry small { font-size: 8px; }
   .arena-experience .hand-controls { padding: 17px 12px; }
   .arena-experience .number-picks { gap: 5px; }
   .arena-experience .number-picks button { height: 62px; flex-direction: column; gap: 1px; }
@@ -1993,17 +1962,6 @@ label {
 }
 .hand-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 30px; align-items: start; }
 .hand-main { min-width: 0; }
-.hand-scoreboard { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 65px; padding: 22px 26px; background: var(--panel); border: 1px solid var(--border); border-radius: 7px 7px 0 0; }
-.hand-score > span { display: flex; align-items: center; gap: 9px; min-height: 17px; color: var(--muted); font-size: 10px; }
-.hand-score.computer { text-align: right; }
-.hand-score.computer > span { justify-content: flex-end; }
-.hand-score > strong { display: block; font-family: var(--font-display); font-size: 60px; font-weight: 500; line-height: 1.1; margin-top: 4px; }
-.hand-score > strong small { color: var(--muted); font-size: 35px; }
-.hand-score > em { font-size: 10px; color: var(--muted); font-style: normal; }
-.hand-score .batting-label { color: var(--accent); font-size: 8px; }
-.innings-marker { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); display: grid; text-align: center; gap: 5px; }
-.innings-marker span { font-size: 8px; color: var(--muted); }
-.innings-marker strong { font-family: var(--font-display); font-weight: 500; font-size: 25px; color: var(--accent); }
 .hand-arena { position: relative; background: #20372a; min-height: 322px; overflow: hidden; padding: 25px 26px 20px; text-align: center; }
 .cricket-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
 .cricket-scene canvas { display: block; width: 100%; height: 100%; }
@@ -2175,10 +2133,6 @@ label {
   .scenario-presets button strong { font-size: 19px; }
 }
 @media (max-width: 520px) {
-  .hand-scoreboard { padding: 19px 18px; gap: 60px; }
-  .hand-score > strong { font-size: 52px; }
-  .hand-score > span { flex-wrap: wrap; gap: 5px; font-size: 9px; }
-  .hand-score .batting-label { font-size: 7px; }
   .hand-arena { min-height: 295px; padding: 23px 16px 20px; }
   .arena-heading h2 { font-size: 26px; }
   .hand-player > .hand-sign { width: 85px; height: 105px; }

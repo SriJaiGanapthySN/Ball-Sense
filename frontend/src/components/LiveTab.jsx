@@ -4,6 +4,7 @@ import TeamBadge from "./TeamBadge.jsx";
 import { getMatchDetail } from "../api.js";
 import { countBy, dayLabel, filterMatches, formatLabel, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "../lib/liveMatches.js";
 import { scenarioFromMatch } from "../lib/chaseScenario.js";
+import leagues from "../../../data/leagues.json" with { type: "json" };
 
 const STATE_LABELS = { live: "Live", upcoming: "Upcoming", finished: "Result", unknown: "Status pending" };
 
@@ -404,8 +405,6 @@ const PAGE_SIZE = 48;
 export default function LiveTab({ live, onOpenMatch, onSimulate }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
-  const [format, setFormat] = useState("all");
-  const [scope, setScope] = useState("all");
   const [day, setDay] = useState("all");
   const [series, setSeries] = useState("all");
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -413,16 +412,15 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
   const stripRef = useRef(null);
 
   const matches = useMemo(() => orderMatches(live.feed?.matches || []), [live.feed]);
-  const formats = useMemo(() => [...countBy(matches, formatLabel).keys()].sort(), [matches]);
-  const seriesOptions = useMemo(() => [...countBy(matches, (match) => match.series)].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), [matches]);
-  const days = useMemo(() => [...countBy(matches, matchDay)].sort(([a], [b]) => a.localeCompare(b)), [matches]);
-  const base = { format, scope, series, query: deferredQuery };
-  const visible = useMemo(() => filterMatches(matches, { ...base, state: filter, day }), [matches, filter, day, format, scope, series, deferredQuery]);
-  const stateCounts = useMemo(() => countBy(filterMatches(matches, { ...base, day }), matchState), [matches, day, format, scope, series, deferredQuery]);
+  const seriesCounts = useMemo(() => countBy(matches, (match) => match.series), [matches]);
+  const selected = useMemo(() => filterMatches(matches, { series, query: deferredQuery }), [matches, series, deferredQuery]);
+  const days = useMemo(() => [...countBy(selected, matchDay)].sort(([a], [b]) => a.localeCompare(b)), [selected]);
+  const visible = useMemo(() => filterMatches(selected, { state: filter, day }), [selected, filter, day]);
+  const stateCounts = useMemo(() => countBy(filterMatches(selected, { day }), matchState), [selected, day]);
   const sections = useMemo(() => sectionMatches(visible.slice(0, limit)), [visible, limit]);
-  const filtered = query || filter !== "all" || format !== "all" || scope !== "all" || day !== "all" || series !== "all";
+  const filtered = query || filter !== "all" || day !== "all" || series !== "all";
 
-  useEffect(() => setLimit(PAGE_SIZE), [filter, day, format, scope, series, deferredQuery]);
+  useEffect(() => setLimit(PAGE_SIZE), [filter, day, series, deferredQuery]);
   const hasDays = days.length > 0;
   useEffect(() => {
     const strip = stripRef.current;
@@ -431,7 +429,7 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
   }, [hasDays]);
 
   function clearFilters() {
-    setQuery(""); setFilter("all"); setFormat("all"); setScope("all"); setDay("all"); setSeries("all");
+    setQuery(""); setFilter("all"); setDay("all"); setSeries("all");
   }
 
   return (
@@ -447,7 +445,7 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
       {live.feed?.partial && <div className="hint-banner" role="status">Some days could not be loaded just now; they will reappear on the next refresh.</div>}
       {days.length > 0 && (
         <div className="day-strip" role="group" aria-label="Match day" ref={stripRef}>
-          <button className={day === "all" ? "selected" : ""} aria-pressed={day === "all"} onClick={() => setDay("all")}><small>Every day</small><strong>All</strong><span>{matches.length}</span></button>
+          <button className={day === "all" ? "selected" : ""} aria-pressed={day === "all"} onClick={() => setDay("all")}><small>Every day</small><strong>All</strong><span>{selected.length}</span></button>
           {days.map(([value, count]) => {
             const [weekday, ...rest] = dayLabel(value).split(" / ");
             return <button key={value} data-today={weekday === "Today" || undefined} className={day === value ? "selected" : ""} aria-pressed={day === value} onClick={() => setDay(value)}><small>{rest.length ? weekday : new Intl.DateTimeFormat("en", { weekday: "short" }).format(new Date(`${value}T12:00`))}</small><strong>{new Date(`${value}T12:00`).getDate()} {new Intl.DateTimeFormat("en", { month: "short" }).format(new Date(`${value}T12:00`))}</strong><span>{count}</span></button>;
@@ -461,10 +459,11 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
           ))}
         </div>
         <div className="live-search-row">
-          <div className="search-field"><Search size={15} /><input aria-label="Search matches" placeholder="Search teams, series or venues" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-          <select aria-label="Series" value={series} onChange={(event) => setSeries(event.target.value)}><option value="all">All series ({seriesOptions.length})</option>{seriesOptions.map(([value, count]) => <option value={value} key={value}>{value} ({count})</option>)}</select>
-          <select aria-label="Competition" value={scope} onChange={(event) => setScope(event.target.value)}><option value="all">All cricket</option><option value="international">International</option><option value="domestic">Domestic & leagues</option></select>
-          <select aria-label="Match format" value={format} onChange={(event) => setFormat(event.target.value)}><option value="all">All formats</option>{formats.map((value) => <option value={value} key={value}>{value}</option>)}</select>
+          <div className="search-field"><Search size={15} /><input aria-label="Search matches" placeholder="Search teams, leagues or venues" value={query} onChange={(event) => { setQuery(event.target.value); setDay("all"); }} /></div>
+          <select aria-label="League" value={series} onChange={(event) => { setSeries(event.target.value); setDay("all"); }}>
+            <option value="all">All leagues</option>
+            {Object.entries(leagues).map(([id, { label }]) => <option value={label} key={id}>{id.toUpperCase()} ({seriesCounts.get(label) || 0})</option>)}
+          </select>
         </div>
       </div>
       {live.loading && !live.feed ? (
@@ -482,7 +481,7 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
       ) : (
         <div className="empty-state"><Radio size={32} /><h4>{live.feed ? "No matches in this view" : "Waiting for the match feed"}</h4>{filtered && <button className="text-button" onClick={clearFilters}>Clear filters</button>}</div>
       )}
-      <p className="data-footnote">Source: {live.feed?.source || "ESPNcricinfo"}. {live.feed?.window ? `Every match from ${new Date(`${live.feed.window.from}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })} to ${new Date(`${live.feed.window.to}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })}: ` : ""}internationals, franchise leagues, women's and domestic cricket. Open a live match for ball-by-ball updates every few seconds.</p>
+      <p className="data-footnote">Source: {live.feed?.source || "ESPNcricinfo"}. IPL, BBL and SA20{live.feed?.window && ` from ${new Date(`${live.feed.window.from}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })} to ${new Date(`${live.feed.window.to}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })}`}. Open a live match for ball-by-ball updates every few seconds.</p>
     </section>
   );
 }

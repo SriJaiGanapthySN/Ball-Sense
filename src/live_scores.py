@@ -1,10 +1,11 @@
 """Live cricket scores from ESPN's public cricket API (the feed behind ESPNcricinfo).
 
-No API key or daily quota: it covers internationals, franchise leagues and domestic cricket.
+Only IPL, BBL and SA20 fixtures are retained from the provider's multi-competition score panel.
 Responses are normalised into the app's match shape and cached briefly so many users share
 one upstream request.
 """
 import html
+import json
 import os
 import re
 import time
@@ -12,6 +13,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from threading import Lock
 
 import requests
@@ -267,6 +269,15 @@ def _toss(notes: list[dict]) -> tuple[str | None, str | None]:
 DAYS_BACK = 7
 DAYS_AHEAD = 14
 _FAR_DAY_TTL = 900
+_LEAGUES = json.loads((Path(__file__).resolve().parents[1] / "data" / "leagues.json").read_text(encoding="utf-8"))
+_SERIES_NAMES = {name.casefold(): league["label"] for key, league in _LEAGUES.items() for name in (key, league["label"])}
+
+
+def _series_name(league: dict) -> str | None:
+    # Match the whole name, not a substring of another competition such as Women's Big Bash League.
+    name = (league.get("name") or league.get("abbreviation") or "").strip().casefold()
+    name = re.sub(r"^(?:tata|kfc|betway)\s+|\s+\d{4}(?:[/-]\d{2,4})?$", "", name)
+    return _SERIES_NAMES.get(name)
 
 
 def _scorepanel(date: str | None) -> list[dict]:
@@ -278,7 +289,10 @@ def _scorepanel(date: str | None) -> list[dict]:
     matches = []
     for group in groups:
         league = (group.get("leagues") or [{}])[0]
-        matches.extend(normalize_match(event, league) for event in group.get("events") or [] if isinstance(event, dict))
+        series = _series_name(league)
+        if series:
+            league = {**league, "name": series}
+            matches.extend(normalize_match(event, league) for event in group.get("events") or [] if isinstance(event, dict))
     return matches
 
 
@@ -290,7 +304,7 @@ def _day_matches(offset: int, today) -> list[dict]:
 
 
 def get_current_matches_feed() -> dict:
-    """Every match from DAYS_BACK days ago to DAYS_AHEAD days ahead, across all competitions ESPN tracks.
+    """Selected leagues from DAYS_BACK days ago to DAYS_AHEAD days ahead.
 
     ESPN only accepts one date per request, so days are fetched in parallel and merged. The freshest
     copy of a match wins: the current panel first, then today, yesterday, tomorrow and outward."""

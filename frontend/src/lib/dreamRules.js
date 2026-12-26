@@ -1,17 +1,18 @@
 // XI rules: validation with structured errors, "usual XI" for real teams, one-person-one-team replacement,
 // batting order and a cap-aware auto-pick. All limits live in rulesFor().
-const HOME = "India";
-const OVERSEAS = { ipl: 4, wpl: 5 };
+import leagues from "../../../data/leagues.json" with { type: "json" };
+
+const CLUBS = { ...leagues, wpl: { home: "India", maxOverseas: 5 } };
 const TOP_SEVEN = 7.5; // a "batter" bats in the top seven on average
 // Total price cap per competition, calibrated so the best cap-legal XI wins roughly a third of simulated seasons
 // (mean over the last five playable years: IPL 28%, WPL 38%, T20I 29%, ODI 29%, Test 35%). The spin draft does not
 // use it (see draftRules in dreamDraft.js); it still bounds autoPick, which the engine tests use to build strong XIs.
-export const CAPS = { ipl: 100, wpl: 72, t20i: 105, odi: 110, test: 100 };
+export const CAPS = { ipl: 100, bbl: 100, sa20: 100, wpl: 72, t20i: 105, odi: 110, test: 100 };
 
 export function rulesFor(model) {
-  const club = model.kind === "club";
+  const club = CLUBS[model.id];
   return {
-    size: 11, home: club ? HOME : null, maxOverseas: club ? OVERSEAS[model.id] : null, keepers: 1, batters: 6,
+    size: 11, home: club?.home ?? null, maxOverseas: club?.maxOverseas ?? null, keepers: 1, batters: 6,
     options: model.format === "Test" ? 4 : 5, capacity: { T20: 20, ODI: 50, Test: 0 }[model.format], cap: CAPS[model.id],
   };
 }
