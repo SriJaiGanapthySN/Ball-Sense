@@ -10,6 +10,26 @@ import { validateXI } from "./dreamRules.js";
 
 const COMPETITIONS = ["ipl", "bbl", "sa20", "wpl", "t20i", "odi", "test"];
 
+test("two replacement spins per XI with a full pick between them", () => {
+  const deal = (draft, year) => withSpin(draft, { team: 'mi', year });
+  const pick = draft => draftPlayer(draft, { id: draft.spin.year, pid: draft.spin.year, pos: 2 });
+  let draft = deal(emptyDraft(), 2010);
+  assert.equal(deal(draft, 2010), draft);
+  draft = deal(draft, 2011);
+  assert.equal(draft.respins, 1);
+  assert.equal(draft.picks.length, 0);
+  assert.equal(deal(draft, 2012), draft);
+  draft = deal(pick(draft), 2012);
+  assert.equal(deal(draft, 2013), draft);
+  draft = deal(pick(draft), 2013);
+  draft = deal(draft, 2014);
+  assert.equal(draft.respins, 0);
+  assert.equal(draft.used.length, 5);
+  draft = deal(pick(deal(pick(draft), 2015)), 2016);
+  assert.equal(deal(draft, 2017), draft);
+  assert.equal(emptyDraft().respins, 2);
+});
+
 test("every spin lands on a full squad, and the pool has no repeats", () => {
   for (const id of COMPETITIONS) {
     const model = loadFixture(id);

@@ -74,7 +74,7 @@ export function spin(model, xi, rules, used = new Set(), rng = Math.random) {
 // it; `name` is the team's name ("" shows DEFAULT_NAME) and, unlike the players, is kept when the next draft starts.
 // ---------------------------------------------------------------------------------------------
 export const DEFAULT_NAME = "My XI";
-export const emptyDraft = (game = 0, name = "") => ({ slots: Array(11).fill(null), picks: [], spin: null, used: [], captain: null, run: null, game, name });
+export const emptyDraft = (game = 0, name = "") => ({ slots: Array(11).fill(null), picks: [], spin: null, used: [], respins: 2, nextRespin: 0, captain: null, run: null, game, name });
 
 /** The drafted cards in batting order. */
 export const draftCards = (model, draft) => draft.slots.map((id) => (id ? model.card(id) : null)).filter(Boolean);
@@ -82,9 +82,20 @@ export const draftCards = (model, draft) => draft.slots.map((id) => (id ? model.
 export const isComplete = (draft) => draft.slots.every(Boolean);
 
 /** The spin landed on this team-season: its squad is on the table. */
-export const withSpin = (draft, { team, year }) => ({ ...draft, spin: { team, year }, used: [...draft.used, `${team}:${year}`] });
+export const canRespin = draft => Boolean(draft.spin && draft.respins > 0 && draft.picks.length >= draft.nextRespin);
 
-/** Takes a card from the current squad into its usual batting slot. A pick is final: there is no undo, so a spin cannot be re-rolled. */
+export function withSpin(draft, { team, year }) {
+  const key = `${team}:${year}`;
+  if (isComplete(draft) || draft.used.includes(key) || (draft.spin && !canRespin(draft))) return draft;
+  const next = { ...draft, spin: { team, year }, used: [...draft.used, key] };
+  if (draft.spin) {
+    next.respins -= 1;
+    next.nextRespin = draft.picks.length + 2;
+  }
+  return next;
+}
+
+/** Takes a card from the current squad into its usual batting slot. A pick is final. */
 export function draftPlayer(draft, card) {
   const slot = slotFor(draft.slots, card);
   if (!draft.spin || slot < 0) return draft;

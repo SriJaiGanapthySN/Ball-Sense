@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, ChevronDown, ChevronUp, Crosshair, Flame, Gauge, Lock, Pencil, RotateCcw, Shield, SkipForward, Sparkles, Target, Trophy, Zap } from "lucide-react";
-import { DEFAULT_NAME, draftPlayer, isComplete, moveSlot, pickProblem, reelStrip, REEL_LAND, slotFor, slotLabels, spin, squadFor, withSpin } from "../lib/dreamDraft.js";
+import { canRespin, DEFAULT_NAME, draftPlayer, isComplete, moveSlot, pickProblem, reelStrip, REEL_LAND, slotFor, slotLabels, spin, squadFor, withSpin } from "../lib/dreamDraft.js";
 import { fmt, ordinal, ROLE_LABEL } from "../lib/dreamFormat.js";
 import { isOverseas } from "../lib/dreamRules.js";
 import { teamColor } from "../lib/dreamTeams.js";
@@ -278,7 +278,9 @@ export default function DreamDraft({ model, rules, draft, setDraft, xi, verdict,
   const stageName = draft.spin ? model.teamName(draft.spin.team, draft.spin.year) : "";
 
   function startSpin() {
+    if (reel || (draft.spin && !canRespin(draft))) return;
     const found = spin(model, xi, rules, new Set(draft.used));
+    if (!found && draft.spin) { setNotice("No other eligible squad. Keep this pick."); return; }
     if (!found) { setStuck(true); setNotice("No team left can complete your XI. Start over."); return; }
     announce.current = true;
     setSelectedId(null);
@@ -359,6 +361,9 @@ export default function DreamDraft({ model, rules, draft, setDraft, xi, verdict,
                 <Hero model={model} spec={draft.spin} round={round} size={size} count={squad.length} heading={heading} />
               )}
             </div>
+            {dealt && <button type="button" className="btn btn-secondary" disabled={!canRespin(draft)} onClick={startSpin}>
+              Spin again ({draft.respins} left){draft.respins > 0 && !canRespin(draft) && ` / ${draft.nextRespin >= size ? 'Locked' : `Available on pick ${draft.nextRespin + 1}`}`}
+            </button>}
             <ul className="dr-dd-grid" aria-label={dealt ? `${stageName} ${draft.spin.year} squad` : "Squad coming up"}>
               {dealt
                 ? squad.map((card, i) => <SquadCard key={card.id} card={card} rules={rules} index={i} problem={problems.get(card.id)} selected={selectedId === card.id} onSelect={(c) => setSelectedId(c.id)} />)

@@ -520,10 +520,7 @@ body::before {
 .site-music[open] > summary { color: var(--accent); }
 .music-panel { position: absolute; right: 12px; z-index: 100; margin-top: 8px; display: grid; gap: 10px; width: min(360px, calc(100vw - 24px)); padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 12px 30px #0003; }
 .music-panel > * { min-width: 0; width: 100%; }
-.music-tracks, .auction-audio { display: flex; gap: 8px; align-items: center; }
-.music-tracks select { min-width: 0; flex: 1; }
-.music-panel summary { cursor: pointer; }
-.music-panel p { white-space: pre-line; max-height: 34dvh; overflow: auto; line-height: 1.8; font-size: 14px; }
+.auction-audio { display: flex; gap: 8px; align-items: center; }
 @media (max-width: 560px) {
   .workspace-header { flex-wrap: wrap; }
 }

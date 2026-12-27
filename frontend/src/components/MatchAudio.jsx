@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Music, SkipBack, SkipForward, Volume2 } from 'lucide-react';
-import songs from '../lib/songs.json';
+import { Music, Volume2 } from 'lucide-react';
 
 function tone(context, output, frequency, start, duration, type = 'sine') {
   const voice = context.createOscillator();
@@ -16,43 +15,19 @@ function tone(context, output, frequency, start, duration, type = 'sine') {
 }
 
 export function BackgroundMusic() {
-  const [track, setTrack] = useState(0);
   const [local, setLocal] = useState('');
-  const player = useRef(null);
-  const resume = useRef(false);
-  const song = songs[track];
   useEffect(() => () => { if (local) URL.revokeObjectURL(local); }, [local]);
-  useEffect(() => {
-    if (resume.current && song) player.current.play().catch(() => {});
-    resume.current = false;
-  }, [song]);
-  function choose(index) {
-    resume.current = player.current && (!player.current.paused || player.current.ended);
-    setLocal('');
-    setTrack(index);
-  }
-  function skip(direction) {
-    choose((track + direction + songs.length) % songs.length);
-  }
   return <details className="site-music"
     onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
     <summary className="square-button" aria-label="Music player" title="Music player"><Music size={17} /></summary>
     <div className="music-panel">
-      <div className="music-tracks">
-        <button className="square-button" aria-label="Previous song" title="Previous song" disabled={!song} onClick={() => skip(-1)}><SkipBack size={16} /></button>
-        <select aria-label="Song" value={track} onChange={event => choose(Number(event.target.value))}>
-          {songs.map(({ id, title, lang }, index) => <option key={id} value={index}>{title} / {lang === 'ta' ? 'Tamil' : 'English'}</option>)}
-          <option value={-1}>From this device</option>
-        </select>
-        <button className="square-button" aria-label="Next song" title="Next song" disabled={!song} onClick={() => skip(1)}><SkipForward size={16} /></button>
-      </div>
-      {!song && <input type="file" aria-label="Choose audio file" accept="audio/*" onChange={event => {
+      <strong>{local ? 'From this device' : 'Stadium Reveal'}</strong>
+      <audio controls preload="none" loop src={local || '/music/stadium.mp3'} />
+      {local ? <button className="btn btn-secondary" onClick={() => setLocal('')}>Use Stadium Reveal</button> :
+        <input type="file" aria-label="Choose audio file" accept="audio/*" onChange={event => {
           const file = event.target.files[0];
           if (file) setLocal(URL.createObjectURL(file));
         }} />}
-      {(song || local) && <audio ref={player} controls preload="none" loop={!song} onEnded={() => skip(1)}
-        src={song ? `/music/${song.id}.mp3` : local} />}
-      {song && <details><summary>Lyrics</summary><p lang={song.lang}>{song.lyrics.join('\n')}</p></details>}
     </div>
   </details>;
 }
