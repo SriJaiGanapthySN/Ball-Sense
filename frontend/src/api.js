@@ -73,7 +73,7 @@ export async function dailyRequest(path, payload, base = API_BASE) {
   if (direct !== hosted && (!response || missingGameRoute(response))) {
     response = await fetch(hosted, { ...options, cache: "reload" });
   }
-  if (missingGameRoute(response)) throw new Error("The daily game is temporarily unavailable. Please try again.");
+  if (missingGameRoute(response)) throw new Error("The game is temporarily unavailable. Please try again.");
   return readResponse(response);
 }
 
@@ -81,6 +81,6 @@ export const getGuessPuzzle = () => dailyRequest("guess-player");
 export const getGuessPlayers = () => dailyRequest("guess-player/players");
 export const submitGuess = (payload) => dailyRequest("guess-player/guess", payload);
 
-export const getFoursPuzzle = () => dailyRequest("fours");
+export const getFoursPuzzle = (number = 1) => dailyRequest(`fours?number=${number}`);
 export const getAkinatorPlayers = () => dailyRequest("akinator");
 export const submitFoursGuess = (payload) => dailyRequest("fours/guess", payload);

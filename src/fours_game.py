@@ -1,18 +1,15 @@
-"""Fours: daily 4x4 cricket connections puzzle over Test-playing nation players.
+"""Fours: unlimited 4x4 cricket connections puzzles over Test-playing nation players.
 
 Make four groups of four from 16 players (common names only, 12 Test nations). Four misses spell BUST.
 Every puzzle is checked so no player in one group accidentally satisfies another group's rule.
 """
-from datetime import date
 import json
 from functools import lru_cache
-from hashlib import sha256
 import random
 
 from . import daily_game
 
 MAX_MISSES = 4
-FIRST_PUZZLE = date(2026, 1, 1)
 TEST_NATIONS = {"India", "Australia", "England", "New Zealand", "South Africa", "Pakistan",
                 "Sri Lanka", "West Indies", "Bangladesh", "Zimbabwe", "Afghanistan", "Ireland"}
 FINAL_2024 = {"Rohit Sharma", "Virat Kohli", "Rishabh Pant", "Suryakumar Yadav", "Axar Patel", "Shivam Dube",
@@ -39,6 +36,18 @@ def _categories() -> list[dict]:
     # Prefer recognizable regulars first, then all Test-nation players.
     cats = [{"key": "achievement:2024", "title": "India's 2024 T20 World Cup final XI", "tier": 2,
              "match": lambda player: player["country"] == "India" and player["name"] in FINAL_2024}]
+
+    stats = json.loads(daily_game.DATA.with_name('akinatorStats.json').read_text(encoding='utf8'))
+    for competition, thresholds in {
+        'Test': (5000, 200, 100), 'ODI': (5000, 150, 150), 'T20I': (1500, 60, 75),
+        'IPL': (3000, 100, 100), 'BBL': (1500, 50, 75), 'SA20': (500, 25, 25),
+    }.items():
+        for metric, minimum in zip(('runs', 'wickets', 'matches'), thresholds):
+            values = {pid: lines[competition][metric] for pid, lines in stats.items()
+                      if competition in lines and lines[competition][metric] >= minimum}
+            cats.append({'key': f'stat:{competition}:{metric}', 'tier': 2,
+                         'title': f'{minimum:,}+ {competition} {metric} (Cricsheet)', 'values': values,
+                         'match': lambda player, totals=values: player['id'] in totals})
 
     # 1. Clubs / Franchises with >= 6 players in the dataset
     club_counts: dict[str, int] = {}
@@ -149,20 +158,16 @@ def _all_categories() -> list[dict]:
     return _categories()
 
 
-def puzzle_number(day: date) -> int:
-    return (day - FIRST_PUZZLE).days + 1
-
-
 @lru_cache(maxsize=32)
-def puzzle_for(day: date) -> dict:
-    """Deterministically build a clean, unambiguous 4x4 puzzle for `day`."""
-    seed = int(sha256(f"ballsense-fours-{day.isoformat()}".encode()).hexdigest(), 16)
-    rng = random.Random(seed)
+def puzzle_for(number: int) -> dict:
+    """Rebuild the same board for every guess in a numbered round."""
+    rng = random.Random(f'ballsense-fours-{number}')
     cats = list(_all_categories())
 
     # Try shuffled category combinations until we find 4 mutually exclusive groups of 4.
     for _ in range(400):
         rng.shuffle(cats)
+        cats.sort(key=lambda cat: not cat['key'].startswith('stat:'))
         # Try to pick 4 with varied tiers if possible
         chosen: list[dict] = []
         used_ids: set[str] = set()
@@ -171,7 +176,7 @@ def puzzle_for(day: date) -> dict:
                 break
             # Avoid picking two categories of the exact same prefix type when we already have one of that kind
             prefix = cat["key"].split(":")[0]
-            if sum(1 for c in chosen if c["key"].split(":")[0] == prefix) >= 2:
+            if any(group['key'].split(':')[0] == prefix for group in chosen):
                 continue
             # Candidates not already used AND not matching any already-chosen category
             avail = [
@@ -199,6 +204,8 @@ def puzzle_for(day: date) -> dict:
                     "id": cat["key"],
                     "title": cat["title"],
                     "tier": idx,
+                          **({'values': {player['id']: cat['values'][player['id']] for player in cat['_picked']}}
+                              if 'values' in cat else {}),
                     "players": [
                         {"id": p["id"], "name": p["name"], "country": p["country"]}
                         for p in sorted(cat["_picked"], key=lambda x: x["name"])
@@ -208,28 +215,27 @@ def puzzle_for(day: date) -> dict:
             ]
             board = [pl for g in groups for pl in g["players"]]
             rng.shuffle(board)
-            return {"day": day.isoformat(), "number": puzzle_number(day), "groups": groups, "board": board}
+            return {"number": number, "groups": groups, "board": board}
 
-    raise RuntimeError(f"Could not construct Fours puzzle for {day.isoformat()}")
+    raise RuntimeError(f"Could not construct Fours puzzle {number}")
 
 
-def public_puzzle(day: date) -> dict:
-    p = puzzle_for(day)
+def public_puzzle(number: int) -> dict:
+    p = puzzle_for(number)
     return {
-        "day": p["day"],
         "number": p["number"],
         "max_misses": MAX_MISSES,
         "players": p["board"],
     }
 
 
-def check_guess(day: date, guess_ids: list[str], solved_ids: list[str], misses: int) -> dict:
-    """Validate one 4-player submission for `day`.
+def check_guess(number: int, guess_ids: list[str], solved_ids: list[str], misses: int) -> dict:
+    """Validate one 4-player submission for a numbered round.
 
     `solved_ids` is the flat list of player IDs from groups the user has already solved;
     `misses` is the number of wrong guesses already made (0..MAX_MISSES-1).
     """
-    p = puzzle_for(day)
+    p = puzzle_for(number)
     board_ids = {pl["id"] for pl in p["board"]}
     if len(guess_ids) != 4 or len(set(guess_ids)) != 4:
         raise FoursError("Pick four different players.")

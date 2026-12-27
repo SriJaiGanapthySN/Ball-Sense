@@ -8,7 +8,7 @@ function PlayerStats({ id }) {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    import("../lib/akinatorStats.json").then(({ default: stats }) => {
+    import("../../../data/akinatorStats.json").then(({ default: stats }) => {
       setRows(Object.entries(stats[id] ?? {}));
     }).catch(() => setFailed(true));
   }, [id]);

@@ -29,4 +29,4 @@ def scorebook():
 if __name__ == '__main__':
     stats = scorebook()
     assert stats['253802']['IPL']['runs'] > 8000 and stats['625383']['IPL']['wickets'] > 150
-    (ROOT / 'frontend/src/lib/akinatorStats.json').write_text(json.dumps(stats, separators=(',', ':')), encoding='utf8')
+    (ROOT / 'data/akinatorStats.json').write_text(json.dumps(stats, separators=(',', ':')), encoding='utf8')

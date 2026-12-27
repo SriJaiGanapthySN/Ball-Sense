@@ -1,7 +1,8 @@
-"""Daily games (Guess the Player)."""
-from datetime import date, datetime, timedelta, timezone
+"""Cricket guessing games and Fours."""
+from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from src import daily_game, fours_game
@@ -16,7 +17,7 @@ class GuessRequest(BaseModel):
 
 
 class FoursGuessRequest(BaseModel):
-    day: date
+    number: int = Field(ge=1, le=2**53 - 1, strict=True)
     guess: list[str] = Field(min_length=4, max_length=4)
     solved: list[str] = Field(default_factory=list, max_length=16)
     misses: int = Field(default=0, ge=0, le=fours_game.MAX_MISSES)
@@ -57,15 +58,13 @@ def akinator_players():
 
 
 @router.get("/fours")
-def fours_puzzle(response: Response):
-    response.headers["Cache-Control"] = f"public, max-age={min(300, daily_game.seconds_until_next_puzzle())}"
-    return fours_game.public_puzzle(daily_game.today())
+def fours_puzzle(number: Annotated[int, Query(ge=1, le=2**53 - 1)] = 1):
+    return fours_game.public_puzzle(number)
 
 
 @router.post("/fours/guess")
 def fours_guess(req: FoursGuessRequest):
-    _check_day(req.day)
     try:
-        return fours_game.check_guess(req.day, req.guess, req.solved, req.misses)
+        return fours_game.check_guess(req.number, req.guess, req.solved, req.misses)
     except fours_game.FoursError as error:
         raise HTTPException(400, str(error)) from error

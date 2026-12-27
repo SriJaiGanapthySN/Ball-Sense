@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, HelpCircle, Shuffle } from "lucide-react";
+import { ArrowRight, Check, Copy, HelpCircle, Shuffle } from "lucide-react";
 import { getFoursPuzzle, submitFoursGuess } from "../api.js";
-import { formatCountdown, msUntilNextPuzzle } from "../lib/guessPlayer.js";
-import { activeFoursStreak, FOURS_STORAGE_KEY, foursShareText, loadFoursRecord, recordFoursResult, shuffleArray, splitPlayerName } from "../lib/fours.js";
+import { FOURS_STORAGE_KEY, foursShareText, loadFoursRecord, recordFoursResult, shuffleArray, splitPlayerName } from "../lib/fours.js";
 import { pageLink } from "../lib/siteLinks.js";
 import "./Fours.css";
 
@@ -22,38 +21,40 @@ export default function FoursTab() {
   const [error, setError] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [now, setNow] = useState(() => new Date());
   const howRef = useRef(null);
 
   useEffect(() => {
     let current = true;
     setError(null);
-    getFoursPuzzle()
+    getFoursPuzzle(record.round)
       .then((data) => {
         if (!current) return;
+        if (data.number !== record.round || data.day) throw new Error("The Fours server needs an update. Please retry later.");
         setPuzzle(data);
         setOrder(data.players);
       })
       .catch((err) => { if (current) setError(err.message); });
     return () => { current = false; };
-  }, [loadAttempt]);
+  }, [loadAttempt, record.round]);
 
   useEffect(() => {
     try { window.localStorage.setItem(FOURS_STORAGE_KEY, JSON.stringify(record)); } catch { /* ignore */ }
   }, [record]);
 
-  const saved = puzzle ? record.games[puzzle.day] : null;
+  const saved = puzzle ? record.games[puzzle.number] : null;
   const game = saved?.finished || saved?.solvedGroups?.every((group) =>
     group.players.every((player) => puzzle.players.some(({ id }) => id === player.id))) ? saved : null;
   const solvedGroups = useMemo(() => game?.solvedGroups || [], [game]);
   const misses = game?.misses || 0;
   const finished = Boolean(game?.finished);
 
-  useEffect(() => {
-    if (!finished) return undefined;
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, [finished]);
+  function nextPuzzle() {
+    setPuzzle(null);
+    setSelected([]);
+    setToast(null);
+    setCopied(false);
+    setRecord((prev) => ({ ...prev, round: prev.round + 1 }));
+  }
 
   const solvedIds = useMemo(
     () => new Set(solvedGroups.flatMap((group) => group.players.map((pl) => pl.id))),
@@ -77,7 +78,7 @@ export default function FoursTab() {
     setToast(null);
     try {
       const res = await submitFoursGuess({
-        day: puzzle.day,
+        number: puzzle.number,
         guess: selected,
         solved: [...solvedIds],
         misses,
@@ -93,7 +94,7 @@ export default function FoursTab() {
       if (res.correct) {
         const nextSolved = [...solvedGroups, res.group];
         setRecord((prev) =>
-          recordFoursResult(prev, puzzle.day, {
+          recordFoursResult(prev, puzzle.number, {
             solvedGroups: nextSolved,
             misses,
             history: nextHistory,
@@ -105,7 +106,7 @@ export default function FoursTab() {
       } else {
         if (res.one_away && !res.finished) setToast("One away!");
         setRecord((prev) =>
-          recordFoursResult(prev, puzzle.day, {
+          recordFoursResult(prev, puzzle.number, {
             solvedGroups,
             misses: res.misses,
             history: nextHistory,
@@ -132,7 +133,6 @@ export default function FoursTab() {
   }
 
   const displayedGroups = finished && game?.allGroups ? game.allGroups : solvedGroups;
-  const streak = activeFoursStreak(record, now);
 
   return (
     <div className="fours">
@@ -161,7 +161,8 @@ export default function FoursTab() {
             {displayedGroups.map((group) => (
               <div key={group.id} className={`fours-group tier-${group.tier}`}>
                 <div className="fours-group-title">{group.title}</div>
-                <div className="fours-group-players">{group.players.map((p) => p.name).join(", ")}</div>
+                <div className="fours-group-players">{group.players.map((player) => group.values
+                  ? `${player.name} (${group.values[player.id].toLocaleString()})` : player.name).join(", ")}</div>
               </div>
             ))}
           </div>
@@ -215,20 +216,18 @@ export default function FoursTab() {
 
         {finished && (
           <div className="fours-done">
-            <div>
-              <strong>{game.won ? "Solved!" : "BUST — better luck tomorrow."}</strong>
-              <div className="fours-bust-caption">Next puzzle in {formatCountdown(msUntilNextPuzzle(now))}</div>
-            </div>
+            <strong role="status">{game.won ? "Solved!" : "BUST"}</strong>
             <button type="button" className="fours-btn" onClick={share}>
               {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Share"}
             </button>
+            <button type="button" className="fours-btn submit" onClick={nextPuzzle}>Next puzzle <ArrowRight size={15} /></button>
           </div>
         )}
 
         <dl className="fours-record" aria-label="Your Fours record">
           <div><dt>Played</dt><dd>{record.played}</dd></div>
           <div><dt>Won</dt><dd>{record.played ? `${Math.round((record.won / record.played) * 100)}%` : "–"}</dd></div>
-          <div><dt>Streak</dt><dd>{streak}</dd></div>
+          <div><dt>Streak</dt><dd>{record.streak}</dd></div>
           <div><dt>Best</dt><dd>{record.best}</dd></div>
         </dl>
 
@@ -236,11 +235,11 @@ export default function FoursTab() {
           <h3 id="fours-how-head">How to play</h3>
           <ul className="fours-guide-list">
             <li><strong>Find four groups of four:</strong> Select 4 players who share a cricket connection and tap <strong>Submit</strong>.</li>
-            <li><strong>Four misses spell BUST:</strong> Every wrong guess lights up a letter in <strong>B U S T</strong>. Four misses ends today&apos;s puzzle.</li>
+            <li><strong>Four misses spell BUST:</strong> After four misses the answers are revealed. Play as many rounds as you like.</li>
             <li><strong>One away:</strong> If 3 of your 4 selected players belong to the same group, you&apos;ll get a <em>&ldquo;One away!&rdquo;</em> hint.</li>
             <li><strong>Test-playing nations only:</strong> Every player is a men&apos;s international from one of the 12 Test nations, shown by common name.</li>
-            <li><strong>Examples of connections:</strong> Played for the same club/franchise (e.g. Mumbai Indians, Yorkshire), same country &amp; role (e.g. Zimbabwe all-rounders), same bowling style (e.g. Right-arm fast), or birth decade.</li>
-            <li><strong>One puzzle a day:</strong> A new board arrives at midnight India time (IST). Only today&apos;s puzzle can be played.</li>
+            <li><strong>Connections:</strong> Look for milestones, achievements, playing roles, bowling styles, birth years or IPL, BBL and SA20 clubs.</li>
+            <li><strong>Stats:</strong> Each board includes a runs, wickets or matches milestone. Figures come from the Cricsheet archive and may not cover a full career.</li>
           </ul>
           <div className="fours-tiers" aria-label="Group colour tiers">
             <span className="fours-tier tier-0">Straightforward</span>
