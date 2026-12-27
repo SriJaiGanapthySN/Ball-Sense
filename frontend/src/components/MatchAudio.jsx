@@ -15,19 +15,16 @@ function tone(context, output, frequency, start, duration, type = 'sine') {
 }
 
 export function BackgroundMusic() {
-  const [local, setLocal] = useState('');
-  useEffect(() => () => { if (local) URL.revokeObjectURL(local); }, [local]);
-  return <details className="site-music"
+  const [open, setOpen] = useState(false);
+  const video = 'Y_zaVqtnoAE';
+  return <details className="site-music" onToggle={event => setOpen(event.currentTarget.open)}
     onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
     <summary className="square-button" aria-label="Music player" title="Music player"><Music size={17} /></summary>
     <div className="music-panel">
-      <strong>{local ? 'From this device' : 'Stadium Reveal'}</strong>
-      <audio controls preload="none" loop src={local || '/music/stadium.mp3'} />
-      {local ? <button className="btn btn-secondary" onClick={() => setLocal('')}>Use Stadium Reveal</button> :
-        <input type="file" aria-label="Choose audio file" accept="audio/*" onChange={event => {
-          const file = event.target.files[0];
-          if (file) setLocal(URL.createObjectURL(file));
-        }} />}
+      {open && <iframe title="IPL Scorecard Music HD (2021)" height="200" style={{ border: 0 }}
+        src={`https://www.youtube.com/embed/${video}?loop=1&playlist=${video}&playsinline=1&rel=0`}
+        allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />}
+      <a href={`https://youtu.be/${video}`} target="_blank" rel="noreferrer">Open IPL scorecard music on YouTube</a>
     </div>
   </details>;
 }
