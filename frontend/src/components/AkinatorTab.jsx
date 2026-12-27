@@ -1,7 +1,31 @@
 import { useEffect, useState } from "react";
-import { Brain, RotateCcw, Undo2 } from "lucide-react";
+import { Brain, RotateCcw, Trophy, Undo2, UserRound } from "lucide-react";
 import { getAkinatorPlayers } from "../api.js";
 import { nextQuestion } from "../lib/akinator.js";
+import "./Akinator.css";
+
+function PlayerStats({ id }) {
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    import("../lib/akinatorStats.json").then(({ default: stats }) => {
+      setRows(Object.entries(stats[id] ?? {}));
+    }).catch(() => setFailed(true));
+  }, [id]);
+  if (failed) return <p role="alert">Couldn't load player stats.</p>;
+  if (!rows) return <p role="status">Loading stats...</p>;
+  if (!rows.length) return <p>No match stats in the archive for this player.</p>;
+  return <div>
+    <table className="ak-stats">
+      <caption>Recorded matches</caption>
+      <thead><tr><th>Format</th><th>Matches</th><th>Runs</th><th>Wickets</th></tr></thead>
+      <tbody>{rows.map(([format, line], index) => <tr key={format} style={{ animationDelay: `${index * 65}ms` }}>
+        <th scope="row">{format}</th><td>{line.matches}</td><td>{line.runs.toLocaleString()}</td><td>{line.wickets}</td>
+      </tr>)}</tbody>
+    </table>
+    <small>Cricsheet (ODC-BY) · Archive totals may not cover the full career.</small>
+  </div>;
+}
 
 export default function AkinatorTab() {
   const [history, setHistory] = useState([]);
@@ -23,13 +47,21 @@ export default function AkinatorTab() {
     if (!question) setHistory([...history, { players: value ? [guess] : players.slice(1), won: value }]);
     else setHistory([...history, { text: question.text, players: value == null ? players : players.filter((player) => question.matches.has(player) === value) }]);
   }
-  return <section className="card" style={{ maxWidth: 680, margin: 'auto', display: 'grid', gap: 20 }}>
-    <span className="game-label"><Brain /> Test nations · IPL · BBL · SA20</span>
+  return <section className="ak-game">
+    <span className="game-label">{won ? <Trophy /> : <Brain />} {won ? 'Player found' : 'Test nations · IPL · BBL · SA20'}</span>
+    <div className="ak-track" aria-hidden="true"><span style={{ width: `${100 * (1 - players.length / history[0].players.length)}%` }} /></div>
     <div aria-live="polite">
-      <p>{history.length === 1 ? 'Think of a cricketer.' : `${history.length - 1} answers · ${players.length} remaining`}</p>
-      {!question && guess?.photo && <img key={guess.photo} src={guess.photo} alt="" width="100" onError={(event) => { event.currentTarget.hidden = true; }} />}
-      <h2>{won ? `Got it! ${guess.name}` : question ? question.text : guess ? `Is it ${guess.name}?` : 'No match left. I missed this one.'}</h2>
+      <div key={history.length} className={`ak-stage${won ? ' ak-won' : ''}`}>
+        {question || !guess ? <div className="ak-ball" aria-hidden="true" /> : <div className="ak-portrait" aria-hidden="true">
+          <UserRound size={54} />
+          {guess.photo && <img src={guess.photo} alt="" onLoad={(event) => event.currentTarget.classList.add('loaded')} onError={(event) => { event.currentTarget.hidden = true; }} />}
+        </div>}
+        <p>{won ? `Guessed in ${history.length - 1} answers` : history.length === 1 ? 'Think of a cricketer.' : `${history.length - 1} answers · ${players.length} remaining`}</p>
+        <h2>{won ? guess.name : question ? question.text : guess ? `Is it ${guess.name}?` : 'No match left. I missed this one.'}</h2>
+        {won && <p>{guess.country} · {guess.role} · {guess.bats}-hand bat</p>}
+      </div>
     </div>
+    {won && <PlayerStats key={guess.id} id={guess.id} />}
     {!won && guess && <div className="segmented-control">
       <button onClick={() => answer(true)}>Yes</button><button onClick={() => answer(false)}>No</button>
       {question && <button onClick={() => answer(null)}>Unsure</button>}

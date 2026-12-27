@@ -52,7 +52,7 @@ def guess_player_answer(req: GuessRequest):
 
 @router.get("/akinator")
 def akinator_players():
-    return [{key: player.get(key) for key in ("name", "country", "role", "bats", "kind", "born", "clubs", "photo")}
+    return [{key: player.get(key) for key in ("id", "name", "country", "role", "bats", "kind", "born", "clubs", "photo")}
             for player in fours_game.game_players()]
 
 
