@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Music, Volume2 } from 'lucide-react';
+import { Music, Square, Volume2 } from 'lucide-react';
 
 function tone(context, output, frequency, start, duration, type = 'sine') {
   const voice = context.createOscillator();
@@ -15,18 +15,29 @@ function tone(context, output, frequency, start, duration, type = 'sine') {
 }
 
 export function BackgroundMusic() {
-  const [open, setOpen] = useState(false);
-  const video = 'Y_zaVqtnoAE';
-  return <details className="site-music" onToggle={event => setOpen(event.currentTarget.open)}
-    onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
-    <summary className="square-button" aria-label="Music player" title="Music player"><Music size={17} /></summary>
-    <div className="music-panel">
-      {open && <iframe title="IPL Scorecard Music HD (2021)" height="200" style={{ border: 0 }}
-        src={`https://www.youtube.com/embed/${video}?loop=1&playlist=${video}&playsinline=1&rel=0`}
-        allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />}
-      <a href={`https://youtu.be/${video}`} target="_blank" rel="noreferrer">Open IPL scorecard music on YouTube</a>
-    </div>
-  </details>;
+  const audio = useRef(null);
+  const [track, setTrack] = useState(null);
+  const playing = track !== null;
+  const label = playing ? 'Stop music' : 'Play music';
+  function play(index) {
+    setTrack(index);
+    audio.current.src = index === 0 ? '/music/ipl_kingfisher.mp3' : '/music/ipl_background.mp3';
+    audio.current.play().catch(error => {
+      if (error.name !== 'AbortError') setTrack(null);
+    });
+  }
+  function toggle() {
+    if (!playing) return play(0);
+    audio.current.pause();
+    audio.current.currentTime = 0;
+    setTrack(null);
+  }
+  return <>
+    <button type="button" className="site-music square-button" aria-label={label} title={label} aria-pressed={playing} onClick={toggle}>
+      {playing ? <Square size={15} fill="currentColor" /> : <Music size={17} />}
+    </button>
+    <audio ref={audio} onEnded={() => playing && play(1 - track)} onError={() => setTrack(null)} />
+  </>;
 }
 
 function gavel(context) {
