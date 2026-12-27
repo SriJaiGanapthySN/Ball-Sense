@@ -9,6 +9,16 @@ export function auctionPlayer(room, pid) {
   return room.carry?.[pid] ?? IPL.auctions[Math.min(room.year, IPL.year)].pool[pid];
 }
 export const arenaPlayers = { ...rosters.players, ...IPL.players };
+const spinners = new Set([
+  'Noor Ahmad', 'Axar Patel', 'Kuldeep Yadav', 'Rashid Khan', 'Sunil Narine', 'Varun Chakravarthy',
+  'Digvesh Rathi', 'Aiden Markram', 'AM Ghazanfar', 'Yuzvendra Chahal', 'Krunal Pandya', 'Ravindra Jadeja',
+  'Ravi Bishnoi', 'Shivang Kumar', 'Matthew Kuhnemann', 'Rishad Hossain', 'Rehan Ahmed', 'Adam Zampa',
+  'Cooper Connolly', 'Joel Davies', 'Mitchell Swepson', 'Lloyd Pope', 'Matthew Short', 'Chris Green',
+  'Tanveer Sangha', 'Shadab Khan', 'Simon Harmer', 'Akeal Hosein', 'George Linde', 'Keshav Maharaj',
+  'Roston Chase', 'Bjorn Fortuin', 'Sikandar Raza', 'Mujeeb Ur Rahman', 'Senuran Muthusamy', 'Anukul Roy',
+  'Suyash Sharma', 'Hassan Khan', 'Ben Manenti',
+]);
+export const isSpinner = pid => spinners.has(arenaPlayers[pid]?.name);
 export const arenaTeams = Object.fromEntries(Object.entries({ ...IPL.teams, ...rosters.teams }).map(([id, team]) => {
   const league = team.league || "ipl";
   return [id, { ...team, id, league, year: league === "ipl" ? IPL.year : rosters.year, color: teamColor({ id: league }, id, team.name) }];
@@ -103,7 +113,8 @@ export function handPlayers(context, teams, side, round, limits, pending = false
   const lineup = context.lineups[`${round}:${side}`];
   const order = lineup?.batters || [];
   const xi = [...order, ...batting.xi.filter((pid) => !order.includes(pid))];
-  const bowlers = fielding.bowlers.map((pid, index) => lineup?.bowlers[index] || pid);
+  const orderBowling = lineup?.bowlers || [];
+  const bowlers = [...orderBowling, ...fielding.bowlers.slice(orderBowling.length)];
   return inningsPlayers({ xi }, { bowlers }, balls, {
     totalBalls: limits.balls, wicketLimit: limits.wickets,
   });

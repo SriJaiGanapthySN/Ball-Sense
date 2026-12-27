@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import seedrandom from "seedrandom";
 import * as THREE from "three";
 import { createBatGeometry, createCricketAvatar, createPomGeometry } from "../lib/cricketAvatar.js";
-import { grounds } from "../lib/iplGame.js";
+import { arenaPlayers, grounds, isSpinner } from "../lib/iplGame.js";
 import { readableTextColor } from "./jerseyColors.js";
 import { cricketSurfaces } from "../lib/cricketSurfaces.js";
 import { synchronizedElapsed } from "../lib/handMultiplayer.js";
@@ -10,7 +10,7 @@ import { DELIVERY_MS } from "../lib/cricketOpponent.js";
 import {
   BALL_RADIUS, BATTER_HOME, BOWLER_HOME, CEREMONY_ORIGIN, CHEER_STAGE_CENTRES, FIELD_POSITIONS,
   FIELDER_SPEED, HANDSHAKE_MS, KEEPER_INDEX, NON_STRIKER_HOME, POST_MATCH_MS, RECOVERY_MS,
-  TEAM_COLORS, TOSS_MS, UMPIRE_HOME, UMPIRE_SIGNAL_MS, VICTORY_MS, awardFrame, bowlingFrame, chaseFrame,
+  TEAM_COLORS, TOSS_MS, UMPIRE_HOME, UMPIRE_SIGNAL_MS, VICTORY_MS, awardFrame, bowlingFrame, bowlingPlan, fieldForBall, chaseFrame,
   chasePlayback, cheerPose, cheerProgress, cheeringTeam, changesStrike, deliveryRunningFrame, deliveryShotPlan, dismissalFrame,
   handshakeLineFrame, inCheerStageBay, movementFacing, outcomeDuration, overthrowFrame, pitchPoint,
   presentationDuration, recoveryFrame, returnTimeline, shotPosition, stanceSide, strikerIndexForDelivery, tossFrame,
@@ -136,15 +136,13 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     const lipTones = ["#895645", "#674035", "#ad7767", "#51382e", "#916453", "#b78270"].map((color) => material(color, { roughness: 0.7 }));
     const hairTones = ["#191815", "#35251e", "#24221e"].map((color) => material(color, { roughness: 0.98 }));
     const trim = material("#abbecd", { roughness: 0.48 });
-    const jerseyNumbers = Array.from({ length: 11 }, (_, index) => {
+    const jerseyNumbers = Array.from({ length: 13 }, (_, index) => {
       const canvas = document.createElement("canvas");
       canvas.width = 256;
       canvas.height = 320;
       const drawing = canvas.getContext("2d");
       drawing.fillStyle = "#edf3ed";
       drawing.textAlign = "center";
-      drawing.font = "bold 30px sans-serif";
-      drawing.fillText("NIGHTFALL", 128, 55);
       drawing.font = "900 202px sans-serif";
       drawing.lineWidth = 8;
       drawing.strokeStyle = "#162c4a";
@@ -473,7 +471,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         kit, skin: skinTones[index % skinTones.length], hair: hairTones[index % hairTones.length], white: chalk,
         dark: charcoal, trim: formal ? kit : trim, helmet: helmetMaterial, lip: lipTones[index % lipTones.length],
         trousers: kit === umpireKit ? charcoal : kit === bowlingKit ? fieldTrousers : kit,
-        numberMap: formal || kit === umpireKit ? null : jerseyNumbers[index % 11],
+        numberMap: formal || kit === umpireKit ? null : jerseyNumbers[index],
         shoe: formal || kit === umpireKit ? charcoal : chalk, padded, keeper, cap, index, resources, fieldModels,
       });
       player.position.set(...position);
@@ -570,6 +568,20 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
     const umpireFinger = addMesh(new THREE.CapsuleGeometry(0.014, 0.09, 4, 8), umpire.userData.skinMaterial, [0, -0.5, 0], umpire.userData.elbows[1]);
     umpireFinger.visible = false;
     const allPlayers = [...batters, bowler, keeper, ...fielders, umpire];
+    function printName(index, name) {
+      const texture = jerseyNumbers[index];
+      if (!name || texture.name === name) return;
+      texture.name = name;
+      const drawing = texture.image.getContext('2d');
+      drawing.clearRect(0, 0, 256, 74);
+      drawing.font = '900 40px sans-serif';
+      drawing.lineWidth = 5;
+      const surname = name.trim().split(/\s+/).at(-1).toUpperCase();
+      drawing.strokeText(surname, 128, 55, 242);
+      drawing.fillText(surname, 128, 55, 242);
+      texture.needsUpdate = true;
+    }
+    let fieldKey = '';
     const captains = [cricketer([-1.6, 0.05, 0.4], teamKits.you), cricketer([1.6, 0.05, 0.4], teamKits.computer)];
     const squads = ["you", "computer"].map((team, teamIndex) => [captains[teamIndex], ...Array.from({ length: 10 }, () => cricketer([0, 0.05, 0], teamKits[team]))]);
     const suit = material("#111215", { roughness: 0.9 });
@@ -885,6 +897,29 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const bat = bats[striker];
       const runningBat = bats[1 - striker];
       const hand = delivery?.hand || state.players.striker.hand;
+      const number = delivery?.ball || (state.scoreboard?.scores?.[state.batting]?.balls || 0) + 1;
+      const choice = state.players.deliveryChoice;
+      const plan = bowlingPlan(number, isSpinner(state.players.bowlerId), choice?.lane, choice?.variation);
+      const fieldTeam = state.teams[state.batting === 'you' ? 'computer' : 'you'];
+      const layout = `${fieldTeam.id}:${state.players.bowlerId}:${Math.floor((number - 1) / 6)}`;
+      printName(striker, state.players.striker.name);
+      printName(1 - striker, state.players.partner.name);
+      if (fieldKey !== layout) {
+        fieldKey = layout;
+        const others = fieldTeam.xi.filter(pid => pid !== state.players.bowlerId);
+        const keeperId = others.find(pid => arenaPlayers[pid].role === 'WK') || others[0];
+        printName(2, state.players.bowler);
+        printName(3, arenaPlayers[keeperId].name);
+        const outfield = others.filter(pid => pid !== keeperId);
+        const field = fieldForBall(number);
+        fielders.forEach((player, index) => {
+          printName(4 + index, arenaPlayers[outfield[index]].name);
+          player.userData.home.set(field[index][0], 0.05, field[index][1]);
+          player.userData.homeFacing = movementFacing(player.userData.home.toArray(), [0, 0.05, 7]);
+        });
+      }
+      bowler.userData.home.set(plan.around ? -1.1 : 1.1, 0.05, plan.spin ? -12.4 : -18);
+      host.dataset.bowlingPlan = `${state.players.bowler} / ${plan.around ? 'Around' : 'Over'} / ${plan.type}`;
       const stance = stanceSide(hand);
       batter.scale.x = stance;
       nonStriker.scale.x = stanceSide(state.players.partner.hand);
@@ -904,7 +939,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const fieldTime = chase ? playback?.fieldTime ?? currentOutcomeMs : state.motion ? Math.min(actionElapsed, recoveryStart) : recoveryStart;
       const boundary = [4, 5, 6].includes(delivery?.runs);
       const progress = state.motion ? Math.min(fieldTime / currentOutcomeMs, 1) : 1;
-      const dismissal = delivery?.wicket && !inFlight ? dismissalFrame(delivery.dismissal, progress, delivery.side, delivery.fielderIndex, delivery.length) : null;
+      const dismissal = delivery?.wicket && !inFlight ? dismissalFrame(delivery.dismissal, progress, delivery.side, delivery.fielderIndex, delivery.length, number) : null;
       const battingRun = currentShot?.chase && delivery && !inFlight ? deliveryRunningFrame(delivery, state.motion ? fieldTime : currentOutcomeMs, currentReturn) : null;
       const approach = playback?.approach ?? (state.motion ? Math.min(actionElapsed / DELIVERY_MS, 1) : 0.75);
       const direction = delivery?.side || 1;
@@ -941,7 +976,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       let ballInHand = false;
       const leaving = delivery?.shot === "leave";
       if (inFlight) {
-        const bowling = bowlingFrame(approach, state.bowlingLength, delivery?.shot, hand);
+        const bowling = bowlingFrame(approach, state.bowlingLength, delivery?.shot, hand, plan);
         const { flight } = bowling;
         pose(bowler, state.motion ? bowling.stride : 0);
         bowler.position.set(...bowling.position);
@@ -978,7 +1013,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
           reach(keeper, [[-0.1, height, -0.45], [0.1, height, -0.45]]);
           ballInHand = gather === 1;
         }
-        bowler.position.set(0.8, 0.05, -5.5 + THREE.MathUtils.smoothstep(fieldTime, 0, 650) * 0.5);
+        bowler.position.set(plan.around ? -1.4 : 1.4, 0.05, -5.5 + THREE.MathUtils.smoothstep(fieldTime, 0, 650) * 0.5);
         if (currentShot && !leaving) {
           const turn = movementFacing(bowler.position.toArray(), currentShot.target) - Math.PI;
           bowler.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * THREE.MathUtils.smoothstep(fieldTime, 200, 920);
@@ -1369,7 +1404,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const helmetView = state.cameraView === "helmet";
       const director = state.cameraView === "director";
       const drift = state.motion ? Math.sin(time * 0.00016) * 0.4 + pointer.x * 0.4 : 0;
-      const landing = chase && pitchPoint(state.bowlingLength, delivery?.shot, hand);
+      const landing = chase && pitchPoint(state.bowlingLength, delivery?.shot, hand, plan);
       pitchMarkerGroup.visible = Boolean(landing && state.phase === "playing" && (!delivery || (inFlight && ball.position.z < landing[2])));
       if (landing) pitchMarkerGroup.position.set(landing[0], 0.095, landing[2]);
       const pulse = state.motion ? 1 + Math.sin(time * 0.006) * 0.12 : 1;

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Coins } from "lucide-react";
 import { Avatar } from "./DreamPrimitives.jsx";
 import leagues from "../../../data/leagues.json" with { type: "json" };
-import { arenaPlayers, arenaTeams, grounds } from "../lib/iplGame.js";
+import { arenaPlayers, arenaTeams, grounds, isSpinner } from "../lib/iplGame.js";
 import "./IplMatchup.css";
 
 const clubsFor = (league) => Object.values(arenaTeams).filter((team) => team.league === league);
@@ -94,7 +94,7 @@ export function PlayerPicker({ selection, team, onConfirm, disabled }) {
         <PlayerCard pid={ids[index]} />
         <label>{label}
           <select value={ids[index]} disabled={disabled} onChange={(e) => choose(index, e.target.value)}>
-            {options.map((pid) => <option key={pid} value={pid}>{arenaPlayers[pid].name} / {arenaPlayers[pid].hand}HB</option>)}
+            {options.map((pid) => <option key={pid} value={pid}>{arenaPlayers[pid].name} / {bowling ? (isSpinner(pid) ? 'Spin' : 'Pace') : `${arenaPlayers[pid].hand}HB`}</option>)}
           </select>
         </label>
       </div>)}

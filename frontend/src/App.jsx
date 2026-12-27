@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { BackgroundMusic } from './components/MatchAudio.jsx';
 import Navbar from "./components/Navbar.jsx";
 import LandingPage from "./components/LandingPage.jsx";
 import LiveTab, { MatchDetail } from "./components/LiveTab.jsx";
@@ -82,6 +83,7 @@ export default function App() {
             <span className="workspace-eyebrow">{PAGES[tab].category}</span>
             <h1>{PAGES[tab].title}</h1>
           </div>
+          <BackgroundMusic />
           <div className="workspace-date">
             <span className={`connection-dot ${status ? "connected" : ""}`} />
             {new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" }).format(new Date())}

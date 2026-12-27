@@ -2,7 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { createBatGeometry, createCricketAvatar } from "./cricketAvatar.js";
-import { bowlingFrame, BOWLER_HOME, UMPIRE_HOME } from "./cricketPresentation.js";
+import { bowlingFrame, bowlingPlan, fieldForBall, dismissalFrame, BOWLER_HOME, UMPIRE_HOME } from "./cricketPresentation.js";
+
+test('field and catch move together at over boundaries; swing and turn meet the bat', () => {
+  assert.equal(fieldForBall(1), fieldForBall(6));
+  assert.notDeepEqual(fieldForBall(6), fieldForBall(7));
+  const [across, depth] = fieldForBall(7)[0];
+  assert.deepEqual(dismissalFrame('caught', 0, 1, 0, 'good length', 7).fielder, [across, 0.05, depth]);
+  const frame = (progress, spin, side) => bowlingFrame(progress, 'good length', null, 'R', bowlingPlan(1, spin, side));
+  assert.ok(frame(0.58, false, 'Over').position[0] * frame(0.58, false, 'Around').position[0] < 0);
+  assert.notDeepEqual(frame(0.8, true, 'Over').ball, frame(0.8, false, 'Over').ball);
+  assert.deepEqual(frame(1, true, 'Over').ball, frame(1, false, 'Around').ball);
+});
 
 test("the blade meets the handle and has a flat hitting face opposite a tapered spine", () => {
   const { blade, grip } = createBatGeometry();

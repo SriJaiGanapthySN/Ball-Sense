@@ -9,6 +9,7 @@ from src.game_room import DATA, GameRoom, IPL, MatchError, Player, RECONNECT_SEC
 
 TEAMS = tuple(IPL["teams"])
 ROSTERS = json.loads((DATA / 'retention_squads.json').read_text(encoding='utf8'))
+KEEPERS = {pid for roster in ROSTERS.values() for pid, contract in roster.items() if contract['role'] == 'WK'}
 POOL = {pid: card for pid, card in IPL["players"].items() if card["slot"]}
 SLOTS = {"WK": 1, "BAT": 5, "BOWL": 5}
 XI_SIZE = sum(SLOTS.values())
@@ -18,6 +19,9 @@ LOT_SECONDS = 12
 SALE_SECONDS = 2
 RIVAL_SECONDS = 1
 CAPTAIN_SECONDS = 90
+SET_ROLES = {'BAT': 'BA', 'AR': 'AL', 'WK': 'WK', 'BOWL': 'BWL'}
+BOWLING = {player['name'].casefold(): player['kind'] for player in
+           json.loads((DATA / 'guess_players.json').read_text(encoding='utf8'))['players'] if player.get('kind')}
 
 
 def rules(year):
@@ -40,6 +44,7 @@ class AuctionRoom(GameRoom):
         self.automatic = set()
         self.passed = set()
         self.queue = []
+        self.lot_sets = {}
         self.unsold = {}
         self.history = []
         self.lot = None
@@ -66,6 +71,10 @@ class AuctionRoom(GameRoom):
         self.year, self.mode = year, config['type']
         cards = IPL['auctions'][str(min(year, IPL['year']))]['pool']
         self.pool = {pid: {**card, 'former': None} for pid, card in cards.items()}
+        for pid in KEEPERS.intersection(self.pool):
+            if self.pool[pid]['role'] != 'WK':
+                self.pool[pid]['role'] = 'WK'
+                self.carry[pid] = self.pool[pid]
         self.purse = dict.fromkeys(TEAMS, config['budget'])
         self.rtm = dict.fromkeys(TEAMS, 0)
         for pid, contract in roster.items():
@@ -169,6 +178,23 @@ class AuctionRoom(GameRoom):
         retained = set().union(*self.squads.values())
         self.queue = sorted(self.pool.keys() - retained)
         random.shuffle(self.queue)
+        self.lot_sets.clear()
+        if self.mode in ('mini', 'mega'):
+            groups = {code: [] for code in ('BA', 'AL', 'WK', 'FA', 'SP', 'BWL')}
+            for pid in self.queue:
+                card = self.pool[pid]
+                role = 'WK' if card['slot'] == 'WK' else card['role']
+                code = SET_ROLES[role]
+                if role == 'BOWL':
+                    code = {'spin': 'SP', 'pace': 'FA'}.get(BOWLING.get(card['name'].casefold()), code)
+                groups[code].append(pid)
+            draw = []
+            for offset in range(0, max(map(len, groups.values())), 8):
+                for code, group in groups.items():
+                    batch = group[offset:offset + 8]
+                    self.lot_sets.update(dict.fromkeys(batch, f'{code}{offset // 8 + 1}'))
+                    draw.extend(batch)
+            self.queue = draw[::-1]
         self.next_lot(now)
         self.advance(now)
 
@@ -459,6 +485,7 @@ class AuctionRoom(GameRoom):
         if self.lot:
             lot = {
                 "pid": self.lot, "leader": self.leader, "price": self.price, "base": self.base_price(self.lot),
+                "set": self.lot_sets.get(self.lot),
                 "former": self.pool[self.lot]['former'],
                 "recalled": self.lot in self.unsold and self.stage != 'sold',
                 "next": self.next_price(), "limit": self.limit(team, self.lot), "canBid": self.can_bid(team),

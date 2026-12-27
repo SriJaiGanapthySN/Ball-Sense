@@ -3,6 +3,21 @@ export const DISMISSAL_LABELS = { bowled: "Bowled", caught: "Caught", lbw: "LBW"
 export const FIELD_POSITIONS = [[-9, 8], [12, -2], [-16, -8], [21, 12], [-22, 13], [14, -18], [-6, -21], [23, -9], [-18, 0]];
 export const CATCH_POSITIONS = [...FIELD_POSITIONS, [0, 11]];
 export const KEEPER_INDEX = FIELD_POSITIONS.length;
+const fields = Array.from({ length: 6 }, (_, over) => FIELD_POSITIONS.map(([across, depth], index) => {
+  const angle = [0, 0.23, -0.19, 0.36, -0.31, 0.12][over] * (index % 2 ? 1 : -1);
+  return [across * Math.cos(angle) - depth / 0.86 * Math.sin(angle), depth * Math.cos(angle) + across * 0.86 * Math.sin(angle)];
+}));
+
+export function fieldForBall(ball = 1) {
+  return fields[Math.floor(Math.max(0, ball - 1) / 6) % fields.length];
+}
+
+export function bowlingPlan(ball, spin, side = 'Auto', variation = 'Auto') {
+  const index = Math.max(0, ball - 1);
+  const around = side === 'Auto' ? index % 6 === 2 || index % 6 === 5 : side === 'Around';
+  const type = variation === 'Auto' ? (spin ? ['Off break', 'Arm ball', 'Leg break'] : ['Outswing', 'Inswing', 'Slower ball'])[index % 3] : variation;
+  return { spin, around, type };
+}
 export const TEAM_COLORS = { you: "#2476d3", computer: "#efc52b" };
 export const FIELDER_SPEED = 4.5;
 export const UMPIRE_HOME = [0, 0.05, -11.8];
@@ -60,15 +75,22 @@ function bounceFraction(length) {
   return /short|bouncer/.test(length) ? 0.48 : /full|yorker/.test(length) ? 0.9 : 0.72;
 }
 
-export function pitchPoint(length, shot, hand) {
+export function pitchPoint(length, shot, hand, plan) {
   const bounce = bounceFraction(length);
+  if (plan && bounce !== null) {
+    const elapsed = plan.spin || plan.type === 'Slower ball' ? bounce ** (1 / 1.22) : bounce;
+    const point = bowlingFrame(0.58 + elapsed * 0.42, length, shot, hand, plan).ball;
+    point[1] = 0.17;
+    return point;
+  }
   return bounce === null ? null : flightPoint(bounce, 0.17, shot, hand);
 }
 
-export function bowlingFrame(progress, length = "good length", shot, hand) {
+export function bowlingFrame(progress, length = "good length", shot, hand, plan) {
   const delivery = clamp(progress);
   const runUp = smooth(delivery / 0.58);
-  const flight = clamp((delivery - 0.58) / 0.42);
+  const elapsed = clamp((delivery - 0.58) / 0.42);
+  const flight = plan?.spin || plan?.type === 'Slower ball' ? elapsed ** 1.22 : elapsed;
   const windup = smooth((delivery - 0.34) / 0.24);
   const bounce = bounceFraction(length);
   const impactHeight = /short|bouncer/.test(length) ? 1.87 : /full|yorker/.test(length) ? 0.27 : 0.82;
@@ -77,16 +99,26 @@ export function bowlingFrame(progress, length = "good length", shot, hand) {
     height = flight < bounce ? 0.17 + 2.36 * (1 - (flight / bounce) ** 2)
       : 0.17 + (impactHeight - 0.17) * Math.sin((flight - bounce) / (1 - bounce) * Math.PI / 2);
   }
+  const ball = flightPoint(flight, height, shot, hand);
+  const side = plan?.around ? -1 : 1;
+  if (plan) {
+    const direction = ({ 'Off break': 1, 'Leg break': -1, Inswing: 1, Outswing: -1 })[plan.type] || 0;
+    const curve = plan.spin && bounce ? Math.min(flight / bounce, (1 - flight) / (1 - bounce)) : 4 * flight * (1 - flight);
+    ball[0] += (side * 0.9 - 0.3) * (1 - flight) + direction * 0.38 * curve;
+    if (plan.spin && bounce && flight < bounce) ball[1] += 0.42 * Math.sin(Math.PI * flight / bounce);
+  }
+  const run = plan?.spin ? 4.8 : 10.4;
   return {
-    position: [BOWLER_HOME[0] - smooth((runUp - 0.95) / 0.05) * 0.8 + smooth(flight) * 0.5, BOWLER_HOME[1], BOWLER_HOME[2] + runUp * 10.4 + smooth(flight) * 2.1],
+    position: [side * (BOWLER_HOME[0] - smooth((runUp - 0.95) / 0.05) * (plan ? 0.2 : 0.8) + smooth(flight) * 0.5), BOWLER_HOME[1], -7.6 - (1 - runUp) * run + smooth(flight) * 2.1],
     facing: Math.PI, released: delivery >= 0.58, flight,
     arm: -Math.PI * windup - Math.PI * smooth(flight),
-    stride: delivery < 0.58 ? Math.sin(runUp * 10.4 * 2.9) * Math.sin(runUp * Math.PI) * 0.8 : Math.sin(flight * Math.PI * 2) * (1 - flight) * 0.4,
-    ball: flightPoint(flight, height, shot, hand),
+    stride: delivery < 0.58 ? Math.sin(runUp * run * 2.9) * Math.sin(runUp * Math.PI) * 0.8 : Math.sin(flight * Math.PI * 2) * (1 - flight) * 0.4,
+    ball,
   };
 }
 
 export function shotPlan(runs, side = 1, deliveryNumber = 1) {
+  const field = fieldForBall(deliveryNumber);
   const radius = ({ 1: 10, 2: 18, 3: 25, 4: 32, 5: 32, 6: 36 })[runs] || 10;
   const sector = ["forward", "square", "forward", "backward"][Math.max(0, deliveryNumber - 1) % 4];
   const ranges = { forward: [0.57, 0.94], square: [0.38, 0.55], backward: [0.1, 0.32] };
@@ -94,8 +126,8 @@ export function shotPlan(runs, side = 1, deliveryNumber = 1) {
   const candidates = Array.from({ length: 18 }, (_, index) => {
     const angle = (startAngle + (index + 0.5) / 18 * (endAngle - startAngle)) * Math.PI;
     const target = [side * Math.sin(angle) * radius, 0.2, Math.cos(angle) * radius * 0.86];
-    const distances = FIELD_POSITIONS.map(([positionX, positionZ]) => Math.hypot(target[0] - positionX, target[2] - positionZ));
-    const clearance = Math.min(...FIELD_POSITIONS.map(([positionX, positionZ]) => {
+    const distances = field.map(([positionX, positionZ]) => Math.hypot(target[0] - positionX, target[2] - positionZ));
+    const clearance = Math.min(...field.map(([positionX, positionZ]) => {
       const deltaX = target[0];
       const deltaZ = target[2] - 7;
       const projection = clamp((positionX * deltaX + (positionZ - 7) * deltaZ) / (deltaX ** 2 + deltaZ ** 2));
@@ -437,12 +469,12 @@ export function runningFrame(runs, elapsedMs) {
   };
 }
 
-export function dismissalFrame(kind, progress, side = 1, fielderIndex, length = "good length") {
+export function dismissalFrame(kind, progress, side = 1, fielderIndex, length = "good length", ball = 1) {
   const phase = clamp(progress);
   const impact = bowlingFrame(1, length).ball;
   const direction = side === -1 ? -1 : 1;
   const isKeeper = kind === "caught" && fielderIndex === KEEPER_INDEX;
-  const position = (kind === "caught" ? CATCH_POSITIONS : FIELD_POSITIONS)[fielderIndex];
+  const position = isKeeper ? CATCH_POSITIONS[KEEPER_INDEX] : fieldForBall(ball)[fielderIndex];
   const home = position ? [position[0], 0.05, position[1]] : [direction * 9, 0.05, -2];
   const destination = isKeeper ? [0.35, 0.05, 10.6] : position ? [position[0] * 0.9, 0.05, position[1] * 0.9] : [direction * 7, 0.05, -4];
   const [fieldX, , fieldZ] = destination;

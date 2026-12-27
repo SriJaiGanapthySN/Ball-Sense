@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AuctionAudio } from './MatchAudio.jsx';
 import { ArrowRight, Check, Clock3, Copy, Crown, FastForward, Gavel, LogOut, Play, Trophy, Users } from "lucide-react";
 import useGameRoom from "../hooks/useGameRoom.js";
 import { secondsLeft } from "../lib/handMultiplayer.js";
@@ -15,6 +16,7 @@ import "./IplAuction.css";
 
 const teams = Object.values(franchises);
 const slotNames = { WK: "Wicketkeeper", BAT: "Top seven", BOWL: "Frontline bowler" };
+const setNames = { BA: 'Batters', WK: 'Wicketkeepers', AL: 'All-rounders', FA: 'Pace bowlers', SP: 'Spin bowlers', BWL: 'Bowlers' };
 
 function Instructions() {
   return <details className="au-guide">
@@ -208,7 +210,7 @@ function AuctionFloor({ game, connected, model }) {
   return <>
     <section className="dr-panel dr-stack au-lot" aria-label="Current lot" data-stage={lot.stage}>
       <div className="dr-actions au-split">
-        <span className="game-label amber"><Gavel size={16} />{lot.recalled ? "FINAL ROUND / " : ""}LOT {room.turn}</span>
+        <span className="game-label amber"><Gavel size={16} />{lot.recalled ? "FINAL ROUND / " : ""}{lot.set && `${lot.set} / ${setNames[lot.set.replace(/\d+$/, '')]} / `}LOT {room.turn}</span>
         <span className="dr-sub">{sold}/110 signed</span>
         <span className="au-clock"><Clock3 size={16} />{lot.stage === "sold" ? "Next in " : ""}{left}s</span>
       </div>
@@ -216,7 +218,7 @@ function AuctionFloor({ game, connected, model }) {
       <div className="au-profile" aria-live="polite">
         <Avatar key={lot.pid} player={{ ...stats?.player, ...card }} size={93} eager />
         <div className="au-player">
-          <span><RoleBadge role={card.slot} /> {slotNames[card.slot]} / {card.country}</span>
+          <span><RoleBadge role={card.role} /> XI: {slotNames[card.slot]} / {card.country}</span>
           <h2>{card.name}</h2>
           <div className="dr-actions">
             <Rating value={card.rating} /><span>{ROLE_LABEL[card.role]} {stats?.player.hand && `/ ${stats.player.hand}HB`}</span>
@@ -419,7 +421,7 @@ export default function IplAuctionTab() {
       </div>
       <div className="dr-stack">
         {["lobby", "retentions"].includes(room.phase) && <PlayerList room={room} />}
-        {room.phase === "bidding" && room.upcoming?.length > 0 && <PlayerList room={room} ids={room.upcoming} title="Remaining players / random draw" />}
+        {room.phase === "bidding" && room.upcoming?.length > 0 && <PlayerList room={room} ids={room.upcoming} title="Remaining players" />}
         <Squads model={model} room={room} />
         {room.unsold?.length > 0 && <PlayerList room={room} ids={room.unsold} title="Unsold" />}
       </div>
@@ -427,6 +429,9 @@ export default function IplAuctionTab() {
   }
 
   return <section className="dr-page dr-stack au-page" aria-label="IPL auction">
+    <AuctionAudio turn={room?.turn} name={room?.lot && auctionPlayer(room, room.lot.pid)?.name}
+      stage={room?.lot?.stage} team={franchises[room?.lot?.leader]?.code} price={room?.lot?.price}
+      left={room?.lot ? secondsLeft(room.deadline, game.now) : 0} />
     {session && <div className="au-bar dr-actions au-split">
       <div className="dr-actions">
         {room && <b>{franchises[room.seat].name} / {room.year} {room.mode}{room.year > IPL.year && " (projected)"}</b>}

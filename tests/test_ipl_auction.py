@@ -163,6 +163,23 @@ class AuctionTests(unittest.TestCase):
             self.assertGreaterEqual(room.purse[team], 0)
             self.assertIn(room.captains[team], squad)
 
+    def test_mini_and_mega_sets_do_not_mix_roles(self):
+        for year in (2025, 2027):
+            room = AuctionRoom('TEST', 'Owner', 'csk', solo=True, now=0)
+            room.select_year(year)
+            if year == 2027:
+                self.assertEqual(room.pool['bafd0398']['role'], 'WK')
+            room.connect('csk', True, 0)
+            room.retain('csk', {}, 1)
+            self.assertEqual(room.snapshot('csk')['lot']['set'], 'BA1')
+            self.assertEqual(set(room.lot_sets), room.pool.keys() - set().union(*room.squads.values()))
+            groups = {}
+            for pid, code in room.lot_sets.items():
+                groups.setdefault(code, set()).add(room.pool[pid]['role'])
+            self.assertTrue(all(len(roles) == 1 for roles in groups.values()))
+            self.assertEqual(groups['WK1'], {'WK'})
+            self.assertTrue(max(Counter(room.lot_sets.values()).values()) <= 8)
+
     def test_solo_bidding_reserves_the_remaining_purse_and_locks_only_an_owned_captain(self):
         room = self.make_room(1)
         with self.assertRaises(MatchError):

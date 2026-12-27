@@ -5,7 +5,7 @@ import { formatOvers, handCricketMachine, handMatchInsights, handInningsLimits }
 import CricketArena from "./CricketArena.jsx";
 import IplMatchup, { PlayerPicker, TossLineups } from "./IplMatchup.jsx";
 import { HandScoreStrip } from "./ArenaScoreStrip.jsx";
-import { defaultMatch, grounds, handPlayers, handSelection, matchTeams, selectHandPlayers } from "../lib/iplGame.js";
+import { defaultMatch, grounds, handPlayers, handSelection, isSpinner, matchTeams, selectHandPlayers } from "../lib/iplGame.js";
 import HandScorecard from "./HandScorecard.jsx";
 import HandMultiplayer from "./HandMultiplayer.jsx";
 import { inviteCode, readRoomSession } from "../lib/handMultiplayer.js";
@@ -73,6 +73,8 @@ function SoloHandCricket({ active = true }) {
   const [ceremony, setCeremony] = useState(null);
   const [presentedBall, setPresentedBall] = useState(null);
   const [bowlingLength, setBowlingLength] = useState("good length");
+  const [lane, setLane] = useState('Auto');
+  const [style, setStyle] = useState({});
   const committedHand = useRef(null);
   const [motion, setMotion] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -91,6 +93,10 @@ function SoloHandCricket({ active = true }) {
   const isPlaying = phase === "playing";
   const selection = isPlaying && !recovering && !revealing ? handSelection(context, teams, "you") : null;
   const players = handPlayers(context, teams, context.batting, context.superOver, limits, recovering && !revealing);
+  const spin = isSpinner(players.bowlerId);
+  const bowling = context.batting === 'computer';
+  const variation = style.pid === players.bowlerId ? style.type : 'Auto';
+  if (bowling) players.deliveryChoice = { lane, variation };
   const lastBall = context.lastBall;
   const boundary = [4, 5, 6].includes(lastBall?.runs);
   const summary = matchSummary(context);
@@ -202,12 +208,13 @@ function SoloHandCricket({ active = true }) {
     if (!isPlaying || selection || deliveryTimer.current !== null || !committedHand.current) return;
     const { computer, length, dismissal, dismissalRoll, side, fielderIndex, overthrow, overthrowHit, directHit } = committedHand.current;
     committedHand.current = null;
-    setBowlingLength(length);
+    const deliveryLength = bowling && variation !== 'Auto' ? (spin ? 'good length' : variation === 'Slower ball' ? 'full length' : 'good length') : length;
+    setBowlingLength(deliveryLength);
     setSelected(value);
     setRevealing(true);
     setRecovering(true);
     deliveryTimer.current = window.setTimeout(() => {
-      send({ type: "BALL", you: value, computer, length, dismissal, dismissalRoll, side, fielderIndex, overthrow, overthrowHit, directHit });
+      send({ type: "BALL", you: value, computer, length: deliveryLength, dismissal, dismissalRoll, side, fielderIndex, overthrow, overthrowHit, directHit });
       setRevealing(false);
     }, animate ? DELIVERY_MS : 250);
   }
@@ -289,6 +296,14 @@ function SoloHandCricket({ active = true }) {
           {!selection && <HandScoreStrip teams={teams} context={context} phase={phase} />}
           {context.innings === 2 && <progress className="chase-progress" aria-label="Chase progress" value={insights.chaseProgress} max="100" />}
           <div className="hand-controls" hidden={!!selection}>
+            {isPlaying && bowling && !selection && <div className="choice-actions">
+              <label>Wicket side <select disabled={recovering || revealing} value={lane} onChange={event => setLane(event.target.value)}>
+                <option>Auto</option><option>Over</option><option>Around</option>
+              </select></label>
+              <label>{spin ? 'Spin' : 'Pace'} <select disabled={recovering || revealing} value={variation} onChange={event => setStyle({ pid: players.bowlerId, type: event.target.value })}>
+                <option>Auto</option>{(spin ? ['Off break', 'Leg break', 'Arm ball'] : ['Outswing', 'Inswing', 'Slower ball']).map(type => <option key={type}>{type}</option>)}
+              </select></label>
+            </div>}
             {phase === "setup" && !toss && <button className="btn" onClick={() => setToss({ stage: "call" })}><Coins size={17} />Start toss<ArrowRight size={17} /></button>}
             {toss?.stage === "call" && <div className="choice-actions" role="group" aria-label="Call the toss"><button className="btn" onClick={() => callToss("heads")}><Coins size={17} />Heads</button><button className="btn btn-secondary" onClick={() => callToss("tails")}><Coins size={17} />Tails</button></div>}
             {toss?.stage === "flipping" && <button className="btn" disabled><Coins size={17} />Coin in flight</button>}

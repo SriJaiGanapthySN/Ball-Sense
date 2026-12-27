@@ -514,6 +514,12 @@ body::before {
 /* ---------- Clickable fixtures, awards, innings tabs ---------- */
 .fixture-card.openable { cursor: pointer; }
 .fixture-card.openable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-music { display: flex; gap: 8px; align-items: center; margin-left: auto; flex-shrink: 0; }
+.site-music input[type=range] { width: 78px; accent-color: var(--accent); }
+@media (max-width: 560px) {
+  .workspace-header { flex-wrap: wrap; }
+  .site-music input[type=range] { width: 60px; }
+}
 .fixtures-grid:not(.overview-fixtures) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 .fixture-card:has(.live-badge.live) { border-color: rgba(81, 206, 151, .38); background: linear-gradient(135deg, rgba(81, 206, 151, .07), transparent 65%), var(--surface); }
 .fixture-card .fixture-heading .live-badge { letter-spacing: 0; font-size: 11px; }

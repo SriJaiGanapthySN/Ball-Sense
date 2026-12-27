@@ -54,7 +54,18 @@ function auctionLineups(model, year, auction) {
       const card = entry?.slot && (entry.year === null ? estimatedCard(pid, entry) : model.card(`${pid}:${entry.year}`));
       if (!card || taken.has(pid)) throw new Error("An auction player is missing or already belongs to another franchise.");
       taken.add(pid);
-      return { ...card, player: { ...card.player, name: entry.name, country: entry.country } };
+      const adjust = (values, width, rating, direction) => {
+        const edge = Math.max(-0.14, Math.min(0.14, (rating - 50) * 0.0028)) * direction;
+        return values.map((value, index) => {
+          const outcome = index % width;
+          if (outcome === 6) return value * (1 - edge);
+          if (outcome === 4 || outcome === 5) return value * (1 + edge);
+          return value;
+        });
+      };
+      return { ...card, id: `auction:${card.id}`, player: { ...card.player, name: entry.name, country: entry.country },
+        idxBat: adjust(card.idxBat, NBAT, card.rating.bat ?? entry.rating, 1),
+        idxBowl: adjust(card.idxBowl, NBOWL, card.rating.bowl ?? entry.rating, -1) };
     });
     // The server already charged auction prices. Historical spin-card prices do not apply.
     const verdict = validateXI(cards, { ...rulesFor(model), cap: Infinity });

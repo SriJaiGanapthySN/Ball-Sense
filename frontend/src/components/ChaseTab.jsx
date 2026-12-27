@@ -3,10 +3,10 @@ import { Check, LayoutGrid, Maximize, Minimize, Play, RotateCcw } from "lucide-r
 import CricketArena from "./CricketArena.jsx";
 import ArenaScoreStrip from "./ArenaScoreStrip.jsx";
 import IplMatchup from "./IplMatchup.jsx";
-import { defaultMatch, grounds, inningsPlayers, matchTeams } from "../lib/iplGame.js";
+import { defaultMatch, grounds, inningsPlayers, isSpinner, matchTeams } from "../lib/iplGame.js";
 import { applyChaseBall, CHASE_SCENARIOS, createChaseState, nextBowlerLength, resolveChaseBall, SHOT_MODES } from "../lib/chaseGame.js";
 import { formatOvers } from "../lib/cricketGames.js";
-import { BATTER_HOME, BOWLER_HOME, CATCH_POSITIONS, deliveryShotPlan } from "../lib/cricketPresentation.js";
+import { BATTER_HOME, bowlingFrame, bowlingPlan, fieldForBall, deliveryShotPlan } from "../lib/cricketPresentation.js";
 import "./Chase.css";
 
 const TIERS = [
@@ -15,15 +15,16 @@ const TIERS = [
   { id: "hard", label: "Hard" },
 ];
 
-function FieldMap({ lastBall }) {
+function FieldMap({ lastBall, number, plan }) {
+  const home = bowlingFrame(0, undefined, undefined, undefined, plan).position;
   const target = lastBall?.runs ? deliveryShotPlan(lastBall).target : null;
   return (
     <svg className="cc-radar" viewBox="-37 -33 74 66" role="img" aria-label="Field positions and last scoring shot">
       <ellipse rx="31.2" ry="26.83" fill="#214e39" stroke="#98bf91" strokeWidth=".6" />
       <ellipse rx="19" ry="16.34" fill="#2d6546" stroke="#95be94" strokeWidth=".4" strokeDasharray="1 1" />
       <rect x="-1.8" y="-9.5" width="3.6" height="19" rx=".5" fill="#d6c594" />
-      {CATCH_POSITIONS.map(([x, z]) => <circle key={`${x}-${z}`} cx={x} cy={z} r="1.25" fill="#fff5ce" />)}
-      <circle cx={BOWLER_HOME[0]} cy={BOWLER_HOME[2]} r="1.5" fill="#ffbd32" />
+      {[...fieldForBall(number), [0, 11]].map(([x, z]) => <circle key={`${x}-${z}`} cx={x} cy={z} r="1.25" fill="#fff5ce" />)}
+      <circle cx={home[0]} cy={home[2]} r="1.5" fill="#ffbd32" />
       {target && <line x1="0" y1={BATTER_HOME[2]} x2={target[0]} y2={target[2]} stroke="#69ebff" strokeWidth="1.3" />}
     </svg>
   );
@@ -166,6 +167,7 @@ export default function ChaseTab({ active = true }) {
   const callout = !pending && calloutFor(game.lastBall);
   const phase = game.finished ? "finished" : "playing";
   const scoreboard = { innings: 2, batting: "you", target: scenario.target, history: game.log, scores: { you: game } };
+  const plan = bowlingPlan(game.balls + 1, isSpinner(players.bowlerId));
 
   return (
     <section className="cc-wrap cc-stage" ref={stage} aria-label="Chase Challenge">
@@ -204,8 +206,8 @@ export default function ChaseTab({ active = true }) {
               )}
             </div>
             {!game.finished && <div className="cc-bowler-card">
-              <small>{pending ? "In play" : "Next delivery"}</small>
-              <strong>{nextLength}</strong>
+              <small>{players.bowler}</small>
+              <strong>{plan.type} / {nextLength}</strong>
             </div>}
             {notice && <span role="alert">{notice}</span>}
           </div>
@@ -249,7 +251,7 @@ export default function ChaseTab({ active = true }) {
                 </button>
               ))}
             </div>
-            <FieldMap lastBall={game.log.find((ball) => ball.runs > 0)} />
+            <FieldMap plan={plan} number={game.balls + 1} lastBall={game.log.find((ball) => ball.runs > 0)} />
           </div>
         )}
       </div>
