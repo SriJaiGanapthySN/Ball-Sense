@@ -32,6 +32,29 @@
   font-weight: 600;
 }
 
+.fours-levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  margin: 16px 0 10px;
+  background: #f3eee9;
+  border-radius: 8px;
+}
+.fours-levels button {
+  border: 0;
+  border-radius: 5px;
+  padding: 0;
+  min-height: 42px;
+  background: transparent;
+  font: 700 .84rem var(--font-body, sans-serif);
+  color: #52443c;
+  cursor: pointer;
+}
+.fours-levels button:hover { background: #e7ded5; }
+.fours-levels button[aria-pressed="true"] { background: #173f34; color: white; }
+.fours-levels button:focus-visible { outline: 2px solid #98621a; outline-offset: 1px; }
+
 .fours-subtitle {
   margin: 0 0 18px;
   text-align: center;

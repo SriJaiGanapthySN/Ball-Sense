@@ -6,10 +6,12 @@ Every puzzle is checked so no player in one group accidentally satisfies another
 import json
 from functools import lru_cache
 import random
+from typing import Literal
 
 from . import daily_game
 
 MAX_MISSES = 4
+Difficulty = Literal['easy', 'classic', 'hard', 'expert']
 TEST_NATIONS = {"India", "Australia", "England", "New Zealand", "South Africa", "Pakistan",
                 "Sri Lanka", "West Indies", "Bangladesh", "Zimbabwe", "Afghanistan", "Ireland"}
 FINAL_2024 = {"Rohit Sharma", "Virat Kohli", "Rishabh Pant", "Suryakumar Yadav", "Axar Patel", "Shivam Dube",
@@ -144,6 +146,11 @@ def _categories() -> list[dict]:
         "match": lambda p: p["role"] == "Wicketkeeper" and p["bats"] == "Left",
     })
 
+    finals = json.loads(daily_game.DATA.with_name('fours_finals.json').read_text(encoding='utf8'))
+    for title, ids in finals.items():
+        cats.append({'key': f'achievement:{title}', 'title': f'{title} (final XI)', 'tier': 3,
+                     'match': lambda player, members=set(ids): player['id'] in members})
+
     # Keep only categories with at least 4 matching players (preferring pool players)
     valid = []
     for cat in cats:
@@ -159,15 +166,25 @@ def _all_categories() -> list[dict]:
 
 
 @lru_cache(maxsize=32)
-def puzzle_for(number: int) -> dict:
+def puzzle_for(number: int, difficulty: Difficulty = 'classic') -> dict:
     """Rebuild the same board for every guess in a numbered round."""
-    rng = random.Random(f'ballsense-fours-{number}')
+    seed = f'ballsense-fours-{number}'
+    rng = random.Random(seed if difficulty == 'classic' else f'{seed}-{difficulty}')
     cats = list(_all_categories())
+    if difficulty == 'classic':
+        cats = [cat for cat in cats if not cat['key'].startswith('achievement:') or cat['key'] == 'achievement:2024']
+    elif difficulty == 'easy':
+        cats = [cat for cat in cats if cat['tier'] <= 1 or cat['key'].startswith('stat:')]
+    elif difficulty == 'expert':
+        cats = [cat for cat in cats if cat['tier'] >= 2 and not cat['key'].startswith('country-')]
+    priority = {'stat': 0}
+    if difficulty in ('hard', 'expert'):
+        priority['achievement'] = 1
 
     # Try shuffled category combinations until we find 4 mutually exclusive groups of 4.
     for _ in range(400):
         rng.shuffle(cats)
-        cats.sort(key=lambda cat: not cat['key'].startswith('stat:'))
+        cats.sort(key=lambda cat: priority.get(cat['key'].split(':')[0], 2))
         # Try to pick 4 with varied tiers if possible
         chosen: list[dict] = []
         used_ids: set[str] = set()
@@ -197,7 +214,7 @@ def puzzle_for(number: int) -> dict:
             used_ids.update(p["id"] for p in picked)
             chosen.append({**cat, "_picked": picked})
 
-        if len(chosen) == 4:
+        if len(chosen) == 4 and priority.keys() <= {cat['key'].split(':')[0] for cat in chosen}:
             chosen.sort(key=lambda c: c["tier"])
             groups = [
                 {
@@ -215,27 +232,29 @@ def puzzle_for(number: int) -> dict:
             ]
             board = [pl for g in groups for pl in g["players"]]
             rng.shuffle(board)
-            return {"number": number, "groups": groups, "board": board}
+            return {"number": number, "difficulty": difficulty, "groups": groups, "board": board}
 
     raise RuntimeError(f"Could not construct Fours puzzle {number}")
 
 
-def public_puzzle(number: int) -> dict:
-    p = puzzle_for(number)
+def public_puzzle(number: int, difficulty: Difficulty = 'classic') -> dict:
+    p = puzzle_for(number, difficulty)
     return {
         "number": p["number"],
+        "difficulty": difficulty,
         "max_misses": MAX_MISSES,
         "players": p["board"],
     }
 
 
-def check_guess(number: int, guess_ids: list[str], solved_ids: list[str], misses: int) -> dict:
+def check_guess(number: int, guess_ids: list[str], solved_ids: list[str], misses: int,
+                difficulty: Difficulty = 'classic') -> dict:
     """Validate one 4-player submission for a numbered round.
 
     `solved_ids` is the flat list of player IDs from groups the user has already solved;
     `misses` is the number of wrong guesses already made (0..MAX_MISSES-1).
     """
-    p = puzzle_for(number)
+    p = puzzle_for(number, difficulty)
     board_ids = {pl["id"] for pl in p["board"]}
     if len(guess_ids) != 4 or len(set(guess_ids)) != 4:
         raise FoursError("Pick four different players.")

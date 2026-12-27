@@ -18,6 +18,7 @@ class GuessRequest(BaseModel):
 
 class FoursGuessRequest(BaseModel):
     number: int = Field(ge=1, le=2**53 - 1, strict=True)
+    difficulty: fours_game.Difficulty = 'classic'
     guess: list[str] = Field(min_length=4, max_length=4)
     solved: list[str] = Field(default_factory=list, max_length=16)
     misses: int = Field(default=0, ge=0, le=fours_game.MAX_MISSES)
@@ -58,13 +59,14 @@ def akinator_players():
 
 
 @router.get("/fours")
-def fours_puzzle(number: Annotated[int, Query(ge=1, le=2**53 - 1)] = 1):
-    return fours_game.public_puzzle(number)
+def fours_puzzle(number: Annotated[int, Query(ge=1, le=2**53 - 1)] = 1,
+                 difficulty: fours_game.Difficulty = 'classic'):
+    return fours_game.public_puzzle(number, difficulty)
 
 
 @router.post("/fours/guess")
 def fours_guess(req: FoursGuessRequest):
     try:
-        return fours_game.check_guess(req.number, req.guess, req.solved, req.misses)
+        return fours_game.check_guess(req.number, req.guess, req.solved, req.misses, req.difficulty)
     except fours_game.FoursError as error:
         raise HTTPException(400, str(error)) from error

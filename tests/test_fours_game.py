@@ -19,6 +19,27 @@ class FoursGameTests(unittest.TestCase):
 
     ROUND = 1
 
+    def test_difficulty_changes_groups_and_scoring(self):
+        categories = {cat['key']: cat for cat in fours_game._all_categories()}
+        self.assertEqual(len(categories['achievement:Won a home ODI World Cup final']['candidates']), 20)
+        for difficulty in ('easy', 'classic', 'hard', 'expert'):
+            for number in range(1, 101):
+                public = games.fours_puzzle(number, difficulty)
+                self.assertEqual(public['difficulty'], difficulty)
+                self.assertEqual(len({player['id'] for player in public['players']}), 16)
+                groups = fours_game.puzzle_for(number, difficulty)['groups']
+                keys = [group['id'] for group in groups]
+                self.assertTrue(any(key.startswith('stat:') for key in keys))
+                if difficulty in ('hard', 'expert'):
+                    self.assertTrue(any(key.startswith('achievement:') for key in keys))
+                if difficulty == 'expert':
+                    self.assertFalse(any(key.startswith(('club:', 'country-')) for key in keys))
+                if difficulty == 'easy':
+                    self.assertTrue(all(categories[key]['tier'] <= 1 or key.startswith('stat:') for key in keys))
+                ids = [player['id'] for player in groups[0]['players']]
+                result = games.fours_guess(games.FoursGuessRequest(number=number, difficulty=difficulty, guess=ids))
+                self.assertTrue(result['correct'])
+
     def test_only_test_nations_and_no_answers_leaked(self):
         pub = fours_game.public_puzzle(self.ROUND)
         self.assertNotIn('values', json.dumps(pub))

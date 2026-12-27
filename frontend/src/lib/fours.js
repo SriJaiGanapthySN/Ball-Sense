@@ -44,9 +44,9 @@ export function recordFoursResult(record, number, { solvedGroups, misses, histor
 
 const TIER_SQUARES = ["🟨", "🟩", "🟦", "🟪"];
 
-export function foursShareText(number, game, link) {
+export function foursShareText(number, game, link, difficulty = "classic") {
   const rows = (game.history || []).map((row) => row.map((tier) => TIER_SQUARES[tier] ?? "⬜").join(""));
-  return [`Ballsense Cricket Fours #${number}`, ...rows, link].filter(Boolean).join("\n");
+  return [`Ballsense Cricket Fours #${number} (${difficulty})`, ...rows, link].filter(Boolean).join("\n");
 }
 
 export function shuffleArray(items) {

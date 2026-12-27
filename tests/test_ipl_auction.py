@@ -15,6 +15,30 @@ def action(state, event, **values):
 
 
 class AuctionTests(unittest.TestCase):
+    def test_unsold_return_once_in_order_after_regular_lots(self):
+        room = self.make_room(10)
+        first = room.lot
+        state = room.snapshot(room.host)
+        self.assertEqual(state['upcoming'], room.queue[::-1])
+        self.assertEqual(state['upcoming'], room.snapshot(TEAMS[1])['upcoming'])
+        second = state['upcoming'][0]
+        room.queue = [second]
+        for pid in (first, second):
+            self.assertEqual(room.lot, pid)
+            room.expire(room.deadline)
+            room.expire(room.deadline)
+        state = room.snapshot(room.host)
+        self.assertEqual(state['upcoming'], [])
+        self.assertEqual(state['unsold'], [first, second])
+        self.assertTrue(state['lot']['recalled'])
+        self.assertEqual(room.lot, first)
+        room.expire(room.deadline)
+        self.assertEqual(room.queue, [second])
+        room.expire(room.deadline)
+        self.send(room, POOL[second]['former'], 'BID', amount=room.next_price())
+        room.expire(room.deadline)
+        self.assertEqual(room.snapshot(room.host)['unsold'], [first])
+
     def test_scratch_prices_and_shared_retention(self):
         room = self.make_room(2)
         self.assertEqual(set(room.purse.values()), {130})

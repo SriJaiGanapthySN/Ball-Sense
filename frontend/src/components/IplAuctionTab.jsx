@@ -25,8 +25,39 @@ function Instructions() {
       <li>Lots open at 1 or 2 Cr. Watch the franchise paddles for rival bids. Add 1 Cr or pass. Every bid restarts the 12-second clock. If no rivals remain the hammer comes down early. The purse reserves 2 Cr per empty slot.</li>
       <li>Scratch teams have two Right to Match cards. From the 2025 mega auction, each unused retention becomes an RTM card. Mini auctions have none. The leader may raise by 1 Cr before you match.</li>
       <li>In private rooms the computer takes over after a minute offline. Auto-finish delegates your remaining bids and RTM decisions.</li>
-      <li>Unsold domestic players fill any gaps at base price. Choose a captain, then start the shared 70-match league, two qualifiers, eliminator and final. Everyone can reveal the same results at their own pace.</li>
+      <li>Unsold players return once at the end if a team can still bid. Unsold domestic players then fill any gaps at base price. Choose a captain and start the season.</li>
     </ol>
+  </details>;
+}
+
+function PlayerList({ room, ids, title = "Player pool" }) {
+  const [query, setQuery] = useState("");
+  const [slot, setSlot] = useState("");
+  const search = query.trim().toLowerCase();
+  if (!ids) {
+    const pool = room.mode === "scratch" ? IPL.players : IPL.auctions[room.year].pool;
+    ids = Object.keys(pool).filter((pid) => pool[pid].slot).sort((left, right) => pool[right].rating - pool[left].rating);
+  }
+  const players = ids.map((pid) => ({ pid, ...auctionPlayer(room, pid) })).filter((player) =>
+    (!slot || player.slot === slot) && `${player.name} ${player.country}`.toLowerCase().includes(search));
+  return <details className="au-guide au-list" open={room.phase === "bidding"}>
+    <summary>{title} ({ids.length})</summary>
+    <div className="au-inputs">
+      <input type="search" aria-label={`Search ${title}`} placeholder="Player or country" value={query}
+        onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} onChange={(event) => setQuery(event.target.value)} />
+      <select aria-label={`${title} slot`} value={slot} onChange={(event) => setSlot(event.target.value)}>
+        <option value="">All slots</option>
+        {Object.keys(slotNames).map((id) => <option key={id}>{id}</option>)}
+      </select>
+    </div>
+    <div className="au-list-rows" tabIndex={0} role="region" aria-label={title}>
+      {!players.length && <p>No matching players</p>}
+      {players.map((player) => <div className="au-row" key={player.pid}>
+        <RoleBadge role={player.slot} />
+        <span>{player.name}<small>{player.country} / Rating {player.rating}</small></span>
+        <b>Base {player.rating >= 65 ? 2 : 1} Cr</b>
+      </div>)}
+    </div>
   </details>;
 }
 
@@ -52,6 +83,7 @@ function AuctionSetup({ model, game }) {
       <h2>Build your XI.<br /><em>Win the title.</em></h2>
       <p>{!joining && season ? "Season replay with simulated contracts and squads based on IPL appearances." : "Bid for your XI, choose a captain and follow every team to the final."}</p>
       <div className="au-totals"><span><b>{joining ? "Host" : `${season?.purse ?? 130} Cr`}</b>Virtual purse</span><span><b>11</b>Players</span><span><b>74</b>Matches</span></div>
+      {!joining && <PlayerList room={{ mode: season?.type ?? "scratch", year }} />}
       <Instructions />
     </div>
     <fieldset disabled={game.busy} className="dr-stack">
@@ -175,7 +207,7 @@ function AuctionFloor({ game, connected, model }) {
   return <>
     <section className="dr-panel dr-stack au-lot" aria-label="Current lot" data-stage={lot.stage}>
       <div className="dr-actions au-split">
-        <span className="game-label amber"><Gavel size={16} />LOT {room.turn}</span>
+        <span className="game-label amber"><Gavel size={16} />{lot.recalled ? "FINAL ROUND / " : ""}LOT {room.turn}</span>
         <span className="dr-sub">{sold}/110 signed</span>
         <span className="au-clock"><Clock3 size={16} />{lot.stage === "sold" ? "Next in " : ""}{left}s</span>
       </div>
@@ -225,7 +257,7 @@ function AuctionFloor({ game, connected, model }) {
     </section>
     {room.recent.length > 0 && <section className="dr-panel">
       <div className="dr-panel-head"><h3>Recent lots</h3></div>
-      {room.recent.map((sale) => <div className="au-row" key={`${sale.pid}-${sale.team}`}>
+      {room.recent.map((sale, index) => <div className="au-row" key={`${sale.pid}-${index}`}>
         <span>{auctionPlayer(room, sale.pid).name}</span>
         <b>{sale.team ? `${sale.matched ? "RTM" : "Sold"} to ${franchises[sale.team].code} / ${sale.price} Cr` : "Unsold"}</b>
       </div>)}
@@ -340,6 +372,7 @@ function AuctionSeason({ model, room, game }) {
       <button className="btn" disabled={busy} onClick={simulate}><Play size={16} />{busy ? "Playing the season..." : "Start season"}</button>
     </section>}
     <Squads room={room} model={model} />
+    {room.unsold?.length > 0 && <PlayerList room={room} ids={room.unsold} title="Unsold" />}
   </div>;
 }
 
@@ -373,7 +406,12 @@ export default function IplAuctionTab() {
         {room.phase === "captains" && <CaptainPick game={game} connected={connected} />}
         <Instructions />
       </div>
-      <Squads model={model} room={room} />
+      <div className="dr-stack">
+        {["lobby", "retentions"].includes(room.phase) && <PlayerList room={room} />}
+        {room.phase === "bidding" && room.upcoming?.length > 0 && <PlayerList room={room} ids={room.upcoming} title="Up next" />}
+        <Squads model={model} room={room} />
+        {room.unsold?.length > 0 && <PlayerList room={room} ids={room.unsold} title="Unsold" />}
+      </div>
     </div>;
   }
 

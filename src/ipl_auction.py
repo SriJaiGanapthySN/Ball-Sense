@@ -38,6 +38,7 @@ class AuctionRoom(GameRoom):
         self.automatic = set()
         self.passed = set()
         self.queue = []
+        self.unsold = {}
         self.history = []
         self.lot = None
         self.leader = None
@@ -106,6 +107,7 @@ class AuctionRoom(GameRoom):
         self.captains.clear()
         self.automatic.clear()
         self.history.clear()
+        self.unsold.clear()
         self.seed = None
         self.start(now)
 
@@ -168,8 +170,12 @@ class AuctionRoom(GameRoom):
 
     def sell(self, pid, team, price, matched=False):
         if team:
+            self.unsold.pop(pid, None)
             self.squads[team][pid] = price
             self.purse[team] -= price
+        elif pid not in self.unsold:
+            self.unsold[pid] = None
+            self.queue.insert(0, pid)
         self.history.append({"pid": pid, "team": team, "price": price, "matched": matched})
 
     def next_lot(self, now):
@@ -195,11 +201,8 @@ class AuctionRoom(GameRoom):
                 self.values[team] = min(limit, max(base, round(value)))
             return
 
-        # If all eligible owners passed, recall unsold domestic players at base price.
-        # The pool contains at least ten complete domestic XIs, even with no overseas bids.
-        for sale in self.history.copy():
-            pid = sale["pid"]
-            if sale["team"] or self.pool[pid]["country"] != "India":
+        for pid in list(self.unsold):
+            if self.pool[pid]["country"] != "India":
                 continue
             eligible = [team for team in TEAMS if self.limit(team, pid) >= self.base_price(pid)]
             if eligible:
@@ -421,6 +424,7 @@ class AuctionRoom(GameRoom):
             lot = {
                 "pid": self.lot, "leader": self.leader, "price": self.price, "base": self.base_price(self.lot),
                 "former": self.pool[self.lot]['former'],
+                "recalled": self.lot in self.unsold and self.stage != 'sold',
                 "next": self.next_price(), "limit": self.limit(team, self.lot), "canBid": self.can_bid(team),
                 "passed": list(self.passed), "stage": self.stage, "actor": self.actor,
                 "bids": [bid.copy() for bid in self.trail], "seconds": SALE_SECONDS if self.stage == "sold" else LOT_SECONDS,
@@ -434,6 +438,8 @@ class AuctionRoom(GameRoom):
                         for key, player in self.players.items()},
             "purse": self.purse.copy(), "squads": {key: squad.copy() for key, squad in self.squads.items()},
             "captains": self.captains.copy(), "seed": self.seed, "lot": lot, "rtm": self.rtm.copy(),
+            "upcoming": [pid for pid in reversed(self.queue) if pid not in self.unsold] if lot else [],
+            "unsold": list(self.unsold),
             "recent": [sale.copy() for sale in reversed(self.history[-6:])],
             "deadline": None if self.deadline is None else int(self.deadline * 1000),
             "serverNow": int(time.time() * 1000),

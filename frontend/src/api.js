@@ -81,6 +81,6 @@ export const getGuessPuzzle = () => dailyRequest("guess-player");
 export const getGuessPlayers = () => dailyRequest("guess-player/players");
 export const submitGuess = (payload) => dailyRequest("guess-player/guess", payload);
 
-export const getFoursPuzzle = (number = 1) => dailyRequest(`fours?number=${number}`);
+export const getFoursPuzzle = (number = 1, difficulty = "classic") => dailyRequest(`fours?number=${number}&difficulty=${difficulty}`);
 export const getAkinatorPlayers = () => dailyRequest("akinator");
 export const submitFoursGuess = (payload) => dailyRequest("fours/guess", payload);

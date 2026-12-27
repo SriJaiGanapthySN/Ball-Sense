@@ -26,6 +26,12 @@
 .au-guide summary, .au-squads summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .au-guide ol { padding-left: 20px; }
 .au-guide li + li { margin-top: 8px; }
+.au-list { min-width: 0; border-block: 1px solid var(--line); padding-block: 10px; }
+.au-list .au-inputs { grid-template-columns: minmax(0, 1fr) auto; margin-block: 10px; }
+.au-list select { color: var(--text); background: #091710; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px; }
+.au-list-rows { max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+.au-list-rows span { overflow-wrap: anywhere; }
+.au-list-rows small { display: block; color: var(--muted); }
 .au-lobby strong { letter-spacing: .16em; font: 700 36px var(--font-display); color: var(--accent-2); }
 .au-lobby.dr-panel, .au-lot.dr-panel {
   padding: clamp(16px, 2vw, 32px);

@@ -21,6 +21,12 @@ test("a missing same-origin puzzle route cannot turn the SPA shell into a board 
   assert.equal(fetch.mock.callCount(), 1);
 });
 
+test("the requested difficulty is part of the board URL", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ number: 4, difficulty: "expert" }));
+  await getFoursPuzzle(4, "expert");
+  assert.equal(fetch.mock.calls[0].arguments[0], "/api/games/fours?number=4&difficulty=expert");
+});
+
 test("splitPlayerName keeps surname particles together", () => {
   assert.deepEqual(splitPlayerName("Wanindu Hasaranga"), { first: "Wanindu", last: "Hasaranga" });
   assert.deepEqual(splitPlayerName("AB de Villiers"), { first: "AB", last: "de Villiers" });
@@ -34,7 +40,7 @@ test("recordFoursResult updates totals and streak once on win or bust", () => {
   assert.equal(rec.played, 0);
   rec = recordFoursResult(rec, 1, { solvedGroups: [{ id: "a" }, { id: "b" }], misses: 0, history: [[0, 0, 0, 0], [1, 1, 1, 1]], won: true, allGroups: [] });
   assert.deepEqual([rec.played, rec.won, rec.streak, rec.best], [1, 1, 1, 1]);
-  assert.equal(foursShareText(1, rec.games[1], "https://x.test/?tab=fours"), "Ballsense Cricket Fours #1\n🟨🟨🟨🟨\n🟩🟩🟩🟩\nhttps://x.test/?tab=fours");
+  assert.equal(foursShareText(1, rec.games[1], "https://x.test/?tab=fours", "hard"), "Ballsense Cricket Fours #1 (hard)\n🟨🟨🟨🟨\n🟩🟩🟩🟩\nhttps://x.test/?tab=fours");
   assert.equal(recordFoursResult(rec, 1, { won: true }), rec);
   rec = recordFoursResult({ ...rec, round: 2 }, 2, { won: true });
   assert.equal(rec.streak, 2);

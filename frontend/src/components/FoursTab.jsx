@@ -5,15 +5,31 @@ import { FOURS_STORAGE_KEY, foursShareText, loadFoursRecord, recordFoursResult, 
 import { pageLink } from "../lib/siteLinks.js";
 import "./Fours.css";
 
-function readRecord() {
-  try { return loadFoursRecord(window.localStorage); } catch { return loadFoursRecord({ getItem: () => null }); }
-}
+const levels = {
+  easy: "Team and role clues plus one stats milestone.",
+  classic: "A mix of franchises, roles, stats and playing styles.",
+  hard: "One finals connection and one stats milestone on every board.",
+  expert: "Finals, stats and subtle traits. No club or country-role groups.",
+};
+const levelKey = `${FOURS_STORAGE_KEY}-level`;
 
 const BUST_LETTERS = ["B", "U", "S", "T"];
 
 export default function FoursTab() {
+  const [difficulty, setDifficulty] = useState(() => {
+    try {
+      const saved = localStorage.getItem(levelKey);
+      if (Object.hasOwn(levels, saved)) return saved;
+      return localStorage.getItem(FOURS_STORAGE_KEY) ? "classic" : "hard";
+    } catch { return "hard"; }
+  });
+  return <FoursRound key={difficulty} difficulty={difficulty} setDifficulty={setDifficulty} />;
+}
+
+function FoursRound({ difficulty, setDifficulty }) {
+  const storageKey = difficulty === "classic" ? FOURS_STORAGE_KEY : `${FOURS_STORAGE_KEY}-${difficulty}`;
   const [puzzle, setPuzzle] = useState(null);
-  const [record, setRecord] = useState(readRecord);
+  const [record, setRecord] = useState(() => loadFoursRecord({ getItem: () => localStorage.getItem(storageKey) }));
   const [order, setOrder] = useState([]);
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -26,20 +42,23 @@ export default function FoursTab() {
   useEffect(() => {
     let current = true;
     setError(null);
-    getFoursPuzzle(record.round)
+    getFoursPuzzle(record.round, difficulty)
       .then((data) => {
         if (!current) return;
-        if (data.number !== record.round || data.day) throw new Error("The Fours server needs an update. Please retry later.");
+        if (data.number !== record.round || data.difficulty !== difficulty) throw new Error("The Fours server needs an update. Please retry later.");
         setPuzzle(data);
         setOrder(data.players);
       })
       .catch((err) => { if (current) setError(err.message); });
     return () => { current = false; };
-  }, [loadAttempt, record.round]);
+  }, [loadAttempt, record.round, difficulty]);
 
   useEffect(() => {
-    try { window.localStorage.setItem(FOURS_STORAGE_KEY, JSON.stringify(record)); } catch { /* ignore */ }
-  }, [record]);
+    try {
+      localStorage.setItem(levelKey, difficulty);
+      localStorage.setItem(storageKey, JSON.stringify(record));
+    } catch { /* ignore */ }
+  }, [record, storageKey, difficulty]);
 
   const saved = puzzle ? record.games[puzzle.number] : null;
   const game = saved?.finished || saved?.solvedGroups?.every((group) =>
@@ -79,6 +98,7 @@ export default function FoursTab() {
     try {
       const res = await submitFoursGuess({
         number: puzzle.number,
+        difficulty,
         guess: selected,
         solved: [...solvedIds],
         misses,
@@ -124,7 +144,7 @@ export default function FoursTab() {
   }
 
   async function share() {
-    const text = foursShareText(puzzle.number, game, pageLink(window.location, "fours"));
+    const text = foursShareText(puzzle.number, game, pageLink(window.location, "fours"), difficulty);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -149,7 +169,13 @@ export default function FoursTab() {
             <HelpCircle size={15} />How to play
           </button>
         </div>
-        <p className="fours-subtitle">Make four groups of four.</p>
+        <div className="fours-levels" role="group" aria-label="Difficulty">
+          {Object.keys(levels).map((level) => <button type="button" key={level} disabled={busy}
+            aria-pressed={level === difficulty} onClick={() => setDifficulty(level)}>
+            {level[0].toUpperCase() + level.slice(1)}
+          </button>)}
+        </div>
+        <p className="fours-subtitle">{levels[difficulty]}</p>
 
         {toast && <div className="fours-toast" role="status">{toast}</div>}
         {error && <div className="error-banner" role="alert">
@@ -238,7 +264,8 @@ export default function FoursTab() {
             <li><strong>Four misses spell BUST:</strong> After four misses the answers are revealed. Play as many rounds as you like.</li>
             <li><strong>One away:</strong> If 3 of your 4 selected players belong to the same group, you&apos;ll get a <em>&ldquo;One away!&rdquo;</em> hint.</li>
             <li><strong>Test-playing nations only:</strong> Every player is a men&apos;s international from one of the 12 Test nations, shown by common name.</li>
-            <li><strong>Connections:</strong> Look for milestones, achievements, playing roles, bowling styles, birth years or IPL, BBL and SA20 clubs.</li>
+            <li><strong>Finals:</strong> Think home World Cup winners, CSK runners-up or World Test Championship winners. Only players in the final XI count.</li>
+            <li><strong>Levels:</strong> Your round, record and streak are saved separately for each difficulty.</li>
             <li><strong>Stats:</strong> Each board includes a runs, wickets or matches milestone. Figures come from the Cricsheet archive and may not cover a full career.</li>
           </ul>
           <div className="fours-tiers" aria-label="Group colour tiers">
