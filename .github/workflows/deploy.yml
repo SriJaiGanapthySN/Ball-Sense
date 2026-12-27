@@ -123,10 +123,10 @@ jobs:
             '(.hosting.rewrites[] | select(.source == "/api/games/**").run) += {serviceId: $id, region: $region}' \
             firebase.json > firebase.deploy.json
           npx --yes firebase-tools@16 deploy --config firebase.deploy.json --only hosting --project "$PROJECT_ID" --non-interactive
-      - name: Check the daily games through Firebase Hosting
+      - name: Check games through Firebase Hosting
         shell: bash
         run: |
           games="https://${PROJECT_ID}.web.app/api/games"
-          curl -fsS "$games/fours" | jq -e '.day and (.players | length == 16)'
+          curl -fsS "$games/fours" | jq -e '.number == 1 and (.players | type == "array" and length == 16)'
           curl -fsS "$games/guess-player" | jq -e '.day and .max_guesses'
           curl -fsS "$games/guess-player/players" | jq -e 'type == "array" and length > 0'
