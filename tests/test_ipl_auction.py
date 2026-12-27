@@ -16,6 +16,53 @@ def action(state, event, **values):
 
 
 class AuctionTests(unittest.TestCase):
+    def test_every_current_squad_member_can_be_retained(self):
+        room = self.make_room_for_retentions()
+        for team, squad in room.squads.items():
+            self.assertEqual(len(squad), 25)
+            for pid, price in squad.items():
+                self.send(room, team, 'RETAIN', prices={pid: price})
+                self.assertEqual(room.decisions.pop(team), {pid: price})
+
+    def make_room_for_retentions(self):
+        room = AuctionRoom('ABC234', 'Host', TEAMS[0], now=100)
+        room.select_year(2027)
+        for team in TEAMS:
+            if team != room.host:
+                room.join(team, team, now=100)
+            room.connect(team, True, now=100)
+        self.send(room, room.host, 'START')
+        return room
+
+    def test_full_preauction_squads_and_bench_contracts(self):
+        room = AuctionRoom('ABC234', 'Host', 'csk', solo=True, now=100)
+        room.select_year(2027)
+        self.assertTrue(all(len(squad) == 25 for squad in room.squads.values()))
+        room.connect('csk', True, 100)
+        by_name = {room.pool[pid]['name']: pid for pid in room.squads['csk']}
+        self.assertEqual(room.squads['csk'][by_name['Prashant Veer']], 14.2)
+        self.assertIn('Kartik Sharma', by_name)
+        with self.assertRaises(MatchError):
+            self.send(room, 'csk', 'RETAIN', prices={by_name['MS Dhoni']: 4, by_name['Sanju Samson']: 18})
+        bench = by_name['Ramakrishna Ghosh']
+        self.send(room, 'csk', 'RETAIN', prices={bench: 0.3})
+        self.assertEqual(room.purse['csk'], 129.7)
+        self.assertNotIn(bench, [room.lot, *room.queue])
+        self.send(room, 'csk', 'AUTO')
+        self.assertEqual(len(set().union(*room.squads.values())), 110)
+        self.assertEqual(room.squads['csk'][bench], 0.3)
+
+    def test_historical_team_counts_and_unplayed_keeper(self):
+        room = AuctionRoom('ABC234', 'Host', 'csk', solo=True, now=100)
+        room.select_year(2026)
+        self.assertEqual(len(room.squads['csk']), 25)
+        self.assertEqual(len(room.squads['dc']), 23)
+        keeper = next(pid for pid in room.squads['csk'] if room.pool[pid]['name'] == 'Vansh Bedi')
+        self.assertEqual(room.pool[keeper]['slot'], 'WK')
+        room.connect('csk', True, 100)
+        self.send(room, 'csk', 'RETAIN', prices={keeper: room.squads['csk'][keeper]})
+        self.assertIn(keeper, room.squads['csk'])
+
     def test_bots_can_skip_a_lot_without_blocking_the_owner(self):
         room = self.make_room(1)
         player = min(room.queue, key=lambda pid: POOL[pid]['rating'])

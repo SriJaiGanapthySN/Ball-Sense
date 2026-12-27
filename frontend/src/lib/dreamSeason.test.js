@@ -24,6 +24,26 @@ test("every historical auction pool supplies ten playable XIs", () => {
   }
 });
 
+test("auction bench players without match cards can play and captain a season", () => {
+  const model = loadFixture("ipl");
+  const squads = {}, captains = {}, carry = {};
+  for (const team of model.season(IPL.year).teams) {
+    squads[team] = {};
+    for (let index = 0; index < 11; index++) {
+      const pid = `${team}-${index}`;
+      const slot = index === 0 ? "WK" : index <= 5 ? "BAT" : "BOWL";
+      carry[pid] = { name: pid, country: "India", slot, role: slot, rating: 50, year: null };
+      squads[team][pid] = 0.3;
+      if (!index) captains[team] = pid;
+    }
+  }
+  const league = buildLeague(model, IPL.year, null, { year: IPL.year + 1, mode: 'mini', seat: 'csk', squads, captains, carry });
+  const result = simulateSeason(league, { seed: 'bench' });
+  assert.equal(result.matches.length, 74);
+  assert.equal(result.teams.find((team) => team.user).captain, 'csk-0 (c)');
+  assert.ok(result.lines.every((line) => Number.isFinite(line.runs)));
+});
+
 test("auction owners see the same 74 matches, using only the ten purchased XIs and their captains", () => {
   const model = loadFixture("ipl");
   const domestic = Object.groupBy(Object.keys(IPL.players).filter((pid) => IPL.players[pid].country === "India"), (pid) => IPL.players[pid].slot);

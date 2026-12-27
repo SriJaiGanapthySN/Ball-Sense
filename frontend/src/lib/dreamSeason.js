@@ -5,6 +5,7 @@ import {
 } from "./dreamMatch.js";
 import { orderXI, rulesFor, usualXI, validateXI } from "./dreamRules.js";
 import { IPL, auctionPlayer } from "./iplGame.js";
+import { NBAT, NBOWL } from "./dreamModel.js";
 
 export const USER = "user";
 const envs = new WeakMap();
@@ -32,6 +33,16 @@ export function seasonEnv(model, year) {
   return cache.get(year);
 }
 
+function estimatedCard(pid, entry) {
+  const bowling = entry.slot === "BOWL";
+  return {
+    id: `estimate:${pid}`, pid, player: entry, price: 0, counts: {}, pos: bowling ? 10 : 6,
+    capacity: bowling ? 4 : 0, bowlOvers: bowling ? 4 : 0, level: bowling ? 1 : 0,
+    idxBat: Array(3 * NBAT).fill(1), idxBowl: Array(3 * NBOWL).fill(1),
+    rating: { ovr: entry.rating, bat: entry.rating, bowl: entry.rating },
+  };
+}
+
 function auctionLineups(model, year, auction) {
   const keys = model.season(year).teams;
   if (model.id !== "ipl" || !IPL.auctions[year] || !keys.includes(auction.seat)) throw new Error("This auction requires a supported IPL season.");
@@ -40,7 +51,7 @@ function auctionLineups(model, year, auction) {
   for (const key of keys) {
     const cards = Object.keys(auction.squads[key] || {}).map((pid) => {
       const entry = auctionPlayer(auction, pid);
-      const card = entry?.slot && model.card(`${pid}:${entry.year}`);
+      const card = entry?.slot && (entry.year === null ? estimatedCard(pid, entry) : model.card(`${pid}:${entry.year}`));
       if (!card || taken.has(pid)) throw new Error("An auction player is missing or already belongs to another franchise.");
       taken.add(pid);
       return { ...card, player: { ...card.player, name: entry.name, country: entry.country } };
