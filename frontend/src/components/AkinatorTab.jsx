@@ -62,7 +62,7 @@ export default function AkinatorTab() {
           <UserRound size={54} />
           {guess.photo && <img src={guess.photo} alt="" onLoad={(event) => event.currentTarget.classList.add('loaded')} onError={(event) => { event.currentTarget.hidden = true; }} />}
         </div>}
-        <p>{won ? `Guessed in ${history.length - 1} answers` : history.length === 1 ? 'Think of a cricketer.' : `${retrying ? 'Rechecking one clue' : `${history.length - 1} answers`} · ${players.length} remaining`}</p>
+        <p>{won ? `Guessed in ${history.length - 1} answers` : history.length === 1 ? 'Think of a cricketer.' : `${history.length - 1} question${history.length === 2 ? '' : 's'} answered`}</p>
         <h2>{won ? guess.name : question ? question.text : guess ? `Is it ${guess.name}?` : 'No match left. I missed this one.'}</h2>
         {won && <p>{guess.country} · {guess.role} · {guess.bats}-hand bat</p>}
       </div>
