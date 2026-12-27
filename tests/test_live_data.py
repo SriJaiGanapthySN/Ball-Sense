@@ -44,6 +44,26 @@ def _delivery(sequence, balls, runs, *, wide=False):
 
 
 class NormalisationTests(unittest.TestCase):
+    def test_over_figures_and_delivery_highlights(self):
+        play = {
+            "over": {"overs": 17.6, "complete": True}, "scoreValue": 6,
+            "batsman": {"athlete": {"name": "Sams"}, "totalRuns": 54, "runs": 6, "faced": 30},
+            "otherBatsman": {"athlete": {"name": "Green"}, "totalRuns": 16, "faced": 10},
+            "bowler": {"athlete": {"name": "Stow"}, "overs": 4, "maidens": 0, "conceded": 43, "wickets": 3},
+            "postText": "<b>Fastest fifty of the season!</b>"
+        }
+        ball = client._normalize_ball(play)
+        self.assertEqual(ball['striker'], {'name': 'Sams', 'runs': 54, 'balls': 30})
+        self.assertEqual(ball['non_striker'], {'name': 'Green', 'runs': 16, 'balls': 10})
+        self.assertEqual(ball['bowler'], {'name': 'Stow', 'overs': 4, 'maidens': 0, 'runs': 43, 'wickets': 3})
+        self.assertEqual(ball['highlights'], ['Sams: 50 runs', 'Fastest fifty of the season!'])
+        play.update(postText='', dismissal={'dismissal': True, 'bowled': True})
+        play['batsman']['runs'] = 0
+        play['over']['complete'] = False
+        self.assertEqual(client._normalize_ball(play)['highlights'], ['Stow: 3 wickets'])
+        play['dismissal']['bowled'] = False
+        self.assertNotIn('highlights', client._normalize_ball(play))
+
     def test_chase_orders_innings_and_keeps_target(self):
         match = client.normalize_match(CHASE, {"id": "9", "name": "Australia in India"})
         self.assertEqual(match["state"], "live")
@@ -204,7 +224,7 @@ class FeedTests(unittest.TestCase):
             response = Response()
             first = main.live_match_detail("9", "1", response)
             self.assertEqual(response.headers["Cache-Control"], "no-store")
-            self.assertLessEqual(first["refresh_after_seconds"], 3)
+            self.assertEqual(first["refresh_after_seconds"], 1.5)
             self.assertEqual(first["balls"][0]["batting_score"], "96/3")
             self.assertEqual(first["match"]["score"][-1]["o"], 12.4)
             self.assertEqual(first["scorecard"][0]["total"], "96/3 (12.4 ov)")
@@ -212,7 +232,7 @@ class FeedTests(unittest.TestCase):
             self.assertEqual(first["match"]["status"], "Australia need 85 runs from 44 balls")
 
             pages[1].append(_delivery(3, 76, 97, wide=True))
-            clock.return_value = 3
+            clock.return_value = first["refresh_after_seconds"]
             with ThreadPoolExecutor(max_workers=4) as pool:
                 results = list(pool.map(lambda _: client.get_match_detail("9", "1"), range(4)))
             self.assertEqual(fetched_pages, [1, 2, 2])
@@ -248,6 +268,16 @@ class FeedTests(unittest.TestCase):
                 self.assertEqual(result["balls"][0]["id"], delivery)
                 self.assertEqual(result["commentary_delayed"], delayed)
                 self.assertEqual(result["match"]["score"][-1]["r"], 96 if delivery == "2" else 97)
+
+    def test_summary_fills_missing_deliveries_without_repeating_the_overlap(self):
+        plays = [_delivery(index, 74 + index, 94 + index) for index in (1, 2, 3)]
+        recent = {str(play['id']): play for play in reversed(plays)}
+        header = {**CHASE, 'competitions': [{**CHASE['competitions'][0], 'commentaries': recent}]}
+        with patch.object(client, '_get', side_effect=[{'header': header}, {'commentary': {'items': plays[:1]}}]):
+            result = client.get_match_detail('9', '1')
+        self.assertEqual([ball['id'] for ball in result['balls']], ['3', '2', '1'])
+        self.assertEqual(result['match']['score'][-1]['r'], 97)
+        self.assertFalse(result['commentary_delayed'])
 
     def test_commentary_lag_does_not_overwrite_a_more_recent_score(self):
         commentary = {"commentary": {"items": [_delivery(1, 74, 94)]}}

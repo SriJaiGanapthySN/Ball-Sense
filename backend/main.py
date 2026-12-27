@@ -131,6 +131,14 @@ def live_match_detail(league_id: str, event_id: str, response: Response):
     return {**detail, "awards": awards, "match": {**detail["match"], "prediction": _prediction(detail["match"])}}
 
 
+@app.get('/api/live-matches/{league_id}/{event_id}/insights')
+def live_insights(league_id: str, event_id: str):
+    try:
+        return live_scores.match_insights(league_id, event_id)
+    except Exception as exc:
+        raise _live_error(exc) from exc
+
+
 def _player_photos(award: dict) -> list[str | None]:
     names = award.get("aliases") or [award.get("player")]
     from_dataset = player_stats.find_player_image(names, award.get("team"))

@@ -447,6 +447,10 @@ body::before {
 .over-summary-head strong { color: var(--accent-2, #5fcf8f); letter-spacing: .05em; }
 .over-summary-head span { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .over-summary-balls { display: flex; flex-wrap: wrap; gap: 6px; }
+.over-figure { display: grid; grid-template-columns: 6em minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.over-figure span { color: var(--muted); font-size: 12px; }
+.over-figure strong, .over-highlight { overflow-wrap: anywhere; }
+.over-highlight { border-top: 1px solid #e6b64c55; padding-top: 6px; color: var(--gold, #e6b64c); font-size: 13px; font-weight: 700; }
 .comm-ball { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
 .comm-over { display: flex; flex-direction: column; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .comm-over strong { font-size: 13px; color: var(--text); }
@@ -518,5 +522,16 @@ body::before {
 .award-banner strong { font-size: 20px; font-weight: 600; }
 .award-banner small { color: var(--muted); font-size: 12px; }
 .innings-tabs { align-self: flex-start; }
+.match-insights { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; font-size: 14px; }
+.match-insights h3 { font-size: 15px; margin: 0 0 10px; }
+.match-insights p { margin: 6px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.match-insights small, .match-insights th { color: var(--muted); }
+.match-insights meter { width: 100%; display: block; margin-bottom: 6px; }
+.insight-scroll { overflow-x: auto; contain: inline-size layout paint; }
+.insight-scroll table { width: 100%; font-size: 13px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.insight-scroll :is(td, th) { text-align: right; padding: 9px 6px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.insight-scroll :is(td, th):first-child { text-align: left; min-width: 110px; white-space: normal; }
+.insight-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 12px; padding-block: 12px; border-block: 1px solid var(--line); font-size: 12px; }
+.insight-strip b { display: block; font-size: 20px; color: var(--accent-2); font-variant-numeric: tabular-nums; }
 .scorecard-fow { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .scorecard-fow strong { display: block; color: var(--text); font-size: 12px; font-weight: 600; }

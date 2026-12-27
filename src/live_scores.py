@@ -23,7 +23,8 @@ SOURCE = "ESPNcricinfo"
 FEED_TTL = 60
 DETAIL_TTL = 60
 LIVE_REFRESH_SECONDS = 3
-_LIVE_DETAIL_TTL = 2
+_LIVE_DETAIL_TTL = 1
+_BALL_REFRESH_SECONDS = 1.5
 _RECENT_BALLS = 60
 _ERROR_TTL = 15
 _TIMEOUT = 12
@@ -543,6 +544,43 @@ def _clean_comm_text(raw: str | None) -> str:
     return " ".join(html.unescape(text).split())
 
 
+def _over_details(item: dict, snapshot=False) -> dict:
+    details = {}
+    highlights = []
+    complete = snapshot or item['over'].get('complete')
+    for key, role in (('batsman', 'striker'), ('otherBatsman', 'non_striker'), ('bowler', 'bowler'), ('otherBowler', 'previous_bowler')):
+        player = item.get(key) or {}
+        athlete = player.get('athlete') or {}
+        name = athlete.get('displayName') or athlete.get('name')
+        if not name:
+            continue
+        if role in ('bowler', 'previous_bowler'):
+            wickets = _number(player.get('wickets'), int)
+            dismissal = item.get('dismissal') or {}
+            if role == 'bowler' and wickets in (3, 5, 10) and dismissal.get('dismissal') and dismissal.get('bowled'):
+                highlights.append(f'{name}: {wickets} wickets')
+            if complete:
+                details[role] = {'name': name, 'overs': player.get('overs'), 'maidens': player.get('maidens'),
+                                 'runs': player.get('conceded'), 'wickets': wickets}
+        else:
+            total = _number(player.get('totalRuns'), int)
+            if complete:
+                details[role] = {'name': name, 'runs': total, 'balls': player.get('faced')}
+                details[role].update({stat: player[stat] for stat in ('fours', 'sixes') if stat in player})
+            if role == 'striker' and total is not None:
+                mark = total // 50 * 50
+                if mark and total - (_number(player.get('runs'), int) or 0) < mark:
+                    highlights.append(f'{name}: {mark} runs')
+    for field in ('preText', 'text', 'postText'):
+        text = _clean_comm_text(item.get(field))
+        for sentence in re.split(r'(?<=[.!?])\s+', text):
+            if re.search(r'\b(records?|fastest|highest|first[ -]ever|career[ -]best|personal best|hat[ -]trick)\b', sentence, re.I):
+                highlights.append(sentence)
+    if highlights:
+        details['highlights'] = highlights
+    return details
+
+
 def _normalize_ball(item: dict) -> dict | None:
     over = item.get("over") or {}
     if over.get("overs") is None:
@@ -562,7 +600,23 @@ def _normalize_ball(item: dict) -> dict | None:
     score = home if home not in (None, "", 0, "0") else away or home
     if total is not None and wickets is not None:
         score = f"{total}/{wickets}"
+    batter = item.get('batsman') or {}
+    bowler = item.get('bowler') or {}
+    dismissal = item.get('dismissal') or {}
     return {
+        'sequence': _number(item.get('sequence'), int),
+        'timestamp': item.get('bbbTimestamp') or None,
+        'team': (item.get('team') or {}).get('displayName') or (item.get('team') or {}).get('name'),
+        'batter': (batter.get('athlete') or {}).get('displayName'),
+        'partner': ((item.get('otherBatsman') or {}).get('athlete') or {}).get('displayName'),
+        'bowling': (bowler.get('athlete') or {}).get('displayName'),
+        'bat_runs': _number(batter.get('runs'), int),
+        'credited': bool(dismissal.get('dismissal') and dismissal.get('bowled')),
+        'total': total, 'wickets': wickets, 'legal': innings.get('balls'),
+        'limit': innings.get('ballLimit'), 'target': innings.get('target'),
+        'remaining': innings.get('remainingBalls'), 'required': innings.get('remainingRuns'),
+        'before': _clean_comm_text(item.get('preText')),
+        'after': _clean_comm_text(item.get('postText')),
         "id": str(item.get("id") or f"{item.get('period')}-{over.get('overs')}"),
         "over": over.get("overs"),
         "over_number": over.get("number"),
@@ -582,6 +636,7 @@ def _normalize_ball(item: dict) -> dict | None:
         "batting_score": score,
         "complete": bool(over.get("complete")),
         "over_runs": over.get("runs"),
+        **_over_details(item),
     }
 
 
@@ -615,7 +670,7 @@ def _play_by_play(league_id: str, event_id: str, page_hint: int) -> tuple[list[d
 def _sync_live_total(match: dict, scorecard: list[dict], play: dict) -> bool:
     """Keep the fresher total and report when the commentary trails the summary."""
     innings = play.get("innings") or {}
-    team = (play.get("team") or {}).get("displayName")
+    team = (play.get("team") or {}).get("displayName") or (play.get('team') or {}).get('name')
     period = _number(play.get("period"), int)
     runs, wickets, balls = (_number(innings.get(key), int) for key in ("runs", "wickets", "balls"))
     if not team or not period or None in (runs, wickets, balls):
@@ -721,6 +776,78 @@ def _videos(payload: dict) -> list[dict]:
     return items
 
 
+def _summary(league_id, event_id):
+    return _cached(('summary', league_id, event_id), 3,
+                   lambda: _get(f'{league_id}/summary', {'event': event_id}))
+
+
+def match_insights(league_id: str, event_id: str) -> dict:
+    if not all(re.fullmatch(r'\d{1,12}', value) for value in (league_id, event_id)):
+        raise LiveScoresError('Unknown match.', 404)
+
+    def fetch():
+        payload = _summary(league_id, event_id)
+        squads = {}
+        for section in ('squads', 'rosters'):
+            for team in payload.get(section) or []:
+                name = (team.get('team') or {}).get('displayName')
+                if not name:
+                    continue
+                players = squads.setdefault(name, {})
+                for row in team.get('athletes') or team.get('roster') or []:
+                    athlete = row.get('athlete') or row
+                    player = athlete.get('displayName') or athlete.get('name')
+                    if not player:
+                        continue
+                    entry = players.setdefault(athlete.get('id') or player, {'name': player})
+                    entry['role'] = (athlete.get('position') or {}).get('name') or entry.get('role')
+                    for flag in ('captain', 'keeper', 'starter', 'subbedIn', 'subbedOut'):
+                        if row.get(flag) or athlete.get(flag):
+                            entry[flag] = True
+        leaders = [{'team': team['team'].get('displayName'), 'period': inning.get('period'),
+                    'stat': group.get('displayName'), 'name': (row.get('athlete') or {}).get('displayName'),
+                    'value': row.get('displayValue') or row.get('value')}
+                   for team in payload.get('leaders') or [] if team.get('team')
+                   for inning in team.get('linescores') or [] for group in inning.get('leaders') or []
+                   for row in group.get('leaders') or []]
+        tables = []
+        standings = payload.get('standings') or {}
+        for group in standings.get('children') or [standings]:
+            rows = []
+            for row in (group.get('standings') or group).get('entries') or []:
+                rows.append({'Team': (row.get('team') or {}).get('displayName'),
+                             **{stat.get('abbreviation') or stat.get('name'): stat.get('displayValue', stat.get('value'))
+                                for stat in row.get('stats') or [] if stat.get('name')}})
+            if rows:
+                tables.append({'name': group.get('name') or standings.get('name'), 'rows': rows})
+        articles = []
+        for article in (payload.get('news') or {}).get('articles') or []:
+            url = ((article.get('links') or {}).get('web') or {}).get('href') or ''
+            articles.append({'title': article.get('headline'), 'url': url if url.startswith('https://') else None})
+        history = []
+        incomplete = False
+        competition = ((payload.get('header') or {}).get('competitions') or [{}])[0]
+        if ((competition.get('status') or {}).get('type') or {}).get('state') != 'pre':
+            try:
+                for page in range(1, 11):
+                    data = _get(f'{league_id}/playbyplay', {'event': event_id, 'page': page, 'limit': 500}).get('commentary') or {}
+                    history.extend(ball for item in data.get('items') or [] if (ball := _normalize_ball(item)))
+                    if page >= (_number(data.get('pageCount'), int) or 1):
+                        break
+                else:
+                    incomplete = True
+            except LiveScoresError:
+                incomplete = True
+        return {'squads': {team: list(players.values()) for team, players in squads.items()},
+                'leaders': leaders, 'tables': tables, 'articles': articles,
+                'notes': [_clean_comm_text(note.get('text')) for note in payload.get('notes') or [] if note.get('type') == 'matchnote'],
+                'debuts': [name for row in payload.get('debuts') or [] if isinstance(row, dict)
+                           if (name := (row.get('athlete') or row).get('displayName') or row.get('name'))],
+                'history': history, 'incomplete': incomplete}
+
+    return _cached(('insights', league_id, event_id), 45, fetch)
+
+
 def get_match_detail(league_id: str, event_id: str) -> dict:
     """Score summary, toss, officials, awards, ball-by-ball commentary and the full scorecard for one match."""
     if not re.fullmatch(r"\d{1,12}", str(league_id)) or not re.fullmatch(r"\d{1,12}", str(event_id)):
@@ -729,7 +856,7 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
     key = ("detail", str(league_id), str(event_id))
 
     def _fetch():
-        payload = _get(f"{league_id}/summary", {"event": event_id})
+        payload = _summary(league_id, event_id)
         header = payload.get("header") or {}
         if not header.get("competitions"):
             raise LiveScoresError("Match not found.", 404)
@@ -748,7 +875,9 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
             card["partnerships"] = card.get("partnerships") or _partnerships(payload).get(card["innings"], [])
         live = match["state"] == "live"
         previous = _stale.get(key) or {}
-        page = previous.get("_page", 1)
+        competition = header['competitions'][0]
+        count = _number(competition.get('commentaryCount'), int) or 0
+        page = max(previous.get('_page', 1), (count + _RECENT_BALLS - 1) // _RECENT_BALLS)
         balls, newest, delayed = [], {}, False
         if match["match_started"]:
             try:
@@ -757,6 +886,20 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
                 delayed = exc.status_code != 404 or bool(previous.get("balls"))
             # The provider sometimes returns an older replica or an empty page during rollover.
             prior = previous.get("balls") or []
+            recent = competition.get('commentaries') or {}
+            if isinstance(recent, dict):
+                recent = recent.values()
+            if not balls and prior:
+                balls, page, newest = prior, previous['_page'], previous['_newest']
+                delayed = True
+            for item in sorted(recent, key=lambda row: _number(row.get('sequence'), int) or 0):
+                if (_number(item.get('sequence'), int) or 0) <= (_number(newest.get('sequence'), int) or 0):
+                    continue
+                ball = _normalize_ball(item)
+                if ball:
+                    balls = [ball, *balls[:_RECENT_BALLS - 1]]
+                    newest = item
+                    delayed = False
             sequence = _number(newest.get("sequence"), int)
             last_sequence = _number(previous.get("_newest", {}).get("sequence"), int)
             if prior and (not balls or (live and sequence is not None and last_sequence is not None and sequence < last_sequence)):
@@ -770,6 +913,7 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
             "officials": [official.get("displayName") for official in game_info.get("officials") or [] if official.get("displayName")],
             "scorecard": scorecard,
             "balls": balls,
+            "last_delivery": _over_details(newest, snapshot=True) if newest else {},
             "_page": page,
             "_newest": newest,
             "commentary_delayed": delayed,
@@ -777,7 +921,7 @@ def get_match_detail(league_id: str, event_id: str) -> dict:
             "where_to_watch": _where_to_watch(payload, match),
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "source": SOURCE,
-            "refresh_after_seconds": LIVE_REFRESH_SECONDS if live else DETAIL_TTL,
+            "refresh_after_seconds": _BALL_REFRESH_SECONDS if live else DETAIL_TTL,
         }
 
     detail = _cached(key, lambda data: _LIVE_DETAIL_TTL if data["match"]["state"] == "live" else DETAIL_TTL, _fetch)

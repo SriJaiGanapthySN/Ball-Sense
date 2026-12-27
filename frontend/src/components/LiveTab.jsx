@@ -1,7 +1,8 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, Film, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
 import TeamBadge from "./TeamBadge.jsx";
 import { getMatchDetail } from "../api.js";
+const MatchInsights = lazy(() => import('./MatchInsights.jsx'));
 import { countBy, dayLabel, filterMatches, formatLabel, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "../lib/liveMatches.js";
 import { scenarioFromMatch } from "../lib/chaseScenario.js";
 import leagues from "../../../data/leagues.json" with { type: "json" };
@@ -172,6 +173,24 @@ function overSummaryMap(balls) {
   return byOver;
 }
 
+function OverFigures({ ball, overBalls }) {
+  const { striker, non_striker, bowler } = ball;
+  const highlights = new Set(overBalls.flatMap(delivery => delivery.highlights ?? []));
+  return <>
+    {[["Striker", striker], ["Non-striker", non_striker]].map(([role, batter]) => batter && (
+      <div key={role} className="over-figure">
+        <span>{role}</span><strong>{batter.name}</strong>
+        <b>{batter.runs ?? "–"} ({batter.balls ?? "–"})</b>
+      </div>
+    ))}
+    {bowler && <div className="over-figure">
+      <span>Bowler</span><strong>{bowler.name}</strong>
+      <b title="Overs, maidens, runs, wickets">{[bowler.overs, bowler.maidens, bowler.runs, bowler.wickets].map(value => value ?? "–").join("-")}</b>
+    </div>}
+    {[...highlights].map(text => <div key={text} className="over-highlight">{text}</div>)}
+  </>;
+}
+
 function BallByBall({ balls, live }) {
   if (!balls?.length) {
     return (
@@ -206,11 +225,13 @@ function BallByBall({ balls, live }) {
                       return <span key={ob.id || idx} className={`comm-badge ${b.cls}`}>{b.label}</span>;
                     })}
                   </div>
+                  <OverFigures ball={ball} overBalls={overBalls} />
                 </div>
               )}
               <div className={`comm-ball ${badge.cls}`}>
                 <div className="comm-over">
                   <strong>{ball.over}</strong>
+                  {ball.timestamp > 0 && <small>{new Date(ball.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>}
                   <span className={`comm-badge ${badge.cls}`}>{badge.label}</span>
                 </div>
                 <div className="comm-body">
@@ -218,7 +239,9 @@ function BallByBall({ balls, live }) {
                     <strong>{ball.title}</strong>
                     {score && <span className="comm-score">{score}</span>}
                   </div>
+                  {ball.before && <p>{ball.before}</p>}
                   {ball.text && <p>{ball.text}</p>}
+                  {ball.after && <p>{ball.after}</p>}
                 </div>
               </div>
             </li>
@@ -275,7 +298,7 @@ function WhereToWatch({ info }) {
   );
 }
 
-const LIVE_REFRESH_SECONDS = 3;
+const LIVE_REFRESH_SECONDS = 1.5;
 
 export function MatchDetail({ match, onClose, onUpdate }) {
   const [detail, setDetail] = useState(null);
@@ -294,6 +317,7 @@ export function MatchDetail({ match, onClose, onUpdate }) {
       if (document.hidden || pending || finished) return;
       const controller = new AbortController();
       pending = controller;
+      const started = performance.now();
       let seconds = state === "live" ? LIVE_REFRESH_SECONDS : 60;
       try {
         const result = await getMatchDetail(match.league_id, match.id, controller.signal);
@@ -313,7 +337,8 @@ export function MatchDetail({ match, onClose, onUpdate }) {
       } finally {
         if (!controller.signal.aborted) {
           pending = null;
-          if (!finished && !document.hidden) timer = window.setTimeout(refresh, seconds * 1000);
+          const elapsed = seconds === LIVE_REFRESH_SECONDS ? performance.now() - started : 0;
+          if (!finished && !document.hidden) timer = window.setTimeout(refresh, Math.max(250, seconds * 1000 - elapsed));
         }
       }
     }
@@ -364,21 +389,30 @@ export function MatchDetail({ match, onClose, onUpdate }) {
           {error} <button type="button" className="text-button" onClick={() => setRefreshToken((value) => value + 1)}>Try again</button>
         </div>}
         {!detail && !error && <div className="skeleton-block" role="status" aria-label="Loading scorecard" />}
-        {detail && (live || detail.balls?.length > 0 || detail.scorecard.length > 0 || detail.videos?.length > 0) && (
+        {detail && (
           <div className="segmented-control innings-tabs" aria-label="Match view">
             {(live || detail.balls?.length > 0) && (
               <button className={view === "balls" ? "selected" : ""} aria-pressed={view === "balls"} onClick={() => setView("balls")}>Ball-by-ball</button>
             )}
-            <button className={view === "scorecard" || (!live && !detail.balls?.length && view !== "videos") ? "selected" : ""} aria-pressed={view === "scorecard" || (!live && !detail.balls?.length && view !== "videos")} onClick={() => setView("scorecard")}>Scorecard</button>
+            <button className={view === "scorecard" ? "selected" : ""} aria-pressed={view === "scorecard"} onClick={() => setView("scorecard")}>Scorecard</button>
+            {current.match_started && <button className={view === 'analytics' ? 'selected' : ''} aria-pressed={view === 'analytics'} onClick={() => setView('analytics')}>Analytics</button>}
+            <button className={view === 'info' ? 'selected' : ''} aria-pressed={view === 'info'} onClick={() => setView('info')}>Match info</button>
             {detail.videos?.length > 0 && (
               <button className={view === "videos" ? "selected" : ""} aria-pressed={view === "videos"} onClick={() => setView("videos")}>Videos ({detail.videos.length})</button>
             )}
           </div>
         )}
-        {detail && view === "videos" && detail.videos?.length > 0 ? (
+        {detail && ['analytics', 'info', 'history'].includes(view) ? (
+          <Suspense fallback={<p role="status">Loading match data...</p>}>
+            <MatchInsights key={current.id} detail={detail} view={view} live={live} BallByBall={BallByBall} />
+          </Suspense>
+        ) : detail && view === "videos" && detail.videos?.length > 0 ? (
           <MatchVideos videos={detail.videos} />
         ) : detail && view === "balls" && (live || detail.balls?.length > 0) ? (
-          <BallByBall balls={detail.balls} live={live} />
+          <>
+            <BallByBall balls={detail.balls} live={live} />
+            {detail.balls.length >= 60 && <button className="btn btn-secondary" onClick={() => setView('history')}>Load full commentary</button>}
+          </>
         ) : (
           <>
             {detail?.scorecard.length > 1 && (

@@ -40,6 +40,9 @@ export const getLiveMatches = () => request("/live-matches");
 export const getMatchDetail = (leagueId, eventId, signal) =>
   request(`/live-matches/${encodeURIComponent(leagueId)}/${encodeURIComponent(eventId)}`, { signal, cache: "no-store" });
 
+export const getMatchInsights = (leagueId, eventId, signal) =>
+  request(`/live-matches/${encodeURIComponent(leagueId)}/${encodeURIComponent(eventId)}/insights`, { signal });
+
 export const searchPlayers = (q, limit = 15, activeOnly = false) =>
   request(`/players/search?q=${encodeURIComponent(q)}&limit=${limit}${activeOnly ? "&active=true" : ""}`);
 
