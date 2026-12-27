@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextQuestion } from './akinator.js';
+import { closeMatches, nextQuestion } from './akinator.js';
 import leaguePlayers from '../../../data/akinator_league_players.json' with { type: 'json' };
 import stats from '../../../data/akinatorStats.json' with { type: 'json' };
 
 test('current CSK players can be identified and have IPL stats', () => {
-  for (const name of ['Kartik Sharma', 'Jamie Overton']) {
+  for (const name of ['Kartik Sharma', 'Jamie Overton', 'Prashant Veer']) {
     let remaining = leaguePlayers;
     const target = remaining.find((player) => player.name === name);
     assert.ok(target.clubs.includes('Chennai Super Kings'));
@@ -19,6 +19,20 @@ test('current CSK players can be identified and have IPL stats', () => {
     }
     assert.equal(remaining[0].name, name);
   }
+});
+
+test('a rejected guess can recover Prashant Veer despite one disputed role clue', () => {
+  const veer = leaguePlayers.find((player) => player.name === 'Prashant Veer');
+  const answers = [
+    { text: 'Is your player from India?', answer: true },
+    { text: 'Are they a specialist batter, rather than a keeper or all-rounder?', answer: true },
+    { text: 'Do they bat left-handed?', answer: true },
+    { text: 'Have they played for Chennai Super Kings?', answer: true },
+    { text: 'Do they bowl spin?', answer: null },
+  ];
+  const exact = { ...veer, role: 'Batter' };
+  const unrelated = { ...veer, country: 'England' };
+  assert.deepEqual(closeMatches([exact, veer, unrelated], answers), [veer]);
 });
 
 test('questions split candidates and do not repeat skipped clues', () => {

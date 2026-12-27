@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Brain, RotateCcw, Trophy, Undo2, UserRound } from "lucide-react";
 import { getAkinatorPlayers } from "../api.js";
-import { nextQuestion } from "../lib/akinator.js";
+import { closeMatches, nextQuestion } from "../lib/akinator.js";
 import "./Akinator.css";
 
 function PlayerStats({ id }) {
@@ -40,12 +40,18 @@ export default function AkinatorTab() {
   }, [retry]);
   if (error) return <div role="alert">{error} <button className="btn" onClick={() => { setError(""); setRetry(retry + 1); }}>Retry</button></div>;
   if (!history.length) return <p role="status">Loading players...</p>;
-  const { players, won } = history.at(-1);
+  const { players, won, retrying } = history.at(-1);
   const question = !won && nextQuestion(players, history.map((step) => step.text));
   const guess = players[0];
   function answer(value) {
-    if (!question) setHistory([...history, { players: value ? [guess] : players.slice(1), won: value }]);
-    else setHistory([...history, { text: question.text, players: value == null ? players : players.filter((player) => question.matches.has(player) === value) }]);
+    if (question) {
+      const remaining = value == null ? players : players.filter((player) => question.matches.has(player) === value);
+      setHistory([...history, { text: question.text, answer: value, players: remaining, retrying }]);
+    } else if (!value && players.length === 1 && !retrying) {
+      setHistory([...history, { players: closeMatches(history[0].players, history), retrying: true }]);
+    } else {
+      setHistory([...history, { players: value ? [guess] : players.slice(1), won: value, retrying }]);
+    }
   }
   return <section className="ak-game">
     <span className="game-label">{won ? <Trophy /> : <Brain />} {won ? 'Player found' : 'Test nations · IPL · BBL · SA20'}</span>
@@ -56,7 +62,7 @@ export default function AkinatorTab() {
           <UserRound size={54} />
           {guess.photo && <img src={guess.photo} alt="" onLoad={(event) => event.currentTarget.classList.add('loaded')} onError={(event) => { event.currentTarget.hidden = true; }} />}
         </div>}
-        <p>{won ? `Guessed in ${history.length - 1} answers` : history.length === 1 ? 'Think of a cricketer.' : `${history.length - 1} answers · ${players.length} remaining`}</p>
+        <p>{won ? `Guessed in ${history.length - 1} answers` : history.length === 1 ? 'Think of a cricketer.' : `${retrying ? 'Rechecking one clue' : `${history.length - 1} answers`} · ${players.length} remaining`}</p>
         <h2>{won ? guess.name : question ? question.text : guess ? `Is it ${guess.name}?` : 'No match left. I missed this one.'}</h2>
         {won && <p>{guess.country} · {guess.role} · {guess.bats}-hand bat</p>}
       </div>
