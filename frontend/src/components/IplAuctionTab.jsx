@@ -408,7 +408,7 @@ export default function IplAuctionTab() {
       </div>
       <div className="dr-stack">
         {["lobby", "retentions"].includes(room.phase) && <PlayerList room={room} />}
-        {room.phase === "bidding" && room.upcoming?.length > 0 && <PlayerList room={room} ids={room.upcoming} title="Up next" />}
+        {room.phase === "bidding" && room.upcoming?.length > 0 && <PlayerList room={room} ids={room.upcoming} title="Remaining players / random draw" />}
         <Squads model={model} room={room} />
         {room.unsold?.length > 0 && <PlayerList room={room} ids={room.unsold} title="Unsold" />}
       </div>

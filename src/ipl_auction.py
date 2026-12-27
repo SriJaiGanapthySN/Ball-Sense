@@ -143,7 +143,8 @@ class AuctionRoom(GameRoom):
             return
         self.phase = "bidding"
         retained = set().union(*self.squads.values())
-        self.queue = sorted(self.pool.keys() - retained, key=lambda pid: self.pool[pid]["rating"] + random.uniform(-55, 55))
+        self.queue = sorted(self.pool.keys() - retained)
+        random.shuffle(self.queue)
         self.next_lot(now)
         self.advance(now)
 
@@ -194,11 +195,20 @@ class AuctionRoom(GameRoom):
             self.passed.clear()
             self.trail.clear()
             self.values.clear()
+            card = self.pool[pid]
+            quality = card['rating'] / 100
             for team, limit in limits.items():
                 if limit < base:
                     continue
-                value = base + 18 * (self.pool[pid]["rating"] / 95) ** 3 * random.uniform(0.65, 1.2)
-                self.values[team] = min(limit, max(base, round(value)))
+                squad = self.squads[team]
+                filled = sum(self.pool[player]['slot'] == card['slot'] for player in squad)
+                need = 1 - filled / SLOTS[card['slot']]
+                budget = self.purse[team] / (XI_SIZE - len(squad))
+                interest = quality ** 2 * (0.4 + need) + (0.12 if card['former'] == team else 0)
+                if pid in self.unsold:
+                    interest += 0.35
+                value = base + min(18, budget * 1.5) * quality ** 3 * (0.6 + 0.4 * need) * random.uniform(0.65, 1.1)
+                self.values[team] = min(limit, round(value)) if random.random() < interest else 0
             return
 
         for pid in list(self.unsold):
@@ -236,8 +246,7 @@ class AuctionRoom(GameRoom):
 
     def rival_bid(self, now):
         team = random.choice(self.rivals())
-        price = min(self.values[team], self.price + 3) if self.leader else self.base_price(self.lot)
-        self.offer(team, price, now)
+        self.offer(team, self.next_price(), now)
 
     def settle(self, now, matched=False):
         if matched:
@@ -438,7 +447,8 @@ class AuctionRoom(GameRoom):
                         for key, player in self.players.items()},
             "purse": self.purse.copy(), "squads": {key: squad.copy() for key, squad in self.squads.items()},
             "captains": self.captains.copy(), "seed": self.seed, "lot": lot, "rtm": self.rtm.copy(),
-            "upcoming": [pid for pid in reversed(self.queue) if pid not in self.unsold] if lot else [],
+            "upcoming": sorted((pid for pid in self.queue if pid not in self.unsold),
+                               key=lambda pid: self.pool[pid]['name']) if lot else [],
             "unsold": list(self.unsold),
             "recent": [sale.copy() for sale in reversed(self.history[-6:])],
             "deadline": None if self.deadline is None else int(self.deadline * 1000),

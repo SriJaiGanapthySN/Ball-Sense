@@ -1,7 +1,14 @@
+const roleQuestions = {
+  Batter: 'Are they a specialist batter, rather than a keeper or all-rounder?',
+  Bowler: 'Are they a specialist bowler, rather than an all-rounder?',
+  Wicketkeeper: 'Are they a wicketkeeper or keeper-batter?',
+  'All-rounder': 'Are they an all-rounder, including a bowling all-rounder?',
+};
+
 export function nextQuestion(players, asked) {
   const groups = new Map();
   for (const player of players) {
-    const clues = [`Is your player from ${player.country}?`, `Is their main role ${player.role.toLowerCase()}?`,
+    const clues = [`Is your player from ${player.country}?`, roleQuestions[player.role],
       ...player.clubs.map((club) => `Have they played for ${club}?`)];
     if (player.bats === 'Left') clues.push('Do they bat left-handed?');
     if (player.kind) clues.push(`Do they bowl ${player.kind}?`);

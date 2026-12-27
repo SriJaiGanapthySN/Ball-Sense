@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest.mock import patch
 from collections import Counter
 
 from fastapi import FastAPI
@@ -15,11 +16,23 @@ def action(state, event, **values):
 
 
 class AuctionTests(unittest.TestCase):
+    def test_bots_can_skip_a_lot_without_blocking_the_owner(self):
+        room = self.make_room(1)
+        player = min(room.queue, key=lambda pid: POOL[pid]['rating'])
+        room.queue = [player]
+        with patch('src.ipl_auction.random.random', return_value=0.99):
+            room.next_lot(100)
+        self.assertFalse(room.rivals())
+        self.assertTrue(room.can_bid(room.host))
+        self.send(room, room.host, 'PASS')
+        self.assertIn(player, room.unsold)
+        self.assertEqual(room.queue, [player])
+
     def test_unsold_return_once_in_order_after_regular_lots(self):
         room = self.make_room(10)
         first = room.lot
         state = room.snapshot(room.host)
-        self.assertEqual(state['upcoming'], room.queue[::-1])
+        self.assertEqual(state['upcoming'], sorted(room.queue, key=lambda pid: POOL[pid]['name']))
         self.assertEqual(state['upcoming'], room.snapshot(TEAMS[1])['upcoming'])
         second = state['upcoming'][0]
         room.queue = [second]
@@ -142,6 +155,8 @@ class AuctionTests(unittest.TestCase):
 
     def test_rivals_raise_in_visible_steps_and_keep_their_limits_private(self):
         room = self.make_room(1)
+        room.values[TEAMS[1]] = 10
+        room.advance(100)
         room.expire(room.cpu_at)
         opening = room.snapshot(room.host)["lot"]
         self.assertEqual(len(opening["bids"]), 1)
@@ -152,7 +167,7 @@ class AuctionTests(unittest.TestCase):
         raised = room.snapshot(room.host)["lot"]
         self.assertEqual(len(raised["bids"]), 3)
         self.assertNotEqual(raised["leader"], room.host)
-        self.assertGreater(raised["price"], opening["price"] + 1)
+        self.assertEqual(raised["price"], opening["price"] + 2)
         self.assertNotIn("values", raised)
         self.assertNotIn(room.lot, room.squads[room.host])
 

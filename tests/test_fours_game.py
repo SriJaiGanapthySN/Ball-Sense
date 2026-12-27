@@ -8,6 +8,15 @@ from src import build_guess_players as build, fours_game
 
 
 class FoursGameTests(unittest.TestCase):
+    def test_akinator_league_profiles(self):
+        players = games.akinator_players()
+        profiles = {player['id']: player for player in players}
+        self.assertEqual(len(profiles), len(players))
+        for cid, name, role in [('1459392', 'Kartik Sharma', 'Wicketkeeper'), ('510530', 'Jamie Overton', 'All-rounder')]:
+            self.assertEqual((profiles[cid]['name'], profiles[cid]['role']), (name, role))
+            self.assertIn('Chennai Super Kings', profiles[cid]['clubs'])
+        self.assertNotIn('1459392', {player['id'] for player in fours_game.game_players()})
+
     def test_shared_guessing_pool(self):
         players = fours_game.game_players()
         self.assertEqual({player['country'] for player in players}, fours_game.TEST_NATIONS)

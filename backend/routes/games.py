@@ -1,5 +1,7 @@
 """Cricket guessing games and Fours."""
 from datetime import date
+from functools import lru_cache
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -53,9 +55,13 @@ def guess_player_answer(req: GuessRequest):
 
 
 @router.get("/akinator")
+@lru_cache(maxsize=1)
 def akinator_players():
+    players = {player['id']: player for player in fours_game.game_players()}
+    extra = json.loads(daily_game.DATA.with_name('akinator_league_players.json').read_text(encoding='utf8'))
+    players.update((player['id'], player) for player in extra if player['country'] in fours_game.TEST_NATIONS)
     return [{key: player.get(key) for key in ("id", "name", "country", "role", "bats", "kind", "born", "clubs", "photo")}
-            for player in fours_game.game_players()]
+            for player in players.values()]
 
 
 @router.get("/fours")
