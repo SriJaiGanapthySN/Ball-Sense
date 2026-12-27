@@ -14,12 +14,16 @@ export function matchState(match) {
 
 /** Keep the open match's quicker updates in its fixture and ticker without replacing the whole feed. */
 export function mergeMatchUpdate(feed, detail) {
-  if (!feed || !detail || Date.parse(detail.fetched_at) < Date.parse(feed.fetched_at)) return feed;
+  if (!feed || !detail) return feed;
   const next = detail.match;
   const index = feed.matches.findIndex((entry) => entry.id === next.id && entry.league_id === next.league_id);
   if (index < 0) return feed;
   const old = feed.matches[index];
   if (matchState(old) === "finished" && matchState(next) !== "finished") return feed;
+  const live = matchState(old) === "live" && matchState(next) === "live";
+  const progress = live && old.score?.length && next.score?.length
+    ? next.score.length - old.score.length || next.score.at(-1).o - old.score.at(-1).o : 0;
+  if (progress < 0 || (!progress && Date.parse(detail.fetched_at) < Date.parse(feed.fetched_at))) return feed;
   if (old.status === next.status && old.state === next.state && JSON.stringify(old.score) === JSON.stringify(next.score)) return feed;
   const matches = feed.matches.slice();
   matches[index] = {

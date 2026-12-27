@@ -413,7 +413,9 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
 
   const matches = useMemo(() => orderMatches(live.feed?.matches || []), [live.feed]);
   const seriesCounts = useMemo(() => countBy(matches, (match) => match.series), [matches]);
-  const selected = useMemo(() => filterMatches(matches, { series, query: deferredQuery }), [matches, series, deferredQuery]);
+  const selected = useMemo(() => filterMatches(matches, {
+    ...(series === "international" ? { scope: series } : { series }), query: deferredQuery,
+  }), [matches, series, deferredQuery]);
   const days = useMemo(() => [...countBy(selected, matchDay)].sort(([a], [b]) => a.localeCompare(b)), [selected]);
   const visible = useMemo(() => filterMatches(selected, { state: filter, day }), [selected, filter, day]);
   const stateCounts = useMemo(() => countBy(filterMatches(selected, { day }), matchState), [selected, day]);
@@ -437,7 +439,7 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
       <div className="section-toolbar">
         <FeedStatus live={live} />
         <div className="toolbar-actions">
-          <label className="switch-label"><input type="checkbox" checked={live.autoRefresh} onChange={(event) => live.setAutoRefresh(event.target.checked)} />Fixtures / 1 min</label>
+          <label className="switch-label"><input type="checkbox" checked={live.autoRefresh} onChange={(event) => live.setAutoRefresh(event.target.checked)} />Scores / {live.feed?.refresh_after_seconds || 60}s</label>
           <button className="square-button" title="Refresh matches" aria-label="Refresh matches" onClick={live.refresh} disabled={live.loading}>{live.loading ? <Loader2 size={17} className="spin" /> : <RefreshCw size={17} />}</button>
         </div>
       </div>
@@ -461,7 +463,8 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
         <div className="live-search-row">
           <div className="search-field"><Search size={15} /><input aria-label="Search matches" placeholder="Search teams, leagues or venues" value={query} onChange={(event) => { setQuery(event.target.value); setDay("all"); }} /></div>
           <select aria-label="League" value={series} onChange={(event) => { setSeries(event.target.value); setDay("all"); }}>
-            <option value="all">All leagues</option>
+            <option value="all">All competitions</option>
+            <option value="international">International ({matches.filter((match) => match.international).length})</option>
             {Object.entries(leagues).map(([id, { label }]) => <option value={label} key={id}>{id.toUpperCase()} ({seriesCounts.get(label) || 0})</option>)}
           </select>
         </div>
@@ -481,7 +484,7 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
       ) : (
         <div className="empty-state"><Radio size={32} /><h4>{live.feed ? "No matches in this view" : "Waiting for the match feed"}</h4>{filtered && <button className="text-button" onClick={clearFilters}>Clear filters</button>}</div>
       )}
-      <p className="data-footnote">Source: {live.feed?.source || "ESPNcricinfo"}. IPL, BBL and SA20{live.feed?.window && ` from ${new Date(`${live.feed.window.from}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })} to ${new Date(`${live.feed.window.to}T12:00`).toLocaleDateString([], { day: "numeric", month: "short" })}`}. Open a live match for ball-by-ball updates every few seconds.</p>
+      <p className="data-footnote">Source: {live.feed?.source || "ESPNcricinfo"}. Internationals, IPL, BBL and SA20. Delivery timing depends on the provider.</p>
     </section>
   );
 }

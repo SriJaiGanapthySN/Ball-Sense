@@ -9,6 +9,15 @@ from src import build_guess_players as build, daily_game, fours_game
 
 
 class FoursGameTests(unittest.TestCase):
+    def test_shared_guessing_pool(self):
+        players = fours_game.game_players()
+        self.assertEqual({player['country'] for player in players}, fours_game.TEST_NATIONS)
+        clubs = {club for player in players for club in player['clubs']}
+        self.assertEqual(len(clubs), 24)
+        self.assertNotIn('Surrey', clubs)
+        group = next(cat for cat in fours_game._categories() if cat['key'] == 'achievement:2024')
+        self.assertEqual(len(group['candidates']), 11)
+
     DAY = date(2026, 12, 26)
 
     def test_only_test_nations_and_no_answers_leaked(self):

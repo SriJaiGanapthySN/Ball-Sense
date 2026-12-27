@@ -110,5 +110,32 @@ for (const id of ["bbl", "sa20"]) {
     }
   }
 }
-writeFileSync(new URL("../../data/ipl_game.json", import.meta.url), `${JSON.stringify({ year, teams, players })}\n`);
+const auctions = {};
+for (let season = 2022; season <= year; season++) {
+  const pool = {};
+  const former = new Map();
+  for (let previous = season - 1; previous >= season - 3; previous--) {
+    for (const key of model.season(previous).teams) {
+      if (!teams[key]) continue;
+      for (const { card } of model.roster(key, previous)) {
+        if (!former.has(card.pid)) former.set(card.pid, key);
+      }
+    }
+  }
+  for (let previous = season; previous >= season - 4; previous--) {
+    for (const card of model.seasonCards(previous)) {
+      const { pid, player } = card;
+      if (pool[pid]) continue;
+      const slot = card.capacity === 4 ? 'BOWL' : isBatter(card) ? (player.role === 'WK' ? 'WK' : 'BAT') : null;
+      if (!slot) continue;
+      pool[pid] = { name: players[pid]?.name || commonName(player), country: players[pid]?.country || player.country,
+        year: previous, slot, rating: Math.round(card.rating.ovr), former: former.get(pid) || null, role: player.role };
+    }
+    const domestic = Object.values(pool).filter((card) => card.country === 'India');
+    if (previous <= season - 2 && ['WK', 'BAT', 'BOWL'].every((slot) => domestic.filter((card) => card.slot === slot).length >= (slot === 'WK' ? 10 : 50))) break;
+    if (previous === season - 4) throw new Error(`Incomplete domestic pool for ${season}`);
+  }
+  auctions[season] = { type: [2022, 2025].includes(season) ? 'mega' : 'mini', purse: { 2022: 90, 2023: 95, 2024: 100, 2025: 120, 2026: 125 }[season], pool };
+}
+writeFileSync(new URL("../../data/ipl_game.json", import.meta.url), `${JSON.stringify({ year, teams, players, auctions })}\n`);
 writeFileSync(new URL("../../data/league_rosters.json", import.meta.url), `${JSON.stringify(arena)}\n`);

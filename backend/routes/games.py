@@ -50,6 +50,12 @@ def guess_player_answer(req: GuessRequest):
         raise HTTPException(400, str(error)) from error
 
 
+@router.get("/akinator")
+def akinator_players():
+    return [{key: player.get(key) for key in ("name", "country", "role", "bats", "kind", "born", "clubs", "photo")}
+            for player in fours_game.game_players()]
+
+
 @router.get("/fours")
 def fours_puzzle(response: Response):
     response.headers["Cache-Control"] = f"public, max-age={min(300, daily_game.seconds_until_next_puzzle())}"

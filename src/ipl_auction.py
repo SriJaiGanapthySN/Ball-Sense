@@ -10,7 +10,7 @@ TEAMS = tuple(IPL["teams"])
 POOL = {pid: card for pid, card in IPL["players"].items() if card["slot"]}
 SLOTS = {"WK": 1, "BAT": 5, "BOWL": 5}
 XI_SIZE = sum(SLOTS.values())
-PURSE = 100
+PURSE = 130
 MAX_BASE = 2
 LOT_SECONDS = 12
 SALE_SECONDS = 2
@@ -18,8 +18,11 @@ RIVAL_SECONDS = 1
 CAPTAIN_SECONDS = 90
 
 
-def base_price(pid):
-    return MAX_BASE if POOL[pid]["rating"] >= 65 else 1
+def rules(year):
+    data = IPL['auctions'].get(str(year))
+    kind = data['type'] if data else ('mega' if (year - 2025) % 3 == 0 else 'mini')
+    return {'year': year, 'type': kind, 'budget': data['purse'] if data else PURSE,
+            'maximum': 10 if kind == 'mini' else 4 if year == 2022 else 6}
 
 
 class AuctionRoom(GameRoom):
@@ -46,6 +49,68 @@ class AuctionRoom(GameRoom):
         self.values = {}
         self.cpu_at = None
         self.seed = None
+        self.year = IPL['year']
+        self.pool = POOL
+        self.mode = 'scratch'
+        self.carry = {}
+        self.decisions = {}
+
+    def select_year(self, year):
+        data = IPL['auctions'].get(str(year))
+        if not data:
+            raise MatchError('Choose a supported IPL season.')
+        self.year, self.mode, self.pool = year, data['type'], data['pool']
+        self.purse = dict.fromkeys(TEAMS, data['purse'])
+        self.rtm = dict.fromkeys(TEAMS, 0)
+        for pid in sorted(self.pool, key=lambda key: -self.pool[key]['rating']):
+            card = self.pool[pid]
+            team = card['former']
+            if team and (limit := self.limit(team, pid)) >= MAX_BASE:
+                self.squads[team][pid] = min(limit, 2 + round(10 * (card['rating'] / 100) ** 2))
+                self.purse[team] -= self.squads[team][pid]
+
+    def retention_rules(self):
+        return rules(self.year + (self.phase == 'season'))
+
+    def retain(self, team, prices, now):
+        config = self.retention_rules()
+        if team in self.decisions or not isinstance(prices, dict) or len(prices) > config['maximum']:
+            raise MatchError('Check the retention limit or wait for other owners.')
+        for pid, price in prices.items():
+            if pid not in self.squads[team] or type(price) is not int or price < 1:
+                raise MatchError('Select your own players with positive whole-crore salaries.')
+            if config['type'] == 'mini' and price != self.squads[team][pid]:
+                raise MatchError('Mini auctions keep the existing salary.')
+        if sum(prices.values()) + MAX_BASE * (XI_SIZE - len(prices)) > config['budget']:
+            raise MatchError('Leave 2 Cr per open slot.')
+        self.decisions[team] = prices.copy()
+        self.finish_retentions(now)
+
+    def finish_retentions(self, now):
+        if not self.players.keys() <= self.decisions.keys():
+            return
+        config = self.retention_rules()
+        self.year, self.mode = config['year'], config['type']
+        former = {pid: team for team, squad in self.squads.items() for pid in squad}
+        if self.phase == 'season':
+            pool = IPL['auctions'][str(min(self.year, IPL['year']))]['pool']
+            self.carry = {pid: self.pool[pid] for pid in former if pid not in pool or pool[pid]['slot'] != self.pool[pid]['slot']}
+            self.pool = {pid: {**card, 'former': former.get(pid)} for pid, card in (pool | self.carry).items()}
+        for team, squad in self.squads.items():
+            if team not in self.decisions:
+                keep = sorted(squad, key=lambda pid: -self.pool[pid]['rating'])[:config['maximum']]
+                self.decisions[team] = {pid: squad[pid] for pid in keep}
+            self.purse[team] = config['budget'] - sum(self.decisions[team].values())
+            self.rtm[team] = 6 - len(self.decisions[team]) if self.mode == 'mega' and self.year >= 2025 else 0
+        self.squads, self.decisions = self.decisions, {}
+        self.captains.clear()
+        self.automatic.clear()
+        self.history.clear()
+        self.seed = None
+        self.start(now)
+
+    def base_price(self, pid):
+        return MAX_BASE if self.pool[pid]['rating'] >= 65 else 1
 
     def join(self, name, team, now=None):
         if self.solo or self.phase != "lobby" or not self.players:
@@ -71,24 +136,28 @@ class AuctionRoom(GameRoom):
         self.touch(now)
 
     def start(self, now):
+        if self.phase == 'lobby' and self.mode != 'scratch':
+            self.phase = 'retentions'
+            return
         self.phase = "bidding"
-        self.queue = sorted(POOL, key=lambda pid: POOL[pid]["rating"] + random.uniform(-22, 22))
+        retained = set().union(*self.squads.values())
+        self.queue = sorted(self.pool.keys() - retained, key=lambda pid: self.pool[pid]["rating"] + random.uniform(-55, 55))
         self.next_lot(now)
         self.advance(now)
 
     def limit(self, team, pid):
         squad = self.squads[team]
-        card = POOL[pid]
+        card = self.pool[pid]
         slot = card["slot"]
-        if sum(POOL[p]["slot"] == slot for p in squad) >= SLOTS[slot]:
+        if sum(self.pool[p]["slot"] == slot for p in squad) >= SLOTS[slot]:
             return 0
-        if card["country"] != "India" and sum(POOL[p]["country"] != "India" for p in squad) >= 4:
+        if card["country"] != "India" and sum(self.pool[p]["country"] != "India" for p in squad) >= 4:
             return 0
         # Reserve the highest possible base price for every slot still to fill.
         return self.purse[team] - MAX_BASE * (XI_SIZE - len(squad) - 1)
 
     def next_price(self):
-        return self.price + 1 if self.leader else base_price(self.lot)
+        return self.price + 1 if self.leader else self.base_price(self.lot)
 
     def manual(self, team):
         return team in self.players and team not in self.automatic
@@ -106,7 +175,7 @@ class AuctionRoom(GameRoom):
     def next_lot(self, now):
         while self.queue and not all(len(squad) == XI_SIZE for squad in self.squads.values()):
             pid = self.queue.pop()
-            base = base_price(pid)
+            base = self.base_price(pid)
             limits = {team: self.limit(team, pid) for team in TEAMS}
             if max(limits.values()) < base:
                 continue
@@ -122,8 +191,7 @@ class AuctionRoom(GameRoom):
             for team, limit in limits.items():
                 if limit < base:
                     continue
-                average = self.purse[team] / (XI_SIZE - len(self.squads[team]))
-                value = average * (0.45 + POOL[pid]["rating"] / 100) * random.uniform(0.7, 1.3)
+                value = base + 18 * (self.pool[pid]["rating"] / 95) ** 3 * random.uniform(0.65, 1.2)
                 self.values[team] = min(limit, max(base, round(value)))
             return
 
@@ -131,11 +199,11 @@ class AuctionRoom(GameRoom):
         # The pool contains at least ten complete domestic XIs, even with no overseas bids.
         for sale in self.history.copy():
             pid = sale["pid"]
-            if sale["team"] or POOL[pid]["country"] != "India":
+            if sale["team"] or self.pool[pid]["country"] != "India":
                 continue
-            eligible = [team for team in TEAMS if self.limit(team, pid) >= base_price(pid)]
+            eligible = [team for team in TEAMS if self.limit(team, pid) >= self.base_price(pid)]
             if eligible:
-                self.sell(pid, random.choice(eligible), base_price(pid))
+                self.sell(pid, random.choice(eligible), self.base_price(pid))
         if not all(len(squad) == XI_SIZE for squad in self.squads.values()):
             raise RuntimeError("The IPL auction pool cannot fill every XI.")
         self.lot = self.leader = None
@@ -146,7 +214,7 @@ class AuctionRoom(GameRoom):
     def finish_captains(self, timed_out=False):
         for team in TEAMS:
             if team not in self.captains and (team not in self.players or timed_out):
-                self.captains[team] = max(self.squads[team], key=lambda pid: POOL[pid]["rating"])
+                self.captains[team] = max(self.squads[team], key=lambda pid: self.pool[pid]["rating"])
         if len(self.captains) == len(TEAMS):
             self.phase = "season"
             self.deadline = None
@@ -165,12 +233,12 @@ class AuctionRoom(GameRoom):
 
     def rival_bid(self, now):
         team = random.choice(self.rivals())
-        price = min(self.values[team], self.price + 3) if self.leader else base_price(self.lot)
+        price = min(self.values[team], self.price + 3) if self.leader else self.base_price(self.lot)
         self.offer(team, price, now)
 
     def settle(self, now, matched=False):
         if matched:
-            self.leader = POOL[self.lot]["former"]
+            self.leader = self.pool[self.lot]["former"]
             self.rtm[self.leader] -= 1
         self.sell(self.lot, self.leader, self.price, matched)
         self.stage = "sold"
@@ -178,8 +246,8 @@ class AuctionRoom(GameRoom):
         self.deadline = now + SALE_SECONDS
 
     def close_bids(self, now):
-        former = POOL[self.lot]["former"]
-        if (self.leader and former != self.leader and self.rtm[former]
+        former = self.pool[self.lot]["former"]
+        if (self.leader and former and former != self.leader and self.rtm[former]
                 and self.limit(former, self.lot) >= self.price
                 and (self.manual(former) or self.values[former] >= self.price)):
             self.stage, self.actor = "rtm", former
@@ -189,7 +257,7 @@ class AuctionRoom(GameRoom):
             self.settle(now)
 
     def decide_rtm(self, event, now):
-        former = POOL[self.lot]["former"]
+        former = self.pool[self.lot]["former"]
         if (self.stage, event) in (("rtm", "DECLINE_RTM"), ("match", "DECLINE_MATCH")):
             self.settle(now)
             return
@@ -265,6 +333,8 @@ class AuctionRoom(GameRoom):
             self.advance(now)
         elif self.phase == "captains":
             self.finish_captains()
+        elif self.phase in ('retentions', 'season'):
+            self.finish_retentions(now)
 
     def action(self, team, message, now=None):
         now = time.time() if now is None else now
@@ -280,6 +350,8 @@ class AuctionRoom(GameRoom):
             if team != self.host or len(self.players) < 2 or not all(p.connected for p in self.players.values()):
                 raise MatchError("Only the host can start, with at least two owners and everyone connected.")
             self.start(now)
+        elif event == 'RETAIN' and self.phase in ('retentions', 'season'):
+            self.retain(team, message.get('prices'), now)
         elif event == "CAPTAIN" and self.phase == "captains":
             pid = message.get("pid")
             if team in self.captains or not isinstance(pid, str) or pid not in self.squads[team]:
@@ -309,13 +381,13 @@ class AuctionRoom(GameRoom):
 
     def expire(self, now=None):
         now = time.time() if now is None else now
-        if not self.players or self.phase == "season" or self.solo and not self.players[self.host].connected:
+        if not self.players or self.solo and not self.players[self.host].connected:
             return False
         changed = False
         for team, player in list(self.players.items()):
             if player.disconnected_at is None or now - player.disconnected_at < RECONNECT_SECONDS:
                 continue
-            if self.phase == "lobby":
+            if self.phase in ('lobby', 'retentions', 'season'):
                 self.remove_owner(team, now)
                 changed = True
             elif self.phase == "bidding" and team not in self.automatic:
@@ -347,13 +419,16 @@ class AuctionRoom(GameRoom):
         lot = None
         if self.lot:
             lot = {
-                "pid": self.lot, "leader": self.leader, "price": self.price, "base": base_price(self.lot),
+                "pid": self.lot, "leader": self.leader, "price": self.price, "base": self.base_price(self.lot),
+                "former": self.pool[self.lot]['former'],
                 "next": self.next_price(), "limit": self.limit(team, self.lot), "canBid": self.can_bid(team),
                 "passed": list(self.passed), "stage": self.stage, "actor": self.actor,
                 "bids": [bid.copy() for bid in self.trail], "seconds": SALE_SECONDS if self.stage == "sold" else LOT_SECONDS,
             }
         return {
             "type": "STATE", "game": "auction", "code": self.code, "seat": team, "matchId": self.match_id,
+            'year': self.year, 'mode': self.mode, 'carry': self.carry, 'retained': list(self.decisions),
+            'retention': self.retention_rules() if self.phase in ('retentions', 'season') else None,
             "phase": self.phase, "version": self.version, "turn": self.turn, "host": self.host, "solo": self.solo,
             "players": {key: {"name": player.name, "connected": player.connected, "auto": key in self.automatic}
                         for key, player in self.players.items()},

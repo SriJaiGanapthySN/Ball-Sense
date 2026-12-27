@@ -1,3 +1,4 @@
+import { Brain } from "lucide-react";
 import { ArrowRight, ArrowUpRight, BarChart3, BookOpen, FlaskConical, Gavel, Grid2x2, Hand, LayoutDashboard, Radio, Target, Trophy, Users, UserSearch } from "lucide-react";
 import { FeedStatus, MatchCard } from "./LiveTab.jsx";
 import { matchState, orderMatches } from "../lib/liveMatches.js";
@@ -8,6 +9,7 @@ const GAMES = [
   { id: "auction", icon: Gavel, kicker: "Solo or 2-10 owners", title: "IPL Auction", blurb: "Bid for your XI, name a captain and play all 74 matches of the season.", action: "Enter the auction" },
   { id: "guess", icon: UserSearch, kicker: "Daily game", title: "Guess the Player", blurb: "One current international a day, new at midnight India time.", action: "Today's puzzle" },
   { id: "fours", icon: Grid2x2, kicker: "Daily game", title: "Cricket Fours", blurb: "Make four groups of four Test-nation players. Four misses spell BUST.", action: "Play Fours" },
+  { id: "akinator", icon: Brain, kicker: "Reverse quiz", title: "Cricket Akinator", blurb: "Think of a player. Can I guess who it is?", action: "Play Akinator" },
   { id: "chase", icon: Target, kicker: "3D scenario", title: "Chase Challenge", blurb: "Pick Easy, Medium or Hard chases and bat ball by ball in the 3D arena.", action: "Start a chase" },
   { id: "handcricket", icon: Hand, kicker: "Solo or online", title: "Hand Cricket", action: "Play a match" },
   { id: "bookcricket", icon: BookOpen, kicker: "Between the pages", title: "Book Cricket", action: "Open the book" },

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Brain } from "lucide-react";
 import { BarChart3, BookOpen, FlaskConical, Gavel, Grid2x2, Hand, Home, LayoutDashboard, Radio, Target, Trophy, Users, UserSearch } from "lucide-react";
 
 const TABS = [
@@ -14,6 +15,7 @@ const TABS = [
   { id: "auction", label: "IPL Auction", icon: Gavel, group: "The pavilion" },
   { id: "guess", label: "Guess the Player", icon: UserSearch, group: "The pavilion" },
   { id: "fours", label: "Cricket Fours", icon: Grid2x2, group: "The pavilion" },
+  { id: "akinator", label: "Cricket Akinator", icon: Brain, group: "The pavilion" },
   { id: "chase", label: "Chase Challenge", icon: Target, group: "The pavilion" },
 ];
 const GROUPS = ["Match centre", "Intelligence", "The pavilion"];

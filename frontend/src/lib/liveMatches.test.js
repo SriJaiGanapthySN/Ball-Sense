@@ -4,6 +4,14 @@ import { dayLabel, filterMatches, formatMatchDate, matchDay, matchState, mergeMa
 
 const at = (day, hour = 12) => new Date(2026, 11, day, hour).toISOString();
 
+test("a late commentary or panel response cannot roll back live overs", () => {
+  const match = { league_id: "9", id: "1", state: "live", score: [{ o: 17.3 }] };
+  const feed = { fetched_at: at(26), matches: [match] };
+  const detail = { fetched_at: at(26, 13), match: { ...match, score: [{ o: 16.1 }] } };
+  assert.equal(mergeMatchUpdate(feed, detail), feed);
+  assert.equal(mergeMatchUpdate({ ...detail, matches: [detail.match] }, { ...feed, match }).matches[0].score[0].o, 17.3);
+});
+
 test("a delivery updates only the selected fixture and its ticker scores without losing list metadata", () => {
   const match = { league_id: "9", id: "1", state: "live", series: "Cup", score: [{ r: 30 }], team_info: [
     { name: "A", abbreviation: "AAA", score: "30/1" }, { name: "B" },

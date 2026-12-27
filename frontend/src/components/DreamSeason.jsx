@@ -401,7 +401,7 @@ export function Squad({ model, result }) {
 }
 
 /** A simulated season: reveal controls, live table, results, bracket, awards, records and the user's player lines. */
-export function Results({ model, result, onOpen, restored = false, onNew }) {
+export function Results({ model, result, onOpen, restored = false, onNew, children }) {
   const idPrefix = useId();
   const total = result.matches.length;
   const [shown, setShown] = useState(restored ? total : 0);
@@ -449,6 +449,7 @@ export function Results({ model, result, onOpen, restored = false, onNew }) {
         <span className="dr-sub" aria-live="polite">{status}</span>
       </div>
       {done && <Banner model={model} result={result} onNew={onNew} />}
+      {done && children}
       <div className="dr-tabs" role="tablist" aria-label="Season views" onKeyDown={onTabKey}>
         {TABS.map(([id, label]) => (
           <button key={id} id={`${idPrefix}-tab-${id}`} type="button" role="tab" className="dr-tab" aria-selected={tab === id} aria-controls={`${idPrefix}-panel`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>

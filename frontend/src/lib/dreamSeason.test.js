@@ -9,6 +9,21 @@ import { IPL } from "./iplGame.js";
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const gamesPerTeam = (rounds, n) => Array.from({ length: n }, (_, team) => rounds.flat().filter(([a, b]) => a === team || b === team).length);
 
+test("every historical auction pool supplies ten playable XIs", () => {
+  const model = loadFixture("ipl");
+  for (const [key, { type, pool }] of Object.entries(IPL.auctions)) {
+    const year = Number(key);
+    const domestic = Object.groupBy(Object.keys(pool).filter((pid) => pool[pid].country === "India"), (pid) => pool[pid].slot);
+    const squads = {}, captains = {};
+    for (const team of model.season(year).teams) {
+      captains[team] = domestic.WK.pop();
+      squads[team] = Object.fromEntries([captains[team], ...domestic.BAT.splice(0, 5), ...domestic.BOWL.splice(0, 5)].map((pid) => [pid, 1]));
+    }
+    const league = buildLeague(model, year, null, { year, mode: type, seat: "mi", squads, captains });
+    assert.equal(league.teams.length, 10);
+  }
+});
+
 test("auction owners see the same 74 matches, using only the ten purchased XIs and their captains", () => {
   const model = loadFixture("ipl");
   const domestic = Object.groupBy(Object.keys(IPL.players).filter((pid) => IPL.players[pid].country === "India"), (pid) => IPL.players[pid].slot);

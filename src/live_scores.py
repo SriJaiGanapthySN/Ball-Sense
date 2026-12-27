@@ -1,6 +1,6 @@
 """Live cricket scores from ESPN's public cricket API (the feed behind ESPNcricinfo).
 
-Only IPL, BBL and SA20 fixtures are retained from the provider's multi-competition score panel.
+International fixtures, IPL, BBL and SA20 are retained from the multi-competition score panel.
 Responses are normalised into the app's match shape and cached briefly so many users share
 one upstream request.
 """
@@ -292,7 +292,11 @@ def _scorepanel(date: str | None) -> list[dict]:
         series = _series_name(league)
         if series:
             league = {**league, "name": series}
-            matches.extend(normalize_match(event, league) for event in group.get("events") or [] if isinstance(event, dict))
+        for event in group.get("events") or []:
+            if isinstance(event, dict):
+                match = normalize_match(event, league)
+                if series or match["international"]:
+                    matches.append(match)
     return matches
 
 
@@ -311,7 +315,7 @@ def get_current_matches_feed() -> dict:
     def _fetch():
         today = datetime.now(timezone.utc).date()
         offsets = sorted(range(-DAYS_BACK, DAYS_AHEAD + 1), key=lambda offset: (abs(offset), -offset))
-        jobs = [lambda: _cached(("day", "current"), FEED_TTL, lambda: _scorepanel(None))]
+        jobs = [lambda: _cached(("day", "current"), _LIVE_DETAIL_TTL, lambda: _scorepanel(None))]
         jobs += [lambda offset=offset: _day_matches(offset, today) for offset in offsets]
         with ThreadPoolExecutor(max_workers=8) as pool:
             futures = [pool.submit(job) for job in jobs]
@@ -329,11 +333,12 @@ def get_current_matches_feed() -> dict:
                 if match["id"] and match["id"] not in seen:
                     seen.add(match["id"])
                     matches.append(match)
+        live = any(match["state"] == "live" for match in matches)
         return {"matches": matches, "fetched_at": datetime.now(timezone.utc).isoformat(), "source": SOURCE,
-                "refresh_after_seconds": FEED_TTL, "partial": bool(errors),
+            "refresh_after_seconds": LIVE_REFRESH_SECONDS if live else FEED_TTL, "partial": bool(errors),
                 "window": {"from": (today - timedelta(days=DAYS_BACK)).isoformat(), "to": (today + timedelta(days=DAYS_AHEAD)).isoformat()}}
 
-    return _cached(("feed",), FEED_TTL, _fetch)
+    return _cached(("feed",), lambda feed: feed["refresh_after_seconds"], _fetch)
 
 
 def _batting_row(row: dict) -> dict:

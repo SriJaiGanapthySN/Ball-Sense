@@ -15,6 +15,48 @@ def action(state, event, **values):
 
 
 class AuctionTests(unittest.TestCase):
+    def test_scratch_prices_and_shared_retention(self):
+        room = self.make_room(2)
+        self.assertEqual(set(room.purse.values()), {130})
+        for team in room.players:
+            self.send(room, team, 'AUTO')
+        prices = [sale['price'] for sale in room.history if sale['team']]
+        self.assertGreater(sum(price < 10 for price in prices), len(prices) // 2)
+        for team in room.players:
+            self.send(room, team, 'CAPTAIN', pid=next(iter(room.squads[team])))
+        host, guest = room.players
+        pid, salary = next(iter(room.squads[host].items()))
+        with self.assertRaises(MatchError):
+            self.send(room, guest, 'RETAIN', prices={pid: salary})
+        with self.assertRaises(MatchError):
+            self.send(room, host, 'RETAIN', prices={pid: salary + 1})
+        self.send(room, host, 'RETAIN', prices={pid: salary})
+        self.assertEqual(room.phase, 'season')
+        self.send(room, guest, 'RETAIN', prices={})
+        self.assertEqual(room.phase, 'bidding')
+        self.assertEqual(room.squads[host], {pid: salary})
+        self.assertNotIn(pid, [room.lot, *room.queue])
+
+    def test_career(self):
+        room = AuctionRoom('ABC234', 'Host', 'mi', solo=True, now=100)
+        room.select_year(2024)
+        room.connect('mi', True, 100)
+        for year, kind, budget in [(2024, 'mini', 100), (2025, 'mega', 120), (2026, 'mini', 125), (2027, 'mini', 130), (2028, 'mega', 130)]:
+            self.assertEqual(room.retention_rules()['type'], kind)
+            pid, salary = next(iter(room.squads['mi'].items()))
+            with self.assertRaises(MatchError):
+                self.send(room, 'mi', 'RETAIN', prices={pid: budget})
+            price = salary if kind == 'mini' else 15
+            self.send(room, 'mi', 'RETAIN', prices={pid: price})
+            self.assertEqual(room.year, year)
+            self.send(room, 'mi', 'AUTO')
+            self.assertEqual(room.squads['mi'][pid], price)
+            self.send(room, 'mi', 'CAPTAIN', pid=pid)
+            self.assertEqual(room.phase, 'season')
+            self.assertEqual(len(set().union(*room.squads.values())), 110)
+            for team, squad in room.squads.items():
+                self.assertEqual(room.purse[team] + sum(squad.values()), budget)
+
     def send(self, room, team, event, **values):
         room.action(team, action(room.snapshot(team), event, **values), room.updated_at)
 

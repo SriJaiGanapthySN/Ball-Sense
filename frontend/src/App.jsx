@@ -19,6 +19,7 @@ const DreamTab = lazy(() => import("./components/DreamTab.jsx"));
 const IplAuctionTab = lazy(() => import("./components/IplAuctionTab.jsx"));
 const GuessPlayerTab = lazy(() => import("./components/GuessPlayerTab.jsx"));
 const FoursTab = lazy(() => import("./components/FoursTab.jsx"));
+const AkinatorTab = lazy(() => import("./components/AkinatorTab.jsx"));
 const ChaseTab = lazy(() => import("./components/ChaseTab.jsx"));
 
 const PAGES = {
@@ -34,6 +35,7 @@ const PAGES = {
   auction: { title: "IPL Auction", category: "The Pavilion" },
   guess: { title: "Guess the Player", category: "The Pavilion" },
   fours: { title: "Cricket Fours", category: "The Pavilion" },
+  akinator: { title: "Cricket Akinator", category: "The Pavilion" },
   chase: { title: "Chase Challenge", category: "The Pavilion" },
 };
 
@@ -98,6 +100,7 @@ export default function App() {
               {tab === "dashboard" && <DashboardTab />}
               {tab === "guess" && <GuessPlayerTab />}
               {tab === "fours" && <FoursTab />}
+              {tab === "akinator" && <AkinatorTab />}
             </div>
           ) : null}
           <div key="handcricket" className="content" hidden={tab !== "handcricket"}>{openedGames.includes("handcricket") && <HandCricketTab active={tab === "handcricket"} />}</div>

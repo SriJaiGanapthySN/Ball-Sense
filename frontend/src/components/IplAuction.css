@@ -1,3 +1,6 @@
+.au-contracts { padding: 16px 0; border-block: 1px solid var(--border); }
+.au-contracts input[type="number"] { width: 5rem; }
+.au-contracts input[type="checkbox"] { width: auto; accent-color: var(--accent); }
 .au-page { font-variant-numeric: tabular-nums; }
 .au-page p { margin: 0; line-height: 1.55; font-size: 14px; }
 .au-page h2 { margin: 0; font: 700 clamp(26px, 3.2vw, 42px)/1.06 var(--font-display); }

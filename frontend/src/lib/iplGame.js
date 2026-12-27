@@ -4,6 +4,10 @@ import { teamColor } from "./dreamTeams.js";
 import { changesStrike } from "./cricketPresentation.js";
 
 export const IPL = catalog;
+export function auctionPlayer(room, pid) {
+  if (!room.mode || room.mode === "scratch") return IPL.players[pid];
+  return room.carry?.[pid] ?? IPL.auctions[Math.min(room.year, IPL.year)].pool[pid];
+}
 export const arenaPlayers = { ...rosters.players, ...IPL.players };
 export const arenaTeams = Object.fromEntries(Object.entries({ ...IPL.teams, ...rosters.teams }).map(([id, team]) => {
   const league = team.league || "ipl";

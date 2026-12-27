@@ -85,6 +85,17 @@ class FeedTests(unittest.TestCase):
 
     PAGES = client.DAYS_BACK + client.DAYS_AHEAD + 2  # every day in the window plus the current panel
 
+    def test_internationals_refresh_without_refetching_every_day(self):
+        panel = {"scores": [{"leagues": [{"name": "Australia in India"}], "events": [CHASE]}]}
+        with patch.object(client, '_get', return_value=panel) as fetch, patch.object(client.time, 'monotonic') as clock:
+            clock.return_value = 0
+            feed = client.get_current_matches_feed()
+            self.assertTrue(feed['matches'][0]['international'])
+            self.assertEqual(feed['refresh_after_seconds'], 3)
+            clock.return_value = 4
+            client.get_current_matches_feed()
+            self.assertEqual(fetch.call_count, self.PAGES + 1)
+
     def test_only_the_three_leagues_reach_the_fixture_list(self):
         groups = [
             {"name": "TATA Indian Premier League 2026"}, {"abbreviation": "BBL"}, {"name": "Betway SA20 2025/26"},

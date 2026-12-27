@@ -92,6 +92,7 @@ class JoinAuction(JoinRoom):
 
 class CreateAuction(JoinAuction):
     solo: bool = Field(default=False, strict=True)
+    year: int | None = Field(default=None, strict=True)
 
 
 def allow_attempt(address):
@@ -140,6 +141,8 @@ def open_room(payload: CreateRoom | CreateAuction, request: Request):
     try:
         if isinstance(payload, CreateAuction):
             room = AuctionRoom(code, payload.name, payload.team, payload.solo)
+            if payload.year is not None:
+                room.select_year(payload.year)
             seat = payload.team
         else:
             room = Room(code, payload.name, payload.overs, payload.wicketLimit,

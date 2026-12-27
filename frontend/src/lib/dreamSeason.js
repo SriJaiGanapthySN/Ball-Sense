@@ -4,7 +4,7 @@ import {
   calibrateEnv, enginePlayer, makeEnv, makeRng, oversText, playMatch, prepareTeam, realTargets,
 } from "./dreamMatch.js";
 import { orderXI, rulesFor, usualXI, validateXI } from "./dreamRules.js";
-import { IPL } from "./iplGame.js";
+import { IPL, auctionPlayer } from "./iplGame.js";
 
 export const USER = "user";
 const envs = new WeakMap();
@@ -34,12 +34,12 @@ export function seasonEnv(model, year) {
 
 function auctionLineups(model, year, auction) {
   const keys = model.season(year).teams;
-  if (model.id !== "ipl" || year !== IPL.year || !keys.includes(auction.seat)) throw new Error("This auction requires the current IPL data.");
+  if (model.id !== "ipl" || !IPL.auctions[year] || !keys.includes(auction.seat)) throw new Error("This auction requires a supported IPL season.");
   const taken = new Set();
   const lineups = {};
   for (const key of keys) {
     const cards = Object.keys(auction.squads[key] || {}).map((pid) => {
-      const entry = IPL.players[pid];
+      const entry = auctionPlayer(auction, pid);
       const card = entry?.slot && model.card(`${pid}:${entry.year}`);
       if (!card || taken.has(pid)) throw new Error("An auction player is missing or already belongs to another franchise.");
       taken.add(pid);

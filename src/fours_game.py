@@ -4,6 +4,7 @@ Make four groups of four from 16 players (common names only, 12 Test nations). F
 Every puzzle is checked so no player in one group accidentally satisfies another group's rule.
 """
 from datetime import date
+import json
 from functools import lru_cache
 from hashlib import sha256
 import random
@@ -12,6 +13,20 @@ from . import daily_game
 
 MAX_MISSES = 4
 FIRST_PUZZLE = date(2026, 1, 1)
+TEST_NATIONS = {"India", "Australia", "England", "New Zealand", "South Africa", "Pakistan",
+                "Sri Lanka", "West Indies", "Bangladesh", "Zimbabwe", "Afghanistan", "Ireland"}
+FINAL_2024 = {"Rohit Sharma", "Virat Kohli", "Rishabh Pant", "Suryakumar Yadav", "Axar Patel", "Shivam Dube",
+              "Hardik Pandya", "Ravindra Jadeja", "Arshdeep Singh", "Kuldeep Yadav", "Jasprit Bumrah"}
+
+
+@lru_cache(maxsize=1)
+def game_players():
+    clubs = set()
+    for filename in ("ipl_game.json", "league_rosters.json"):
+        teams = json.loads(daily_game.DATA.with_name(filename).read_text(encoding="utf8"))["teams"]
+        clubs.update(team["name"] for team in teams.values() if team.get("league", "ipl") in {"ipl", "bbl", "sa20"})
+    return [{**player, "clubs": [club for club in player.get("clubs") or [] if club in clubs]}
+            for player in daily_game._players().values() if player["country"] in TEST_NATIONS]
 
 
 class FoursError(ValueError):
@@ -20,9 +35,10 @@ class FoursError(ValueError):
 
 def _categories() -> list[dict]:
     """Candidate categories with predicates over guess_players.json entries."""
-    players = list(daily_game._players().values())
+    players = game_players()
     # Prefer recognizable regulars first, then all Test-nation players.
-    cats: list[dict] = []
+    cats = [{"key": "achievement:2024", "title": "India's 2024 T20 World Cup final XI", "tier": 2,
+             "match": lambda player: player["country"] == "India" and player["name"] in FINAL_2024}]
 
     # 1. Clubs / Franchises with >= 6 players in the dataset
     club_counts: dict[str, int] = {}

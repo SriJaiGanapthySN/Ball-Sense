@@ -42,7 +42,9 @@ export default function FoursTab() {
     try { window.localStorage.setItem(FOURS_STORAGE_KEY, JSON.stringify(record)); } catch { /* ignore */ }
   }, [record]);
 
-  const game = puzzle ? record.games[puzzle.day] : null;
+  const saved = puzzle ? record.games[puzzle.day] : null;
+  const game = saved?.finished || saved?.solvedGroups?.every((group) =>
+    group.players.every((player) => puzzle.players.some(({ id }) => id === player.id))) ? saved : null;
   const solvedGroups = useMemo(() => game?.solvedGroups || [], [game]);
   const misses = game?.misses || 0;
   const finished = Boolean(game?.finished);
