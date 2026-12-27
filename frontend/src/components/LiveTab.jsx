@@ -1,5 +1,5 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, Film, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
+import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, Film, FlaskConical, Loader2, MapPin, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
 import TeamBadge from "./TeamBadge.jsx";
 import { getMatchDetail } from "../api.js";
 const MatchInsights = lazy(() => import('./MatchInsights.jsx'));
@@ -12,13 +12,10 @@ const STATE_LABELS = { live: "Live", upcoming: "Upcoming", finished: "Result", u
 export function FeedStatus({ live }) {
   if (live.loading && !live.feed) return <span className="feed-status"><Loader2 size={13} className="spin" />Connecting to the live feed</span>;
   if (!live.feed) return <span className="feed-status">Live feed / No data yet</span>;
-  const fetchedAt = new Date(live.feed.fetched_at);
   return (
     <span className={`feed-status ${live.isStale || live.error ? "stale" : ""}`}>
       <span className="connection-dot connected" />
-      {live.feed.source || "Live feed"} / {live.isStale || live.error ? "Last received" : "Updated"}{" "}
-      {!Number.isNaN(fetchedAt.getTime()) ? fetchedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "time unavailable"}
-      {live.isStale && " / Stale"}
+      {live.feed.source || "Live feed"}{(live.isStale || live.error) && " / Scores may be delayed"}
     </span>
   );
 }
@@ -27,8 +24,19 @@ function teamLogo(match, team) {
   return match.team_info?.find((info) => info.name === team)?.logo || null;
 }
 
+function FixtureScore({ entry, label }) {
+  return <div className="fixture-score">
+    {label && <span>{label}</span>}
+    <strong>{entry.r ?? "-"}<small>/{entry.w ?? "-"}</small></strong>
+    <em>{[entry.o != null && `${entry.o} ov`, entry.target && `Target ${entry.target}`].filter(Boolean).join(' · ')}</em>
+  </div>;
+}
+
 export function MatchCard({ match, compact = false, onSimulate, onOpen }) {
   const state = matchState(match);
+  const teams = match.teams || [];
+  const scores = match.score || [];
+  const inline = scores.every(entry => teams.some(team => entry.inning?.startsWith(`${team} Inning `)));
   const subtitle = [match.description, match.series].filter(Boolean).join(" / ");
   const openable = !compact && onOpen && match.league_id && match.id;
   const open = () => openable && onOpen(match);
@@ -44,28 +52,28 @@ export function MatchCard({ match, compact = false, onSimulate, onOpen }) {
       </div>
       <h3 className="fixture-name">{subtitle || match.name}</h3>
       <div className="fixture-teams">
-        {(match.teams || []).map((team, index) => (
+        {teams.map((team, index) => {
+          const innings = inline ? scores.filter(entry => entry.inning.startsWith(`${team} Inning `)) : [];
+          return (
           <div className={`fixture-team ${match.team_info?.[index]?.winner ? "winner" : ""}`} key={`${team}-${index}`}>
             <TeamBadge name={team} logo={teamLogo(match, team)} size={28} showLabel={false} />
-            <strong>{team}</strong>
-            {match.team_info?.[index]?.winner && <Trophy size={13} className="fixture-winner" aria-label="Winner" />}
+            <strong>{team} {match.team_info?.[index]?.winner && <Trophy size={13} className="fixture-winner" aria-label="Winner" />}</strong>
+            {!!innings.length && <div className="team-innings">
+              {innings.map((entry, number) => <FixtureScore key={entry.inning} entry={entry} label={innings.length > 1 ? `Inn ${number + 1}` : null} />)}
+            </div>}
           </div>
-        ))}
+          );
+        })}
       </div>
-      {match.score?.length > 0 && (
+      {!inline && (
         <div className="fixture-scores">
-          {match.score.map((entry, index) => (
-            <div className="fixture-score" key={`${entry.inning}-${index}`}>
-              <span>{entry.inning || `Innings ${index + 1}`}</span>
-              <strong>{entry.r ?? "-"}<small>/{entry.w ?? "-"}</small><em>{entry.o != null ? `${entry.o} ov` : ""}{entry.target ? ` / target ${entry.target}` : ""}</em></strong>
-            </div>
-          ))}
+          {scores.map((entry, index) => <FixtureScore key={index} entry={entry} label={entry.inning || `Innings ${index + 1}`} />)}
         </div>
       )}
       <p className={`fixture-result ${state === "finished" ? "result" : ""}`}><Activity size={13} />{match.status || "Match updates pending"}</p>
       <div className="fixture-details">
         <span><MapPin size={13} />{match.venue || "Venue to be confirmed"}</span>
-        <span><Calendar size={13} />{formatMatchDate(match)}</span>
+        {state !== 'live' && <span><Calendar size={13} />{state === 'finished' ? dayLabel(matchDay(match)) : formatMatchDate(match)}</span>}
         {!compact && match.toss_winner && <span><Coins size={13} />{match.toss_winner}{match.toss_choice ? ` chose to ${match.toss_choice}` : " won the toss"}</span>}
       </div>
       {!compact && match.prediction && (
@@ -77,7 +85,7 @@ export function MatchCard({ match, compact = false, onSimulate, onOpen }) {
       )}
       {!compact && (
         <div className="fixture-actions">
-          {openable && <span className="text-button" aria-hidden="true"><ClipboardList size={14} />{state === "upcoming" ? "Match details" : "Scorecard & awards"}<ArrowUpRight size={14} /></span>}
+          {openable && <span className="text-button" aria-hidden="true"><ClipboardList size={14} />{state === "upcoming" ? "Match details" : "Scorecard"}<ArrowUpRight size={14} /></span>}
           {onSimulate && scenarioFromMatch(match) && <button className="text-button" onClick={(event) => { event.stopPropagation(); onSimulate(match); }}><FlaskConical size={14} />What if?<ArrowUpRight size={14} /></button>}
         </div>
       )}
@@ -231,7 +239,6 @@ function BallByBall({ balls, live }) {
               <div className={`comm-ball ${badge.cls}`}>
                 <div className="comm-over">
                   <strong>{ball.over}</strong>
-                  {ball.timestamp > 0 && <small>{new Date(ball.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>}
                   <span className={`comm-badge ${badge.cls}`}>{badge.label}</span>
                 </div>
                 <div className="comm-body">
@@ -360,7 +367,6 @@ export function MatchDetail({ match, onClose, onUpdate }) {
   const current = detail?.match || match;
   const live = matchState(current) === "live";
   const view = selectedView ?? (live ? "balls" : "scorecard");
-  const updated = detail?.fetched_at && new Date(detail.fetched_at);
 
   useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();
@@ -380,10 +386,6 @@ export function MatchDetail({ match, onClose, onUpdate }) {
         <WhereToWatch info={detail?.where_to_watch} />
         {current.toss_winner && <p className="match-detail-meta"><Coins size={13} />{current.toss_winner} won the toss and chose to {current.toss_choice}</p>}
         {detail?.notes?.length > 0 && <ul className="match-detail-notes">{detail.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
-        {live && detail && <div className="feed-status">
-          <Radio size={14} />Checking every {detail.refresh_after_seconds || LIVE_REFRESH_SECONDS}s
-          {updated && ` / Last received ${updated.toLocaleTimeString()}`}
-        </div>}
         {detail?.commentary_delayed && view === "balls" && <div className="hint-banner" role="status">Commentary is delayed.{detail.balls.length > 0 && " Showing the last available deliveries."}</div>}
         {error && <div className="error-banner" role="alert">
           {error} <button type="button" className="text-button" onClick={() => setRefreshToken((value) => value + 1)}>Try again</button>
@@ -473,7 +475,7 @@ export default function LiveTab({ live, onOpenMatch, onSimulate }) {
       <div className="section-toolbar">
         <FeedStatus live={live} />
         <div className="toolbar-actions">
-          <label className="switch-label"><input type="checkbox" checked={live.autoRefresh} onChange={(event) => live.setAutoRefresh(event.target.checked)} />Scores / {live.feed?.refresh_after_seconds || 60}s</label>
+          <label className="switch-label"><input type="checkbox" checked={live.autoRefresh} onChange={(event) => live.setAutoRefresh(event.target.checked)} />Auto-refresh</label>
           <button className="square-button" title="Refresh matches" aria-label="Refresh matches" onClick={live.refresh} disabled={live.loading}>{live.loading ? <Loader2 size={17} className="spin" /> : <RefreshCw size={17} />}</button>
         </div>
       </div>
