@@ -1,8 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dayLabel, filterMatches, formatMatchDate, matchDay, matchState, mergeMatchUpdate, orderMatches, sectionMatches } from "./liveMatches.js";
+import { readableTextColor } from "../components/jerseyColors.js";
 
 const at = (day, hour = 12) => new Date(2026, 11, day, hour).toISOString();
+
+test("team names stay readable on light and dark kit colours", () => {
+  assert.equal(readableTextColor("#b7c0c8"), "#141a17"); // New Zealand's light grey: dark text
+  assert.equal(readableTextColor("#f3f702"), "#141a17");
+  assert.equal(readableTextColor("#1c6bc7"), "#ffffff");
+});
 
 test("a late commentary or panel response cannot roll back live overs", () => {
   const match = { league_id: "9", id: "1", state: "live", score: [{ o: 17.3 }] };

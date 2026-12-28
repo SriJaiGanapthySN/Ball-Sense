@@ -1,14 +1,13 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, Film, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
 import TeamBadge from "./TeamBadge.jsx";
-import { getMatchDetail } from "../api.js";
+import { MatchHero, ScoreBoard, STATE_LABELS } from "./MatchBoard.jsx";
+import { getMatchDetail, getMatchPreview } from "../api.js";
 const MatchInsights = lazy(() => import('./MatchInsights.jsx'));
 const MatchPreview = lazy(() => import('./MatchPreview.jsx'));
 import { countBy, dayLabel, filterMatches, formatLabel, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "../lib/liveMatches.js";
 import { scenarioFromMatch } from "../lib/chaseScenario.js";
 import leagues from "../../../data/leagues.json" with { type: "json" };
-
-const STATE_LABELS = { live: "Live", upcoming: "Upcoming", finished: "Result", unknown: "Status pending" };
 
 export function FeedStatus({ live }) {
   if (live.loading && !live.feed) return <span className="feed-status"><Loader2 size={13} className="spin" />Connecting to the live feed</span>;
@@ -33,17 +32,17 @@ function FixtureScore({ entry, label }) {
   </div>;
 }
 
-export function MatchCard({ match, compact = false, onSimulate, onOpen }) {
+export function MatchCard({ match, onSimulate, onOpen }) {
   const state = matchState(match);
   const teams = match.teams || [];
   const scores = match.score || [];
   const inline = scores.every(entry => teams.some(team => entry.inning?.startsWith(`${team} Inning `)));
   const subtitle = [match.description, match.series].filter(Boolean).join(" / ");
-  const openable = !compact && onOpen && match.league_id && match.id;
+  const openable = onOpen && match.league_id && match.id;
   const open = () => openable && onOpen(match);
   return (
     <article
-      className={`fixture-card ${compact ? "compact" : ""} ${openable ? "openable" : ""}`}
+      className={`fixture-card ${openable ? "openable" : ""}`}
       onClick={open}
       {...(openable ? { role: "button", tabIndex: 0, "aria-label": `${match.name}: open scorecard`, onKeyDown: (event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); open(); } } } : {})}
     >
@@ -75,72 +74,20 @@ export function MatchCard({ match, compact = false, onSimulate, onOpen }) {
       <div className="fixture-details">
         <span><MapPin size={13} />{match.venue || "Venue to be confirmed"}</span>
         {state !== 'live' && <span><Calendar size={13} />{state === 'finished' ? dayLabel(matchDay(match)) : formatMatchDate(match)}</span>}
-        {!compact && match.toss_winner && <span><Coins size={13} />{match.toss_winner}{match.toss_choice ? ` chose to ${match.toss_choice}` : " won the toss"}</span>}
+        {match.toss_winner && <span><Coins size={13} />{match.toss_winner}{match.toss_choice ? ` chose to ${match.toss_choice}` : " won the toss"}</span>}
       </div>
-      {!compact && match.prediction && (
+      {match.prediction && (
         <div className="fixture-prediction">
           <span>Historical series estimate</span>
           <strong>{match.prediction.team} {(match.prediction.prob * 100).toFixed(1)}%</strong>
           <small>Pre-match baseline, not an in-play forecast.</small>
         </div>
       )}
-      {!compact && (
-        <div className="fixture-actions">
-          {openable && <span className="text-button" aria-hidden="true"><ClipboardList size={14} />{state === "upcoming" ? "Match details" : "Scorecard"}<ArrowUpRight size={14} /></span>}
-          {onSimulate && scenarioFromMatch(match) && <button className="text-button" onClick={(event) => { event.stopPropagation(); onSimulate(match); }}><FlaskConical size={14} />What if?<ArrowUpRight size={14} /></button>}
-        </div>
-      )}
+      <div className="fixture-actions">
+        {openable && <span className="text-button" aria-hidden="true"><ClipboardList size={14} />{state === "upcoming" ? "Match details" : "Scorecard"}<ArrowUpRight size={14} /></span>}
+        {onSimulate && scenarioFromMatch(match) && <button className="text-button" onClick={(event) => { event.stopPropagation(); onSimulate(match); }}><FlaskConical size={14} />What if?<ArrowUpRight size={14} /></button>}
+      </div>
     </article>
-  );
-}
-
-function Scorecard({ innings }) {
-  return (
-    <section className="scorecard-innings">
-      <h4>{innings.batting_team || `Innings ${innings.innings}`}{innings.total && <span>{innings.total}{innings.run_rate ? ` / RR ${innings.run_rate.toFixed(2)}` : ""}</span>}</h4>
-      {innings.target && <p className="scorecard-extras">Target {innings.target}</p>}
-      {innings.batting.length > 0 && (
-        <div className="scorecard-table-wrap">
-          <table className="scorecard-table">
-            <thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
-            <tbody>
-              {innings.batting.map((row) => (
-                <tr key={row.player} className={row.dismissal === "not out" ? "not-out" : ""}>
-                  <td><strong>{row.player}{row.dismissal === "not out" ? "*" : ""}</strong><small>{row.dismissal}</small></td>
-                  <td>{row.runs ?? "-"}</td><td>{row.balls ?? "-"}</td><td>{row.fours ?? "-"}</td><td>{row.sixes ?? "-"}</td>
-                  <td>{row.strike_rate ?? (row.balls ? ((row.runs / row.balls) * 100).toFixed(2) : "-")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {innings.extras && <p className="scorecard-extras">Extras {innings.extras}</p>}
-      {innings.did_not_bat?.length > 0 && <p className="scorecard-extras">Did not bat: {innings.did_not_bat.join(", ")}</p>}
-      {innings.fall_of_wickets?.length > 0 && (
-        <p className="scorecard-fow"><strong>Fall of wickets</strong>{innings.fall_of_wickets.map((fow) => `${fow.wicket}-${fow.runs}${fow.player ? ` (${fow.player}${fow.over != null ? `, ${fow.over} ov` : ""})` : ""}`).join(", ")}</p>
-      )}
-      {innings.bowling.length > 0 && (
-        <div className="scorecard-table-wrap">
-          <table className="scorecard-table">
-            <thead><tr><th>Bowler{innings.bowling_team ? ` (${innings.bowling_team})` : ""}</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th><th>0s</th></tr></thead>
-            <tbody>
-              {innings.bowling.map((row) => (
-                <tr key={row.player}>
-                  <td><strong>{row.player}</strong>{row.extras && <small>{row.extras}</small>}</td>
-                  <td>{row.overs ?? "-"}</td><td>{row.maidens ?? "-"}</td><td>{row.runs ?? "-"}</td><td>{row.wickets ?? "-"}</td><td>{row.economy ?? "-"}</td><td>{row.dots ?? "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {innings.partnerships.length > 0 && (
-        <ul className="scorecard-partnerships">
-          {innings.partnerships.map((row) => <li key={row.wicket}><span>{row.wicket} wkt</span><strong>{row.runs ?? "-"}</strong><small>{row.batters.filter(Boolean).join(" & ")}{row.overs != null ? ` / ${row.overs} ov` : ""}</small></li>)}
-        </ul>
-      )}
-    </section>
   );
 }
 
@@ -313,7 +260,9 @@ export function MatchDetail({ match, onClose, onUpdate }) {
   const [error, setError] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [selectedView, setView] = useState(null);
-  const [inningsTab, setInningsTab] = useState("all");
+  const [inningsTab, setInningsTab] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
+  const [preMatch, setPreMatch] = useState(null);
 
   useEffect(() => {
     let timer;
@@ -368,7 +317,28 @@ export function MatchDetail({ match, onClose, onUpdate }) {
   const current = detail?.match || match;
   const live = matchState(current) === "live";
   const previewable = current.match_type === "t20";
+  const limited = previewable || current.match_type === "odi";
   const view = selectedView ?? (live ? "balls" : previewable && matchState(current) === "upcoming" ? "preview" : "scorecard");
+
+  // The win-chance model and its reference table load only for limited-overs matches.
+  useEffect(() => {
+    if (!limited) return undefined;
+    let open = true;
+    import("../lib/liveAnalytics.js").then((module) => { if (open) setAnalytics(module); }, () => {});
+    return () => { open = false; };
+  }, [limited]);
+
+  useEffect(() => {
+    if (!previewable) return undefined;
+    const controller = new AbortController();
+    getMatchPreview(current.league_id, current.id, controller.signal).then((preview) => setPreMatch(preview.win), () => {});
+    return () => controller.abort();
+  }, [previewable, current.league_id, current.id]);
+
+  // The feed lists the newest delivery first.
+  const latest = live ? detail?.balls?.[0] : null;
+  const odds = analytics && latest ? analytics.analyseInnings([latest], current).chance : null;
+  const chance = odds && latest.team ? { team: latest.team, percent: odds.percent } : null;
 
   useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();
@@ -380,13 +350,20 @@ export function MatchDetail({ match, onClose, onUpdate }) {
     <div className="match-detail-backdrop" onClick={onClose}>
       <aside className="match-detail" role="dialog" aria-modal="true" aria-label={`${current.name} scorecard`} onClick={(event) => event.stopPropagation()}>
         <div className="match-detail-head">
-          <div><span className="eyebrow">{[formatLabel(current), current.description].filter(Boolean).join(" / ")}</span><h2>{current.name}</h2>{current.series && <p>{current.series}</p>}</div>
+          <div><span className="eyebrow">{[formatLabel(current), current.series].filter(Boolean).join(" / ")}</span><h2>{current.description || current.name}</h2></div>
           <button className="square-button" onClick={onClose} aria-label="Close scorecard" autoFocus><X size={17} /></button>
         </div>
+        <MatchHero match={current} chance={chance} preMatch={preMatch} />
+        <section className="lm-info" aria-label="Match status">
+          {(current.session || current.status) && <p className="lm-status">{[current.session, current.status].filter(Boolean).join(" · ")}</p>}
+          <p className="match-detail-meta">
+            <span><MapPin size={13} />{current.venue || "Venue to be confirmed"}</span>
+            <span><Calendar size={13} />{formatMatchDate(current)}</span>
+            {current.toss_winner && <span><Coins size={13} />{current.toss_winner} won the toss and chose to {current.toss_choice}</span>}
+          </p>
+        </section>
         {detail?.awards?.map((award) => <AwardBanner key={`${award.award}-${award.player}`} award={award} />)}
-        <MatchCard match={current} compact />
         <WhereToWatch info={detail?.where_to_watch} />
-        {current.toss_winner && <p className="match-detail-meta"><Coins size={13} />{current.toss_winner} won the toss and chose to {current.toss_choice}</p>}
         {detail?.notes?.length > 0 && <ul className="match-detail-notes">{detail.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
         {detail?.commentary_delayed && view === "balls" && <div className="hint-banner" role="status">Commentary is delayed.{detail.balls.length > 0 && " Showing the last available deliveries."}</div>}
         {error && <div className="error-banner" role="alert">
@@ -394,7 +371,7 @@ export function MatchDetail({ match, onClose, onUpdate }) {
         </div>}
         {!detail && !error && <div className="skeleton-block" role="status" aria-label="Loading scorecard" />}
         {detail && (
-          <div className="segmented-control innings-tabs" aria-label="Match view">
+          <div className="lm-tabs" role="group" aria-label="Match view">
             {previewable && <button className={view === "preview" ? "selected" : ""} aria-pressed={view === "preview"} onClick={() => setView("preview")}>Preview</button>}
             {(live || detail.balls?.length > 0) && (
               <button className={view === "balls" ? "selected" : ""} aria-pressed={view === "balls"} onClick={() => setView("balls")}>Ball-by-ball</button>
@@ -422,19 +399,8 @@ export function MatchDetail({ match, onClose, onUpdate }) {
             <BallByBall balls={detail.balls} live={live} />
             {detail.balls.length >= 60 && <button className="btn btn-secondary" onClick={() => setView('history')}>Load full commentary</button>}
           </>
-        ) : (
-          <>
-            {detail?.scorecard.length > 1 && (
-              <div className="segmented-control innings-tabs" aria-label="Innings">
-                {[["all", "All innings"], ...detail.scorecard.map((innings) => [String(innings.innings), `${innings.batting_team || "Innings"} ${detail.scorecard.filter((other) => other.batting_team === innings.batting_team).length > 1 ? `(${detail.scorecard.filter((other) => other.batting_team === innings.batting_team).indexOf(innings) + 1})` : ""}`.trim()])].map(([value, label]) => (
-                  <button key={value} className={inningsTab === value ? "selected" : ""} aria-pressed={inningsTab === value} onClick={() => setInningsTab(value)}>{label}</button>
-                ))}
-              </div>
-            )}
-            {detail && (detail.scorecard.length
-              ? detail.scorecard.filter((innings) => inningsTab === "all" || String(innings.innings) === inningsTab).map((innings) => <Scorecard key={innings.innings} innings={innings} />)
-              : <p className="muted">{matchState(current) === "upcoming" ? "The scorecard appears once the match starts." : "No scorecard published for this match yet."}</p>)}
-          </>
+        ) : detail && (
+          <ScoreBoard match={current} scorecard={detail.scorecard} selected={inningsTab} onSelect={setInningsTab} />
         )}
         {detail?.officials?.length > 0 && <p className="data-footnote">Officials: {detail.officials.join(", ")}</p>}
         <p className="data-footnote">Source: {detail?.source || "ESPNcricinfo"}. {live ? "Updates depend on when the live feed publishes each ball." : "Full scorecard."}</p>

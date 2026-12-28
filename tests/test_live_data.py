@@ -79,6 +79,18 @@ class NormalisationTests(unittest.TestCase):
         event = _event([_competitor("India", 1), _competitor("Australia", 2)], state="in", summary="Starts at 19:30 local time")
         self.assertEqual(client.normalize_match(event)["state"], "upcoming")
 
+    def test_team_colours_hosts_and_the_session_break(self):
+        event = _event([_competitor("Australia", 1), _competitor("New Zealand", 2)], summary="New Zealand lead by 118 runs")
+        home, away = event["competitions"][0]["competitors"]
+        home.update(homeAway="home")
+        home["team"]["color"], away["team"]["color"] = "F3F702", "not a colour"
+        event["competitions"][0]["status"].update(session="Day 3", type={"state": "in", "description": "Stumps"})
+        match = client.normalize_match(event)
+        self.assertEqual([(team["color"], team["home"]) for team in match["team_info"]], [("#f3f702", True), (None, False)])
+        self.assertEqual(match["session"], "Stumps, Day 3")
+        event["competitions"][0]["status"]["type"]["description"] = "In Progress"
+        self.assertEqual(client.normalize_match(event)["session"], "Day 3")
+
     def test_score_text_fallback_handles_test_innings(self):
         event = _event([_competitor("England", 1, "245 & 120/3 (31 ov)"), _competitor("India", 2, "300")],
                        eventType="TEST", card="Test")

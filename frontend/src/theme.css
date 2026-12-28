@@ -50,7 +50,7 @@ body::before {
 
 /* Headlines in Fraunces, sentence case. Prefixed with .app-shell to outrank the base heading font. */
 .app-shell .workspace-header h1, .app-shell .section-title, .app-shell .fixture-section-title, .app-shell .match-detail-head h2,
-.app-shell .scorecard-innings h4, .app-shell .award-banner strong, .app-shell .record-card h3, .app-shell .how-card h3,
+.app-shell .award-banner strong, .app-shell .record-card h3, .app-shell .how-card h3,
 .app-shell .empty-state h4, .app-shell .home-heading, .app-shell .home-lead h2, .app-shell .bento-tile h3 {
   font-family: var(--font-serif);
   font-weight: 600;
@@ -218,8 +218,6 @@ body::before {
 .app-shell .match-detail-head h2 { font-size: 36px; line-height: 1.05; }
 .award-banner { border-color: rgba(var(--accent-rgb), .5); background: linear-gradient(120deg, rgba(var(--accent-rgb), .18), rgba(var(--accent-rgb), .02)); }
 .app-shell .award-banner strong { font-size: 26px; }
-.app-shell .scorecard-innings h4 { font-size: 24px; }
-.scorecard-innings h4 span { color: var(--accent); }
 
 /* ---------- Score ticker ---------- */
 .workspace-main { min-width: 0; }

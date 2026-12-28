@@ -1,0 +1,62 @@
+/* Live match board: a team-coloured split header, then a dark scorecard board. */
+.lm-hero { position: relative; display: grid; grid-template-columns: var(--split, 50%) 1fr; min-height: 210px; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-2); transition: grid-template-columns .6s ease; }
+.lm-side { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 18px 20px 16px; container-type: inline-size; }
+.lm-side + .lm-side { align-items: flex-end; text-align: right; }
+.lm-team { font-family: var(--font-display); font-weight: 900; font-size: min(46px, 15cqi); line-height: .9; text-transform: uppercase; overflow-wrap: anywhere; }
+.lm-role { font-weight: 700; font-size: 13px; opacity: .85; }
+.lm-score { margin-top: auto; padding: 14px 0 14px; font-family: var(--font-display); font-weight: 900; font-size: min(86px, 30cqi); line-height: .9; font-variant-numeric: tabular-nums; }
+.lm-score small { display: block; margin-bottom: 4px; font-size: .32em; font-weight: 800; opacity: .8; }
+.lm-overs { min-height: 1.2em; font-family: var(--font-display); font-weight: 800; font-size: 18px; text-transform: uppercase; opacity: .78; }
+.lm-call { min-height: 1.6em; margin-top: 6px; font-family: var(--font-display); font-weight: 800; font-size: 17px; text-transform: uppercase; letter-spacing: .02em; }
+.lm-call b { font-size: 1.5em; }
+.lm-pre { min-height: 1.4em; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; opacity: .78; }
+.lm-v { position: absolute; top: 50%; left: var(--split, 50%); width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; transform: translate(-50%, -50%); background: #071209; color: var(--text); font-family: var(--font-display); font-weight: 900; font-size: 22px; box-shadow: 0 0 0 3px rgba(0, 0, 0, .25); transition: left .6s ease; }
+
+.lm-info { display: grid; gap: 6px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); }
+.lm-status { margin: 0; color: var(--accent); font-family: var(--font-display); font-weight: 800; font-size: 20px; letter-spacing: .01em; }
+.lm-info .match-detail-meta { flex-wrap: wrap; gap: 6px 14px; }
+.lm-info .match-detail-meta span { display: inline-flex; align-items: center; gap: 6px; }
+
+.lm-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: #061009; }
+.lm-tabs button { min-height: 46px; padding: 8px 6px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--muted); font-family: var(--font-display); font-weight: 800; font-size: 17px; text-transform: uppercase; letter-spacing: .02em; cursor: pointer; transition: background .15s, color .15s; }
+.lm-tabs button:hover { color: var(--text); background: #18301f; }
+.lm-tabs button.selected { background: var(--accent); color: var(--accent-ink); }
+
+.lm-board { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: #08140d; }
+.lm-board-head { display: flex; align-items: center; gap: 14px; }
+.lm-board-head h3 { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: 28px; text-transform: uppercase; }
+.lm-state { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-display); font-weight: 800; font-size: 15px; text-transform: uppercase; color: var(--muted); }
+.lm-state.live { color: var(--text); }
+.lm-state .pulse-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); animation: pulse-dot 1.4s ease-in-out infinite; }
+.lm-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.lm-pills button { padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--text-soft); font-weight: 600; font-size: 13px; cursor: pointer; }
+.lm-pills button b { color: var(--muted); font-weight: 700; }
+.lm-pills button[aria-selected="true"] { border-color: #f3efdf; background: #f3efdf; color: #142012; }
+.lm-pills button[aria-selected="true"] b { color: #4a5a48; }
+
+.lm-innings { display: grid; gap: 14px; }
+.lm-table-wrap { overflow-x: auto; }
+.lm-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.lm-table caption { padding-bottom: 8px; text-align: left; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.lm-table th, .lm-table td { padding: 9px 10px; text-align: right; font-size: 14px; }
+.lm-table thead th { padding-top: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.lm-table th:first-child { text-align: left; padding-left: 10px; font-weight: 400; }
+.lm-table tbody tr:nth-child(odd) { background: rgba(255, 255, 255, .045); }
+.lm-table tbody th strong { display: block; font-size: 15px; font-weight: 700; color: var(--text); }
+.lm-table tbody th small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.lm-table tr.not-out th strong { color: var(--accent-strong); }
+.lm-table .lm-runs { font-weight: 800; color: var(--text); }
+.lm-table tfoot tr { border-top: 1px solid var(--line); }
+.lm-table tfoot th { font-weight: 700; }
+.lm-table tfoot small { color: var(--muted); font-weight: 400; }
+.lm-table tr.lm-total th, .lm-table tr.lm-total .lm-runs { font-size: 16px; font-weight: 800; }
+.lm-line { margin: 0; color: var(--text-soft); font-size: 13px; line-height: 1.6; }
+.lm-line b { margin-right: 6px; color: var(--text); }
+.lm-line em { font-style: normal; font-weight: 700; color: var(--text); }
+
+@media (max-width: 560px) {
+  .lm-hero { min-height: 180px; }
+  .lm-side { padding: 14px; }
+  .lm-tabs { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+  .lm-table th, .lm-table td { padding: 8px 6px; font-size: 13px; }
+}

@@ -207,6 +207,13 @@ def _iso(value) -> str | None:
 
 
 _NOT_STARTED = re.compile(r"\bstarts?\b|\bscheduled\b|yet to begin|\bdelayed\b|\bpostponed\b", re.I)
+# Status descriptions that only repeat the match state; others ("Stumps", "Lunch", "Innings break") describe the moment.
+_PLAIN_STATUS = {"Scheduled", "In Progress", "Live", "Result", "Final"}
+
+
+def _team_color(team: dict) -> str | None:
+    value = str(team.get("color") or "").lstrip("#")
+    return f"#{value.lower()}" if re.fullmatch(r"[0-9a-fA-F]{6}", value) else None
 
 
 def normalize_match(event: dict, league: dict | None = None) -> dict:
@@ -217,6 +224,8 @@ def normalize_match(event: dict, league: dict | None = None) -> dict:
     status = competition.get("status") or event.get("status") or {}
     state = (status.get("type") or {}).get("state")
     summary = status.get("summary") or (status.get("type") or {}).get("detail") or ""
+    moment = (status.get("type") or {}).get("description")
+    session = ", ".join(part for part in (None if moment in _PLAIN_STATUS else moment, status.get("session")) if part) or None
     innings = _innings(competitors)
     ended = state == "post"
     started = ended or (state == "in" and (bool(innings) or not _NOT_STARTED.search(summary)))
@@ -230,6 +239,7 @@ def normalize_match(event: dict, league: dict | None = None) -> dict:
         "name": event.get("name") or " v ".join(teams) or "Unknown match",
         "description": competition.get("description") or event.get("description"),
         "status": summary,
+        "session": session,
         "state": "finished" if ended else "live" if started else "upcoming",
         "teams": teams,
         "team_info": [
@@ -237,6 +247,8 @@ def normalize_match(event: dict, league: dict | None = None) -> dict:
                 "name": (item.get("team") or {}).get("displayName"),
                 "abbreviation": (item.get("team") or {}).get("abbreviation"),
                 "logo": (item.get("team") or {}).get("logo") or None,
+                "color": _team_color(item.get("team") or {}),
+                "home": item.get("homeAway") == "home",
                 "winner": str(item.get("winner")).lower() == "true",
                 "score": item.get("score") or None,
             }
