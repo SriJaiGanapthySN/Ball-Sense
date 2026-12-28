@@ -1,8 +1,9 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, Film, FlaskConical, Loader2, MapPin, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
+import { Activity, ArrowUpRight, Award, Calendar, ClipboardList, Coins, Film, FlaskConical, Loader2, MapPin, Radio, RefreshCw, Search, Trophy, Tv, X } from "lucide-react";
 import TeamBadge from "./TeamBadge.jsx";
 import { getMatchDetail } from "../api.js";
 const MatchInsights = lazy(() => import('./MatchInsights.jsx'));
+const MatchPreview = lazy(() => import('./MatchPreview.jsx'));
 import { countBy, dayLabel, filterMatches, formatLabel, formatMatchDate, matchDay, matchState, orderMatches, sectionMatches } from "../lib/liveMatches.js";
 import { scenarioFromMatch } from "../lib/chaseScenario.js";
 import leagues from "../../../data/leagues.json" with { type: "json" };
@@ -366,7 +367,8 @@ export function MatchDetail({ match, onClose, onUpdate }) {
 
   const current = detail?.match || match;
   const live = matchState(current) === "live";
-  const view = selectedView ?? (live ? "balls" : "scorecard");
+  const previewable = current.match_type === "t20";
+  const view = selectedView ?? (live ? "balls" : previewable && matchState(current) === "upcoming" ? "preview" : "scorecard");
 
   useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();
@@ -393,6 +395,7 @@ export function MatchDetail({ match, onClose, onUpdate }) {
         {!detail && !error && <div className="skeleton-block" role="status" aria-label="Loading scorecard" />}
         {detail && (
           <div className="segmented-control innings-tabs" aria-label="Match view">
+            {previewable && <button className={view === "preview" ? "selected" : ""} aria-pressed={view === "preview"} onClick={() => setView("preview")}>Preview</button>}
             {(live || detail.balls?.length > 0) && (
               <button className={view === "balls" ? "selected" : ""} aria-pressed={view === "balls"} onClick={() => setView("balls")}>Ball-by-ball</button>
             )}
@@ -404,7 +407,11 @@ export function MatchDetail({ match, onClose, onUpdate }) {
             )}
           </div>
         )}
-        {detail && ['analytics', 'info', 'history'].includes(view) ? (
+        {detail && view === "preview" && previewable ? (
+          <Suspense fallback={<p role="status">Loading preview...</p>}>
+            <MatchPreview match={current} />
+          </Suspense>
+        ) : detail && ['analytics', 'info', 'history'].includes(view) ? (
           <Suspense fallback={<p role="status">Loading match data...</p>}>
             <MatchInsights key={current.id} detail={detail} view={view} live={live} BallByBall={BallByBall} />
           </Suspense>

@@ -73,8 +73,9 @@ test("anatomical avatars have continuous skinned limbs, valid normals, and stabl
     assert.equal(limbs.length, 4);
     assert.equal(avatar.userData.hands.length, 2);
     assert.equal(avatar.userData.head.position.y, 1.975);
-    assert.ok(avatar.userData.torso.children[0].geometry.getAttribute("normal").getZ(66) < 0);
-    assert.ok(limbs[0].geometry.getAttribute("normal").getZ(42) < 0);
+    // Row 2, column 0 of the torso (48 segments) and of a limb (32 segments) faces forward.
+    assert.ok(avatar.userData.torso.children[0].geometry.getAttribute("normal").getZ(2 * 49) < 0);
+    assert.ok(limbs[0].geometry.getAttribute("normal").getZ(2 * 33) < 0);
     avatar.updateMatrixWorld(true);
     const before = avatar.userData.hands[0].getWorldPosition(new THREE.Vector3());
     assert.ok(Math.abs(before.y - 0.96) < 0.00001);

@@ -11,14 +11,18 @@ TEAMS = tuple(IPL["teams"])
 ROSTERS = json.loads((DATA / 'retention_squads.json').read_text(encoding='utf8'))
 KEEPERS = {pid for roster in ROSTERS.values() for pid, contract in roster.items() if contract['role'] == 'WK'}
 POOL = {pid: card for pid, card in IPL["players"].items() if card["slot"]}
-SLOTS = {"WK": 1, "BAT": 5, "BOWL": 5}
-XI_SIZE = sum(SLOTS.values())
+# IPL squad rules: 18 to 25 players, at most 8 overseas, at least one keeper. The XI: 11 players, at most 4 overseas.
+MIN_SQUAD, MAX_SQUAD, MAX_OVERSEAS = 18, 25, 8
+XI_SIZE, XI_OVERSEAS = 11, 4
+XI_SLOTS = {"WK": 1, "BAT": 5, "BOWL": 5}
+# What computer owners aim for in a full squad; it only shapes their interest in a lot.
+TARGETS = {"WK": 2, "BAT": 12, "BOWL": 11}
+SEASON_MATCHES = 74
 PURSE = 130
 MAX_BASE = 2
 LOT_SECONDS = 12
 SALE_SECONDS = 2
 RIVAL_SECONDS = 1
-CAPTAIN_SECONDS = 90
 SET_ROLES = {'BAT': 'BA', 'AR': 'AL', 'WK': 'WK', 'BOWL': 'BWL'}
 BOWLING = {player['name'].casefold(): player['kind'] for player in
            json.loads((DATA / 'guess_players.json').read_text(encoding='utf8'))['players'] if player.get('kind')}
@@ -28,7 +32,7 @@ def rules(year):
     data = IPL['auctions'].get(str(year))
     kind = data['type'] if data else ('mega' if (year - 2025) % 3 == 0 else 'mini')
     return {'year': year, 'type': kind, 'budget': data['purse'] if data else PURSE,
-            'maximum': 10 if kind == 'mini' else 4 if year == 2022 else 6}
+            'maximum': MIN_SQUAD if kind == 'mini' else 4 if year == 2022 else 6}
 
 
 class AuctionRoom(GameRoom):
@@ -40,7 +44,9 @@ class AuctionRoom(GameRoom):
         self.solo = solo
         self.squads = {key: {} for key in TEAMS}
         self.purse = dict.fromkeys(TEAMS, PURSE)
-        self.captains = {}
+        # Each team's playing XIs: [{from: matches already played when it was picked, xi, captain}, ...].
+        self.sheets = {}
+        self.played = 0
         self.automatic = set()
         self.passed = set()
         self.queue = []
@@ -106,10 +112,10 @@ class AuctionRoom(GameRoom):
             if config['type'] == 'mini' and price != self.squads[team][pid]:
                 raise MatchError('Mini auctions keep the existing salary.')
             if not self.fits(selected, pid):
-                raise MatchError('Retain at most 1 keeper, 5 batters, 5 bowlers and 4 overseas players.')
+                raise MatchError(f'Retain at most {MAX_OVERSEAS} overseas players.')
             selected[pid] = price
-        if round(sum(prices.values()), 2) + MAX_BASE * (XI_SIZE - len(prices)) > config['budget']:
-            raise MatchError('Leave 2 Cr per open slot.')
+        if round(sum(prices.values()), 2) + MAX_BASE * self.needed(prices) > config['budget']:
+            raise MatchError(f'Leave 2 Cr for each place still needed to reach {MIN_SQUAD} players, including a keeper.')
         self.decisions[team] = prices.copy()
         self.finish_retentions(now)
 
@@ -130,14 +136,15 @@ class AuctionRoom(GameRoom):
                     if len(keep) == config['maximum']:
                         break
                     price = squad[pid] if self.mode == 'mini' else max(1, round(squad[pid]))
-                    reserve = MAX_BASE * (XI_SIZE - len(keep) - 1)
+                    reserve = MAX_BASE * self.needed({**keep, pid: price})
                     if self.fits(keep, pid) and round(sum(keep.values()) + price, 2) + reserve <= config['budget']:
                         keep[pid] = price
                 self.decisions[team] = keep
             self.purse[team] = round(config['budget'] - sum(self.decisions[team].values()), 2)
             self.rtm[team] = 6 - len(self.decisions[team]) if self.mode == 'mega' and self.year >= 2025 else 0
         self.squads, self.decisions = self.decisions, {}
-        self.captains.clear()
+        self.sheets.clear()
+        self.played = 0
         self.automatic.clear()
         self.history.clear()
         self.unsold.clear()
@@ -198,19 +205,44 @@ class AuctionRoom(GameRoom):
         self.next_lot(now)
         self.advance(now)
 
-    def fits(self, squad, pid):
+    def keeper(self, pid):
         card = self.pool[pid]
-        slot = card["slot"]
-        if sum(self.pool[p]["slot"] == slot for p in squad) >= SLOTS[slot]:
+        return card['slot'] == 'WK' or card['role'] == 'WK'
+
+    def needed(self, squad):
+        """Places a squad must still fill: up to the minimum squad size, one of them a keeper."""
+        return max(MIN_SQUAD - len(squad), 0 if any(map(self.keeper, squad)) else 1)
+
+    def fits(self, squad, pid):
+        """Squad rules: at most 25 players and 8 overseas, and the last place goes to a keeper if there is none yet."""
+        if len(squad) >= MAX_SQUAD:
             return False
-        return card['country'] == 'India' or sum(self.pool[p]['country'] != 'India' for p in squad) < 4
+        if self.pool[pid]['country'] != 'India' and sum(self.pool[p]['country'] != 'India' for p in squad) >= MAX_OVERSEAS:
+            return False
+        return len(squad) < MAX_SQUAD - 1 or self.keeper(pid) or any(map(self.keeper, squad))
+
+    def can_fill(self, team, pid):
+        """After `team` buys `pid`, the players still free can bring every squad to 18 with a keeper inside the overseas cap.
+        Indian players are the scarce kind: ten squads of 25 could hold more of them than any pool has."""
+        owned = set().union(*self.squads.values()) | {pid}
+        spare = [p for p in self.pool if p not in owned]
+        domestic = [p for p in spare if self.pool[p]['country'] == 'India']
+        must = total = keeperless = 0
+        for other, squad in self.squads.items():
+            if other == team:
+                squad = {**squad, pid: 0}
+            need = self.needed(squad)
+            must += max(0, need - (MAX_OVERSEAS - sum(self.pool[p]['country'] != 'India' for p in squad)))
+            total += need
+            keeperless += not any(map(self.keeper, squad))
+        return must <= len(domestic) and total <= len(spare) and keeperless <= sum(map(self.keeper, domestic))
 
     def limit(self, team, pid):
         squad = self.squads[team]
-        if not self.fits(squad, pid):
+        if not self.fits(squad, pid) or not self.can_fill(team, pid):
             return 0
-        # Reserve the highest possible base price for every slot still to fill.
-        return int(self.purse[team]) - MAX_BASE * (XI_SIZE - len(squad) - 1)
+        # Reserve the highest possible base price for every place still needed after this one.
+        return int(self.purse[team]) - MAX_BASE * self.needed({**squad, pid: 0})
 
     def next_price(self):
         return self.price + 1 if self.leader else self.base_price(self.lot)
@@ -233,7 +265,7 @@ class AuctionRoom(GameRoom):
         self.history.append({"pid": pid, "team": team, "price": price, "matched": matched})
 
     def next_lot(self, now):
-        while self.queue and not all(len(squad) == XI_SIZE for squad in self.squads.values()):
+        while self.queue and not all(len(squad) == MAX_SQUAD for squad in self.squads.values()):
             pid = self.queue.pop()
             base = self.base_price(pid)
             limits = {team: self.limit(team, pid) for team in TEAMS}
@@ -250,13 +282,15 @@ class AuctionRoom(GameRoom):
             self.values.clear()
             card = self.pool[pid]
             quality = card['rating'] / 100
+            slot = 'WK' if self.keeper(pid) else card['slot']
             for team, limit in limits.items():
                 if limit < base:
                     continue
                 squad = self.squads[team]
-                filled = sum(self.pool[player]['slot'] == card['slot'] for player in squad)
-                need = 1 - filled / SLOTS[card['slot']]
-                budget = self.purse[team] / (XI_SIZE - len(squad))
+                filled = sum(('WK' if self.keeper(player) else self.pool[player]['slot']) == slot for player in squad)
+                need = max(0.0, 1 - filled / TARGETS[slot])
+                # Spend towards the 18 a squad needs first; beyond that the purse is spread over the places left.
+                budget = self.purse[team] / max(1, (MIN_SQUAD if len(squad) < MIN_SQUAD else MAX_SQUAD) - len(squad))
                 interest = quality ** 2 * (0.4 + need) + (0.12 if card['former'] == team else 0)
                 if pid in self.unsold:
                     interest += 0.35
@@ -264,27 +298,70 @@ class AuctionRoom(GameRoom):
                 self.values[team] = min(limit, round(value)) if random.random() < interest else 0
             return
 
-        for pid in list(self.unsold):
-            if self.pool[pid]["country"] != "India":
-                continue
-            eligible = [team for team in TEAMS if self.limit(team, pid) >= self.base_price(pid)]
-            if eligible:
-                self.sell(pid, random.choice(eligible), self.base_price(pid))
-        if not all(len(squad) == XI_SIZE for squad in self.squads.values()):
-            raise RuntimeError("The IPL auction pool cannot fill every XI.")
-        self.lot = self.leader = None
-        self.phase = "captains"
-        self.deadline = None if self.solo else now + CAPTAIN_SECONDS
-        self.finish_captains()
+        # Leftover players fill each squad to 18 at base price: keepers first where one is missing, then overseas players
+        # while a squad has overseas places, which keeps the Indian players for squads that can only take them.
+        spare = [pid for pid in self.pool if pid not in set().union(*self.squads.values())]
 
-    def finish_captains(self, timed_out=False):
-        for team in TEAMS:
-            if team not in self.captains and (team not in self.players or timed_out):
-                self.captains[team] = max(self.squads[team], key=lambda pid: self.pool[pid]["rating"])
-        if len(self.captains) == len(TEAMS):
-            self.phase = "season"
-            self.deadline = None
-            self.seed = secrets.token_hex(12)
+        def fill(team, wanted):
+            squad = self.squads[team]
+            options = [pid for pid in spare if wanted(pid) and self.fits(squad, pid)]
+            pid = min(options, key=lambda pid: (self.pool[pid]['country'] == 'India', -self.pool[pid]['rating']), default=None)
+            if pid is None:
+                raise RuntimeError("The IPL auction pool cannot fill every squad.")
+            spare.remove(pid)
+            self.sell(pid, team, self.base_price(pid))
+
+        order = random.sample(TEAMS, len(TEAMS))
+        for team in order:
+            if not any(map(self.keeper, self.squads[team])):
+                fill(team, self.keeper)
+        for team in order:
+            while self.needed(self.squads[team]):
+                fill(team, lambda pid: True)
+        self.lot = self.leader = None
+        self.phase = "season"
+        self.deadline = None
+        self.seed = secrets.token_hex(12)
+        self.played = 0
+        self.sheets = {team: [{'from': 0, **self.best_xi(team)}] for team in TEAMS}
+
+    def best_xi(self, team):
+        """Default XI: the best keeper, five batters and five bowlers by rating, at most four overseas, then anyone."""
+        ranked = sorted(self.squads[team], key=lambda pid: -self.pool[pid]['rating'])
+        xi = []
+
+        def add(pid):
+            if pid not in xi and (self.pool[pid]['country'] == 'India' or sum(self.pool[p]['country'] != 'India' for p in xi) < XI_OVERSEAS):
+                xi.append(pid)
+
+        add(next(pid for pid in ranked if self.keeper(pid)))
+        for slot in ('BOWL', 'BAT'):
+            for pid in ranked:
+                if sum(self.pool[p]['slot'] == slot for p in xi) < XI_SLOTS[slot] and self.pool[pid]['slot'] == slot:
+                    add(pid)
+        for pid in ranked:
+            if len(xi) < XI_SIZE:
+                add(pid)
+        return {'xi': xi, 'captain': max(xi, key=lambda pid: self.pool[pid]['rating'])}
+
+    def set_lineup(self, team, xi, captain):
+        if self.played >= SEASON_MATCHES:
+            raise MatchError("The season is over.")
+        squad = self.squads[team]
+        if (not isinstance(xi, list) or len(xi) != XI_SIZE or not all(isinstance(pid, str) and pid in squad for pid in xi)
+                or len(set(xi)) != XI_SIZE):
+            raise MatchError(f"Pick {XI_SIZE} different players from your squad.")
+        if not any(map(self.keeper, xi)):
+            raise MatchError("Your XI needs a wicketkeeper.")
+        if sum(self.pool[pid]['country'] != 'India' for pid in xi) > XI_OVERSEAS:
+            raise MatchError(f"Play at most {XI_OVERSEAS} overseas players.")
+        if captain not in xi:
+            raise MatchError("Pick a captain from your XI.")
+        sheets = self.sheets[team]
+        # A change applies from the next match; two changes before the same match keep only the last.
+        if sheets[-1]['from'] == self.played:
+            sheets.pop()
+        sheets.append({'from': self.played, 'xi': xi, 'captain': captain})
 
     def offer(self, team, price, now):
         self.leader = team
@@ -396,8 +473,6 @@ class AuctionRoom(GameRoom):
             return
         if self.phase == "bidding":
             self.advance(now)
-        elif self.phase == "captains":
-            self.finish_captains()
         elif self.phase in ('retentions', 'season'):
             self.finish_retentions(now)
 
@@ -416,13 +491,19 @@ class AuctionRoom(GameRoom):
                 raise MatchError("Only the host can start, with at least two owners and everyone connected.")
             self.start(now)
         elif event == 'RETAIN' and self.phase in ('retentions', 'season'):
+            if self.phase == 'season' and self.played < SEASON_MATCHES:
+                raise MatchError("Finish the season before choosing retentions.")
             self.retain(team, message.get('prices'), now)
-        elif event == "CAPTAIN" and self.phase == "captains":
-            pid = message.get("pid")
-            if team in self.captains or not isinstance(pid, str) or pid not in self.squads[team]:
-                raise MatchError("Pick one captain from your own XI.")
-            self.captains[team] = pid
-            self.finish_captains()
+        elif event == "LINEUP" and self.phase == "season":
+            self.set_lineup(team, message.get("xi"), message.get("captain"))
+        elif event == "PLAY" and self.phase == "season":
+            target = message.get("to")
+            if team != self.host:
+                raise MatchError("Only the host plays the next matches.")
+            if type(target) is not int or not 0 < target <= SEASON_MATCHES:
+                raise MatchError("Choose a match in this season.")
+            # "Play up to match N": a repeated click changes nothing, and played matches stay played.
+            self.played = max(self.played, target)
         elif self.phase == "bidding":
             if event == "AUTO":
                 self.automatic.add(team)
@@ -472,8 +553,6 @@ class AuctionRoom(GameRoom):
                     self.next_lot(now)
                 else:
                     self.decide_rtm({"rtm": "DECLINE_RTM", "raise": "HOLD", "match": "DECLINE_MATCH"}[self.stage], now)
-            elif self.phase == "captains":
-                self.finish_captains(timed_out=True)
             changed = True
         if changed:
             self.advance(now)
@@ -500,7 +579,8 @@ class AuctionRoom(GameRoom):
             "players": {key: {"name": player.name, "connected": player.connected, "auto": key in self.automatic}
                         for key, player in self.players.items()},
             "purse": self.purse.copy(), "squads": {key: squad.copy() for key, squad in self.squads.items()},
-            "captains": self.captains.copy(), "seed": self.seed, "lot": lot, "rtm": self.rtm.copy(),
+            "sheets": {key: [{**sheet, 'xi': list(sheet['xi'])} for sheet in sheets] for key, sheets in self.sheets.items()},
+            "played": self.played, "seed": self.seed, "lot": lot, "rtm": self.rtm.copy(),
             "upcoming": sorted((pid for pid in self.queue if pid not in self.unsold),
                                key=lambda pid: self.pool[pid]['name']) if lot else [],
             "unsold": list(self.unsold),

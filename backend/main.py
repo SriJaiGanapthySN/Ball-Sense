@@ -15,7 +15,7 @@ from backend.routes import dashboard as dashboard_routes
 from backend.routes import games as games_routes
 from backend.routes import multiplayer as multiplayer_routes
 from backend.routes import player_comparison as player_comparison_routes
-from src import live_scores, player_stats
+from src import live_scores, match_preview, player_stats
 from src.series_predictor import load_or_train
 
 load_dotenv()
@@ -137,6 +137,16 @@ def live_insights(league_id: str, event_id: str):
         return live_scores.match_insights(league_id, event_id)
     except Exception as exc:
         raise _live_error(exc) from exc
+
+
+@app.get('/api/live-matches/{league_id}/{event_id}/preview')
+def live_preview(league_id: str, event_id: str, response: Response):
+    try:
+        preview = match_preview.live_preview(league_id, event_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _live_error(exc) from exc
+    response.headers['Cache-Control'] = 'public, max-age=300'
+    return preview
 
 
 def _player_photos(award: dict) -> list[str | None]:

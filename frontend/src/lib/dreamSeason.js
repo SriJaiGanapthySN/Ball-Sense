@@ -43,35 +43,58 @@ function estimatedCard(pid, entry) {
   };
 }
 
+// Auction XIs follow the IPL playing rules only: 11 players, a keeper, at most 4 overseas. Part-timers bowl any overs the
+// frontline bowlers cannot, so the engine needs nothing more; the team sheet shows bowling cover as advice.
+const AUCTION_XI = { size: 11, home: "India", maxOverseas: 4, keepers: 1, batters: 0, options: 0, capacity: 0, cap: Infinity };
+
+/** Every auction team's XIs from the server's team sheets: [{ from (matches played before it), cards, captain }]. */
 function auctionLineups(model, year, auction) {
   const keys = model.season(year).teams;
   if (model.id !== "ipl" || !IPL.auctions[year] || !keys.includes(auction.seat)) throw new Error("This auction requires a supported IPL season.");
-  const taken = new Set();
+  const owner = new Map();
+  for (const key of keys) {
+    for (const pid of Object.keys(auction.squads[key] || {})) {
+      if (owner.has(pid)) throw new Error("An auction player is missing or already belongs to another franchise.");
+      owner.set(pid, key);
+    }
+  }
+  const cards = new Map();
+  const cardOf = (pid) => {
+    if (cards.has(pid)) return cards.get(pid);
+    const entry = auctionPlayer(auction, pid);
+    const card = entry?.slot && (entry.year === null ? estimatedCard(pid, entry) : model.card(`${pid}:${entry.year}`));
+    if (!card) throw new Error("An auction player is missing or already belongs to another franchise.");
+    const adjust = (values, width, rating, direction) => {
+      const edge = Math.max(-0.14, Math.min(0.14, (rating - 50) * 0.0028)) * direction;
+      return values.map((value, index) => {
+        const outcome = index % width;
+        if (outcome === 6) return value * (1 - edge);
+        if (outcome === 4 || outcome === 5) return value * (1 + edge);
+        return value;
+      });
+    };
+    // The auction pool decides who keeps wicket, as the server's XI rules do.
+    const keeper = entry.slot === "WK" || entry.role === "WK";
+    const role = keeper ? "WK" : card.player.role === "WK" ? "BAT" : card.player.role;
+    const built = { ...card, id: `auction:${card.id}`, player: { ...card.player, name: entry.name, country: entry.country, role },
+      idxBat: adjust(card.idxBat, NBAT, card.rating.bat ?? entry.rating, 1),
+      idxBowl: adjust(card.idxBowl, NBOWL, card.rating.bowl ?? entry.rating, -1) };
+    cards.set(pid, built);
+    return built;
+  };
   const lineups = {};
   for (const key of keys) {
-    const cards = Object.keys(auction.squads[key] || {}).map((pid) => {
-      const entry = auctionPlayer(auction, pid);
-      const card = entry?.slot && (entry.year === null ? estimatedCard(pid, entry) : model.card(`${pid}:${entry.year}`));
-      if (!card || taken.has(pid)) throw new Error("An auction player is missing or already belongs to another franchise.");
-      taken.add(pid);
-      const adjust = (values, width, rating, direction) => {
-        const edge = Math.max(-0.14, Math.min(0.14, (rating - 50) * 0.0028)) * direction;
-        return values.map((value, index) => {
-          const outcome = index % width;
-          if (outcome === 6) return value * (1 - edge);
-          if (outcome === 4 || outcome === 5) return value * (1 + edge);
-          return value;
-        });
-      };
-      return { ...card, id: `auction:${card.id}`, player: { ...card.player, name: entry.name, country: entry.country },
-        idxBat: adjust(card.idxBat, NBAT, card.rating.bat ?? entry.rating, 1),
-        idxBowl: adjust(card.idxBowl, NBOWL, card.rating.bowl ?? entry.rating, -1) };
-    });
+    const sheets = auction.sheets?.[key] || [];
+    if (sheets[0]?.from !== 0) throw new Error(`Missing XI for ${model.teamCode(key)}.`);
     // The server already charged auction prices. Historical spin-card prices do not apply.
-    const verdict = validateXI(cards, { ...rulesFor(model), cap: Infinity });
-    if (!verdict.ok) throw new Error(`${model.teamCode(key)}: ${verdict.errors.join(" ")}`);
-    if (!cards.some((card) => card.pid === auction.captains[key])) throw new Error(`Missing captain for ${model.teamCode(key)}.`);
-    lineups[key] = orderXI(cards);
+    lineups[key] = sheets.map(({ from, xi, captain }) => {
+      if (xi.some((pid) => owner.get(pid) !== key)) throw new Error(`${model.teamCode(key)} named a player from another squad.`);
+      const chosen = xi.map(cardOf);
+      const verdict = validateXI(chosen, AUCTION_XI);
+      if (!verdict.ok) throw new Error(`${model.teamCode(key)}: ${verdict.errors.join(" ")}`);
+      if (!xi.includes(captain)) throw new Error(`Missing captain for ${model.teamCode(key)}.`);
+      return { from, cards: orderXI(chosen), captain };
+    });
   }
   return lineups;
 }
@@ -80,6 +103,7 @@ function auctionLineups(model, year, auction) {
  * League for a reference season. `user` = { cards, slot (team key to replace), name, captain (player id, optional) } or null
  * for the real league. The captain only gets a "(c)" in scorecards and tables: he does not change how the XI plays.
  * One person, one team: anyone in the user's XI is replaced in the real sides by the next most-used player.
+ * Auction teams can change their XI during the season: `team.later` lists [{ from, team }] for later team sheets.
  */
 export function buildLeague(model, year, user = null, auction = null) {
   const rules = rulesFor(model);
@@ -88,15 +112,21 @@ export function buildLeague(model, year, user = null, auction = null) {
   const taken = new Set(user ? user.cards.map((card) => card.pid) : []);
   const teams = model.season(year).teams.map((key) => {
     const isUser = user && key === user.slot;
-    const cards = lineups ? lineups[key] : isUser ? user.cards : usualXI(model, key, year, rules, taken);
-    const players = cards.map((card) => enginePlayer(card, card.player));
-    const captainId = auction ? auction.captains[key] : isUser ? user.captain : null;
-    const captain = players.find((player) => player.pid === captainId);
-    if (captain) captain.name = `${captain.name} (c)`;
-    return prepareTeam(env, {
-      id: isUser ? USER : key, key, name: isUser ? user.name : model.teamName(key, year), code: isUser ? (user.code || "XI") : model.teamCode(key), user: !!isUser || key === auction?.seat,
-      players, captain: captain?.name,
-    });
+    const make = (cards, captainId) => {
+      const players = cards.map((card) => enginePlayer(card, card.player));
+      const captain = players.find((player) => player.pid === captainId);
+      if (captain) captain.name = `${captain.name} (c)`;
+      return prepareTeam(env, {
+        id: isUser ? USER : key, key, name: isUser ? user.name : model.teamName(key, year), code: isUser ? (user.code || "XI") : model.teamCode(key), user: !!isUser || key === auction?.seat,
+        players, captain: captain?.name,
+      });
+    };
+    if (lineups) {
+      const [first, ...later] = lineups[key].map(({ from, cards, captain }) => ({ from, team: make(cards, captain) }));
+      first.team.later = later;
+      return first.team;
+    }
+    return make(isUser ? user.cards : usualXI(model, key, year, rules, taken), isUser ? user.captain : null);
   });
   return { model, year, env, teams, format: leagueFormat(model, teams.length), rules };
 }
@@ -257,7 +287,10 @@ export function simulateSeason(league, { seed = "ballsense", record = true } = {
   const play = (a, b, stage, round) => {
     counter += 1;
     const rng = makeRng(`${seed}:${year}:${counter}`);
-    const result = playMatch(env, rng, [teams[a], teams[b]], { full: record });
+    // The team sheet in force: the last one picked before this match. Each match has its own seed, so a change only
+    // alters the matches after it.
+    const sides = [a, b].map((index) => (teams[index].later || []).reduce((team, sheet) => (sheet.from < counter ? sheet.team : team), teams[index]));
+    const result = playMatch(env, rng, sides, { full: record });
     const sideIdx = [a, b];
     const winner = result.winner === null ? null : sideIdx[result.winner];
     const match = {
@@ -268,7 +301,7 @@ export function simulateSeason(league, { seed = "ballsense", record = true } = {
     };
     if (record) {
       match.cards = result.cards.map((card, k) => ({ ...card, side: sideIdx[result.sides[k]] }));
-      absorb(lines, result, teams[a], teams[b]);
+      absorb(lines, result, sides[0], sides[1]);
     }
     matches.push(match);
     return match;
@@ -310,7 +343,7 @@ export function simulateSeason(league, { seed = "ballsense", record = true } = {
     return qualified.has(index) ? 3 : table.findIndex((row) => row.index === index) + 1;
   });
   const result = {
-    seed, competition: model.id, year, format, teams: teams.map((t) => ({ id: t.id, name: t.name, code: t.code, user: t.user, key: t.key, captain: t.captain })),
+    seed, competition: model.id, year, format, teams: teams.map((t) => ({ id: t.id, name: t.name, code: t.code, user: t.user, key: t.key, captain: (t.later?.at(-1)?.team ?? t).captain })),
     rounds: rounds.length, matches, table, champion, runnerUp, finish, qualified: [...qualified], overs: env.overs,
   };
   if (record) {

@@ -2,7 +2,12 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clone as cloneRig } from "three/addons/utils/SkeletonUtils.js";
 
-function loft(rings, segments = 24) {
+// High-detail bodies: curved parts get segments by size, so close-up cameras see smooth silhouettes while the
+// millimetre details (eye glints, laces) stay cheap. Everything is merged per surface, so detail costs triangles, not draws.
+const LIMB_SEGMENTS = 32;
+const OVAL_DETAIL = [[0.05, 32, 22], [0.02, 20, 14], [0, 12, 8]];
+
+function loft(rings, segments = 32) {
   const positions = [];
   const coordinates = [];
   const indices = [];
@@ -132,7 +137,7 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
 
   const player = new THREE.Group();
   player.name = `cricketer-${index}`;
-  const oval = new THREE.SphereGeometry(1, 12, 8);
+  const ovals = OVAL_DETAIL.map(([radius, width, height]) => [radius, new THREE.SphereGeometry(1, width, height)]);
   const pending = new Map();
 
   function part(parent, geometry, surface, position = [0, 0, 0], scale = [1, 1, 1], rotation = [0, 0, 0]) {
@@ -145,15 +150,17 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
   }
 
   function ellipsoid(parent, size, position, surface) {
+    const [, oval] = ovals.find(([radius]) => Math.max(...size) >= radius);
     part(parent, oval.clone(), surface, position, size);
   }
 
   function tube(parent, points, radius, surface) {
-    part(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point))), points.length * 2, radius, 6, false), surface);
+    const around = Math.min(16, Math.max(8, Math.round(radius * 600)));
+    part(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point))), points.length * 5, radius, around, false), surface);
   }
 
   function limb(upper, lower, rings, jointHeight, sleeve = false) {
-    const geometry = loft(rings, 20);
+    const geometry = loft(rings, LIMB_SEGMENTS);
     const vertices = geometry.getAttribute("position");
     const weights = [];
     const joints = [];
@@ -166,12 +173,12 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     geometry.setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
     if (sleeve) {
       // Group contiguous rings, not one draw per ring on each arm.
-      const cuff = rings.findIndex(([y]) => y <= -0.25) * 20 * 6;
-      const caps = (rings.length - 1) * 20 * 6;
+      const cuff = rings.findIndex(([y]) => y <= -0.25) * LIMB_SEGMENTS * 6;
+      const caps = (rings.length - 1) * LIMB_SEGMENTS * 6;
       geometry.addGroup(0, cuff, 0);
       geometry.addGroup(cuff, caps - cuff, 1);
-      geometry.addGroup(caps, 60, 0);
-      geometry.addGroup(caps + 60, 60, 1);
+      geometry.addGroup(caps, LIMB_SEGMENTS * 3, 0);
+      geometry.addGroup(caps + LIMB_SEGMENTS * 3, LIMB_SEGMENTS * 3, 1);
     }
     const mesh = new THREE.SkinnedMesh(geometry, sleeve ? [kit, skin] : trousers);
     mesh.name = sleeve ? "continuous-arm" : "continuous-trousers";
@@ -193,7 +200,7 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     [-0.35, 0.205, 0.13], [-0.31, 0.215, 0.136], [-0.24, 0.21, 0.14],
     [-0.13, 0.224, 0.146], [0.02, 0.245, 0.16], [0.16, 0.263, 0.165],
     [0.25, 0.269, 0.149], [0.3, 0.248, 0.126], [0.38, 0.105, 0.082],
-  ], 32), kit);
+  ], 48), kit);
   ellipsoid(torso, [0.236, 0.14, 0.151], [0, -0.355, 0], trousers);
   for (const side of [-1, 1]) ellipsoid(torso, [0.102, 0.095, 0.115], [side * 0.229, 0.267, 0], kit);
   part(torso, loft([[-0.346, 0.217, 0.14], [-0.31, 0.219, 0.141]]), dark);
@@ -221,7 +228,7 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     ellipsoid(torso, [0.026, 0.033, 0.009], [-0.128, 0.155, -0.157], kit);
     tube(torso, [[0.09, 0.142, -0.16], [0.159, 0.168, -0.141]], 0.012, trim);
   }
-  part(torso, new THREE.CylinderGeometry(0.067, 0.084, 0.15, 16), skin, [0, 0.425, 0.012]);
+  part(torso, new THREE.CylinderGeometry(0.067, 0.084, 0.15, 32), skin, [0, 0.425, 0.012]);
   if (printing) part(torso, new THREE.PlaneGeometry(0.35, 0.43), printing, [0, 0.048, 0.166]);
 
   const head = new THREE.Group();
@@ -232,8 +239,8 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     [-0.148, 0.05, 0.071, -0.025], [-0.132, 0.077, 0.085, -0.014], [-0.103, 0.108, 0.101, -0.005],
     [-0.06, 0.125, 0.111], [-0.01, 0.133, 0.115], [0.04, 0.129, 0.115],
     [0.086, 0.116, 0.109], [0.12, 0.09, 0.091], [0.141, 0.055, 0.062], [0.15, 0.004, 0.008],
-  ], 32), skin, [0, 0, 0], [0.98 + index % 3 * 0.025, 1, 1]);
-  part(head, loft([[-0.041, 0.021, 0.014, -0.121], [-0.024, 0.025, 0.025, -0.132], [-0.004, 0.017, 0.021, -0.126], [0.043, 0.009, 0.008, -0.113]], 16), skin);
+  ], 48), skin, [0, 0, 0], [0.98 + index % 3 * 0.025, 1, 1]);
+  part(head, loft([[-0.041, 0.021, 0.014, -0.121], [-0.024, 0.025, 0.025, -0.132], [-0.004, 0.017, 0.021, -0.126], [0.043, 0.009, 0.008, -0.113]], 24), skin);
   for (const side of [-1, 1]) {
     ellipsoid(head, [0.019, 0.033, 0.017], [side * 0.132, -0.024, 0.009], skin);
     ellipsoid(head, [0.01, 0.02, 0.009], [side * 0.139, -0.027, -0.004], lip);
@@ -247,7 +254,7 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
   if (cheer) tube(head, [[-0.041, -0.063, -0.106], [0, -0.078, -0.115], [0.041, -0.063, -0.106]], 0.006, lip);
   else tube(head, [[-0.031, -0.078, -0.106], [0, -0.074, -0.115], [0.031, -0.078, -0.106]], 0.0035, lip);
   tube(head, [[-0.025, -0.084, -0.107], [0, -0.085, -0.112], [0.025, -0.084, -0.107]], 0.003, skin);
-  part(head, new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.43), hair, [0, 0.024, 0.012], [0.133, 0.135, 0.118]);
+  part(head, new THREE.SphereGeometry(1, 40, 18, 0, Math.PI * 2, 0, Math.PI * 0.43), hair, [0, 0.024, 0.012], [0.133, 0.135, 0.118]);
   if (cheer) {
     ellipsoid(head, [0.158, 0.167, 0.132], [0, 0.023, 0.051], hair);
     part(head, loft([[0.058, 0.14, 0.13], [0.085, 0.13, 0.121]]), kit);
@@ -267,7 +274,7 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     tube(head, [[-0.026, -0.062, -0.119], [0, -0.06, -0.124], [0.026, -0.062, -0.119]], 0.005, hair);
   }
   if (padded) {
-    part(head, new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), helmet, [0, 0.044, 0.01], [0.165, 0.16, 0.161]);
+    part(head, new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.55), helmet, [0, 0.044, 0.01], [0.165, 0.16, 0.161]);
     ellipsoid(head, [0.167, 0.014, 0.087], [0, 0.073, -0.122], helmet);
     tube(head, [[-0.15, 0.067, -0.055], [0, 0.07, -0.21], [0.15, 0.067, -0.055]], 0.005, trim);
     ellipsoid(head, [0.031, 0.035, 0.01], [0, 0.116, -0.136], kit);
@@ -282,7 +289,7 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
       tube(head, [[side * 0.066, 0.174, -0.055], [side * 0.067, 0.189, 0.008], [side * 0.062, 0.163, 0.1]], 0.006, dark);
     }
   } else if (cap) {
-    part(head, new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), kit, [0, 0.027, 0.012], [0.142, 0.141, 0.135]);
+    part(head, new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.48), kit, [0, 0.027, 0.012], [0.142, 0.141, 0.135]);
     ellipsoid(head, [0.15, 0.012, 0.091], [0, 0.039, -0.123], kit);
     ellipsoid(head, [0.018, 0.008, 0.018], [0, 0.169, 0.012], trim);
     ellipsoid(head, [0.024, 0.022, 0.006], [0, 0.095, -0.125], trim);
@@ -303,8 +310,8 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     player.add(arm);
     limb(arm, elbow, [[0.066, 0.035, 0.045], [0.018, 0.081, 0.083], [-0.08, 0.098, 0.096], [-0.17, 0.091, 0.087], [-0.245, 0.081, 0.078], [-0.253, 0.071, 0.07], [-0.32, 0.066, 0.065], [-0.38, 0.056, 0.055], [-0.43, 0.068, 0.065], [-0.5, 0.071, 0.067], [-0.59, 0.061, 0.056], [-0.69, 0.043, 0.038], [-0.76, 0.036, 0.034]], 0.38, true);
     if (numberMap) {
-      part(arm, new THREE.CylinderGeometry(0.09, 0.084, 0.045, 16), dark, [0, -0.222, 0]);
-      part(arm, new THREE.CylinderGeometry(0.092, 0.09, 0.013, 16), trim, [0, -0.21, 0]);
+      part(arm, new THREE.CylinderGeometry(0.09, 0.084, 0.045, 32), dark, [0, -0.222, 0]);
+      part(arm, new THREE.CylinderGeometry(0.092, 0.09, 0.013, 32), trim, [0, -0.21, 0]);
     }
     const hand = new THREE.Group();
     hand.name = padded ? "batting-glove" : "anatomical-hand";
@@ -319,14 +326,14 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
         continue;
       }
       const length = [0.06, 0.075, 0.068, 0.05][finger];
-      part(hand, new THREE.CapsuleGeometry(padded ? 0.015 : 0.01, length, 3, 6), padded ? white : skin, [x, -0.055 - length / 2, -0.005], [1, 1, 1], [-0.2, 0, (finger - 1.5) * -0.055]);
+      part(hand, new THREE.CapsuleGeometry(padded ? 0.015 : 0.01, length, 5, 12), padded ? white : skin, [x, -0.055 - length / 2, -0.005], [1, 1, 1], [-0.2, 0, (finger - 1.5) * -0.055]);
       if (padded) ellipsoid(hand, [0.016, 0.034, 0.018], [x, -0.051, 0.025], white);
     }
-    part(hand, new THREE.CapsuleGeometry(padded ? 0.016 : 0.013, 0.047, 4, 8), padded ? white : skin, [-side * 0.052, -0.035, -0.014], [1, 1, 1], [-0.4, 0, -side * 0.45]);
+    part(hand, new THREE.CapsuleGeometry(padded ? 0.016 : 0.013, 0.047, 6, 14), padded ? white : skin, [-side * 0.052, -0.035, -0.014], [1, 1, 1], [-0.4, 0, -side * 0.45]);
     if (padded) {
       ellipsoid(hand, [0.054, 0.032, 0.014], [0, 0.004, 0.037], trim);
-      part(hand, new THREE.CylinderGeometry(0.052, 0.055, 0.06, 12), kit, [0, 0.054, 0]);
-      for (const y of [0.031, 0.074]) part(hand, new THREE.CylinderGeometry(0.056, 0.056, 0.009, 16), white, [0, y, 0]);
+      part(hand, new THREE.CylinderGeometry(0.052, 0.055, 0.06, 28), kit, [0, 0.054, 0]);
+      for (const y of [0.031, 0.074]) part(hand, new THREE.CylinderGeometry(0.056, 0.056, 0.009, 28), white, [0, y, 0]);
       for (const x of [-0.032, 0, 0.032]) ellipsoid(hand, [0.014, 0.026, 0.008], [x, 0.002, 0.047], white);
       if (keeper) {
         hand.scale.set(1.34, 1.24, 1.38);
@@ -341,23 +348,23 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     player.add(leg);
     limb(leg, knee, [[0.055, 0.083, 0.099], [0.015, 0.124, 0.139], [-0.1, 0.128, 0.14], [-0.22, 0.118, 0.125], [-0.34, 0.1, 0.102], [-0.42, 0.088, 0.091], [-0.49, 0.091, 0.097], [-0.57, 0.103, 0.105], [-0.66, 0.103, 0.103], [-0.77, 0.086, 0.085], [-0.88, 0.064, 0.065], [-0.925, 0.063, 0.065]], 0.46);
     if (cheer) {
-      part(knee, new THREE.CylinderGeometry(0.091, 0.083, 0.063, 16), kit, [0, -0.32, 0]);
-      part(knee, new THREE.CylinderGeometry(0.083, 0.078, 0.02, 16), white, [0, -0.362, 0]);
+      part(knee, new THREE.CylinderGeometry(0.091, 0.083, 0.063, 32), kit, [0, -0.32, 0]);
+      part(knee, new THREE.CylinderGeometry(0.083, 0.078, 0.02, 32), white, [0, -0.362, 0]);
     }
     const foot = new THREE.Group();
     foot.position.y = -0.423;
     knee.add(foot);
-    part(foot, loft([[-0.068, 0.095, 0.177, -0.068], [-0.026, 0.094, 0.18, -0.073], [0.016, 0.087, 0.149, -0.045], [0.065, 0.069, 0.095]], 16), shoe);
-    part(foot, loft([[-0.094, 0.09, 0.173], [-0.066, 0.099, 0.184], [-0.055, 0.096, 0.18]], 16), dark, [0, 0, -0.07]);
+    part(foot, loft([[-0.068, 0.095, 0.177, -0.068], [-0.026, 0.094, 0.18, -0.073], [0.016, 0.087, 0.149, -0.045], [0.065, 0.069, 0.095]], 24), shoe);
+    part(foot, loft([[-0.094, 0.09, 0.173], [-0.066, 0.099, 0.184], [-0.055, 0.096, 0.18]], 24), dark, [0, 0, -0.07]);
     for (let lace = 0; lace < 3; lace++) tube(foot, [[-0.044, 0.057 - lace * 0.012, -0.075 - lace * 0.027], [0.044, 0.057 - lace * 0.012, -0.075 - lace * 0.027]], 0.005, trim);
     if (padded) {
-      part(knee, loft([[-0.4, 0.085, 0.048], [-0.36, 0.107, 0.059], [-0.05, 0.125, 0.071], [0.1, 0.121, 0.057], [0.15, 0.084, 0.052]], 16), white, [0, 0, -0.105]);
+      part(knee, loft([[-0.4, 0.085, 0.048], [-0.36, 0.107, 0.059], [-0.05, 0.125, 0.071], [0.1, 0.121, 0.057], [0.15, 0.084, 0.052]], 24), white, [0, 0, -0.105]);
       ellipsoid(knee, [0.126, 0.063, 0.032], [0, 0.03, -0.166], trim);
       ellipsoid(knee, [0.103, 0.048, 0.019], [0, 0.032, -0.184], white);
       tube(knee, [[-0.068, 0.049, -0.197], [0, 0.012, -0.205], [0.068, 0.049, -0.197]], 0.009, kit);
       tube(knee, [[side * 0.084, -0.35, -0.148], [side * 0.103, -0.2, -0.145], [side * 0.115, 0.064, -0.131]], 0.009, dark);
       for (const offset of [-0.073, -0.037, 0, 0.037, 0.073]) tube(knee, [[offset, -0.03, -0.169], [offset, -0.13, -0.174], [offset, -0.365, -0.151]], 0.015, white);
-      for (const height of [-0.076, -0.28]) part(knee, new THREE.CylinderGeometry(0.108, 0.108, 0.039, 14), trim, [0, height, -0.015], [1, 1, 1.15]);
+      for (const height of [-0.076, -0.28]) part(knee, new THREE.CylinderGeometry(0.108, 0.108, 0.039, 32), trim, [0, height, -0.015], [1, 1, 1.15]);
     }
     arms.push(arm); elbows.push(elbow); hands.push(hand); legs.push(leg); knees.push(knee); feet.push(foot);
   }
@@ -369,7 +376,7 @@ export function createCricketAvatar({ kit, skin, hair, white, dark, trim, helmet
     parent.add(mesh);
     resources.add(geometry);
   }
-  oval.dispose();
+  ovals.forEach(([, oval]) => oval.dispose());
   const joints = { torso, head, arms, elbows, hands, legs, knees, feet };
   if (models) {
     for (const [joint, part] of Object.entries(joints)) {

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.routes import multiplayer
 from src.game_room import MatchError
-from src.ipl_auction import AuctionRoom, POOL, PURSE, SLOTS, TEAMS
+from src.ipl_auction import AuctionRoom, MAX_OVERSEAS, MAX_SQUAD, MIN_SQUAD, POOL, PURSE, SEASON_MATCHES, TEAMS, XI_OVERSEAS
 
 
 def action(state, event, **values):
@@ -43,13 +43,13 @@ class AuctionTests(unittest.TestCase):
         self.assertEqual(room.squads['csk'][by_name['Prashant Veer']], 14.2)
         self.assertIn('Kartik Sharma', by_name)
         with self.assertRaises(MatchError):
-            self.send(room, 'csk', 'RETAIN', prices={by_name['MS Dhoni']: 4, by_name['Sanju Samson']: 18})
+            self.send(room, 'csk', 'RETAIN', prices=dict(list(room.squads['csk'].items())[:MIN_SQUAD + 1]))
         bench = by_name['Ramakrishna Ghosh']
         self.send(room, 'csk', 'RETAIN', prices={bench: 0.3})
         self.assertEqual(room.purse['csk'], 129.7)
         self.assertNotIn(bench, [room.lot, *room.queue])
         self.send(room, 'csk', 'AUTO')
-        self.assertEqual(len(set().union(*room.squads.values())), 110)
+        self.check_squads(room, budget=130)
         self.assertEqual(room.squads['csk'][bench], 0.3)
 
     def test_historical_team_counts_and_unplayed_keeper(self):
@@ -106,10 +106,14 @@ class AuctionTests(unittest.TestCase):
             self.send(room, team, 'AUTO')
         prices = [sale['price'] for sale in room.history if sale['team']]
         self.assertGreater(sum(price < 10 for price in prices), len(prices) // 2)
-        for team in room.players:
-            self.send(room, team, 'CAPTAIN', pid=next(iter(room.squads[team])))
+        self.assertEqual(room.phase, 'season')
         host, guest = room.players
         pid, salary = next(iter(room.squads[host].items()))
+        with self.assertRaises(MatchError):
+            self.send(room, host, 'RETAIN', prices={pid: salary})
+        with self.assertRaises(MatchError):
+            self.send(room, guest, 'PLAY', to=SEASON_MATCHES)
+        self.send(room, host, 'PLAY', to=SEASON_MATCHES)
         with self.assertRaises(MatchError):
             self.send(room, guest, 'RETAIN', prices={pid: salary})
         with self.assertRaises(MatchError):
@@ -135,11 +139,9 @@ class AuctionTests(unittest.TestCase):
             self.assertEqual(room.year, year)
             self.send(room, 'mi', 'AUTO')
             self.assertEqual(room.squads['mi'][pid], price)
-            self.send(room, 'mi', 'CAPTAIN', pid=pid)
             self.assertEqual(room.phase, 'season')
-            self.assertEqual(len(set().union(*room.squads.values())), 110)
-            for team, squad in room.squads.items():
-                self.assertEqual(room.purse[team] + sum(squad.values()), budget)
+            self.check_squads(room, budget)
+            self.send(room, 'mi', 'PLAY', to=SEASON_MATCHES)
 
     def send(self, room, team, event, **values):
         room.action(team, action(room.snapshot(team), event, **values), room.updated_at)
@@ -154,14 +156,76 @@ class AuctionTests(unittest.TestCase):
             self.send(room, room.host, "START")
         return room
 
-    def check_squads(self, room):
-        self.assertEqual(len(set().union(*room.squads.values())), 110)
+    def check_squads(self, room, budget=PURSE):
+        owned = [pid for squad in room.squads.values() for pid in squad]
+        self.assertEqual(len(owned), len(set(owned)))
         for team, squad in room.squads.items():
-            self.assertEqual(Counter(POOL[p]["slot"] for p in squad), SLOTS)
-            self.assertLessEqual(sum(POOL[p]["country"] != "India" for p in squad), 4)
-            self.assertEqual(sum(squad.values()) + room.purse[team], PURSE)
+            self.assertTrue(MIN_SQUAD <= len(squad) <= MAX_SQUAD, (team, len(squad)))
+            self.assertLessEqual(sum(room.pool[p]["country"] != "India" for p in squad), MAX_OVERSEAS)
+            self.assertTrue(any(map(room.keeper, squad)), team)
+            self.assertEqual(round(sum(squad.values()) + room.purse[team], 2), budget)
             self.assertGreaterEqual(room.purse[team], 0)
-            self.assertIn(room.captains[team], squad)
+            sheet = room.sheets[team][-1]
+            self.assertEqual(len(set(sheet["xi"])), 11)
+            self.assertTrue(set(sheet["xi"]) <= squad.keys())
+            self.assertTrue(any(map(room.keeper, sheet["xi"])))
+            self.assertLessEqual(sum(room.pool[p]["country"] != "India" for p in sheet["xi"]), XI_OVERSEAS)
+            self.assertIn(sheet["captain"], sheet["xi"])
+
+    def test_squads_take_eight_overseas_any_number_of_keepers_and_keep_a_place_for_one(self):
+        room = self.make_room(1)
+        team, rival = TEAMS[0], TEAMS[1]
+        indian = [pid for pid in POOL if POOL[pid]["country"] == "India" and not room.keeper(pid)]
+        overseas = [pid for pid in POOL if POOL[pid]["country"] != "India" and not room.keeper(pid)]
+        keepers = [pid for pid in POOL if POOL[pid]["country"] == "India" and room.keeper(pid)]
+        room.squads[team] = dict.fromkeys(overseas[:MAX_OVERSEAS], 1)
+        self.assertFalse(room.fits(room.squads[team], overseas[MAX_OVERSEAS]))
+        self.assertTrue(room.fits(room.squads[team], indian[0]))
+        room.squads[team].update(dict.fromkeys(indian[:MAX_SQUAD - 1 - MAX_OVERSEAS], 1))
+        self.assertFalse(room.fits(room.squads[team], indian[-1]))
+        self.assertTrue(room.fits(room.squads[team], keepers[0]))
+        self.assertEqual(room.limit(team, keepers[0]), int(room.purse[team]))
+        # A side may hold several keepers while enough Indian keepers stay free for the nine sides without one.
+        room.purse[rival] = 100
+        room.squads[rival] = dict.fromkeys(keepers[:len(keepers) - 10], 1)
+        self.assertGreater(room.limit(rival, keepers[-1]), 0)
+        room.squads[rival][keepers[-10]] = 1
+        self.assertEqual(room.limit(rival, keepers[-1]), 0)
+        self.assertGreater(room.limit(rival, overseas[0]), 0)
+
+    def test_xi_changes_apply_from_the_next_match_and_follow_the_xi_rules(self):
+        room = self.make_room(1)
+        self.send(room, room.host, "AUTO")
+        team = room.host
+        squad = room.squads[team]
+        default = room.sheets[team][0]
+        bench = [pid for pid in squad if pid not in default["xi"] and POOL[pid]["country"] == "India"]
+        keeper = next(pid for pid in default["xi"] if room.keeper(pid))
+        swap = [keeper, *[pid for pid in default["xi"] if pid != keeper][:9], bench[0]]
+        self.send(room, team, "LINEUP", xi=swap, captain=keeper)
+        self.assertEqual(room.sheets[team], [{"from": 0, "xi": swap, "captain": keeper}])
+        self.send(room, team, "PLAY", to=5)
+        self.send(room, team, "LINEUP", xi=default["xi"], captain=default["captain"])
+        self.send(room, team, "LINEUP", xi=swap, captain=swap[1])
+        self.assertEqual([sheet["from"] for sheet in room.sheets[team]], [0, 5])
+        self.assertEqual(room.sheets[team][-1]["captain"], swap[1])
+        not_keepers = [pid for pid in squad if not room.keeper(pid) and POOL[pid]["country"] == "India"]
+        foreign = [pid for pid in squad if POOL[pid]["country"] != "India"]
+        rival = next(iter(room.squads[TEAMS[1]]))
+        for xi, captain in [(swap[:10], keeper), (swap[:10] + [swap[0]], keeper), (swap[:10] + [rival], keeper),
+                            (not_keepers[:11], not_keepers[0]), (swap, bench[1])]:
+            with self.assertRaises(MatchError):
+                self.send(room, team, "LINEUP", xi=xi, captain=captain)
+        if len(foreign) > XI_OVERSEAS:
+            with self.assertRaises(MatchError):
+                self.send(room, team, "LINEUP", xi=[keeper, *foreign[:XI_OVERSEAS + 1], *not_keepers][:11], captain=keeper)
+        self.send(room, team, "PLAY", to=3)
+        self.assertEqual(room.played, 5)
+        with self.assertRaises(MatchError):
+            self.send(room, team, "PLAY", to=SEASON_MATCHES + 1)
+        self.send(room, team, "PLAY", to=SEASON_MATCHES)
+        with self.assertRaises(MatchError):
+            self.send(room, team, "LINEUP", xi=swap, captain=keeper)
 
     def test_mini_and_mega_sets_do_not_mix_roles(self):
         for year in (2025, 2027):
@@ -191,10 +255,7 @@ class AuctionTests(unittest.TestCase):
                 self.send(room, room.host, "BID", amount=room.next_price())
             else:
                 room.expire(room.cpu_at or room.deadline)
-            self.assertGreaterEqual(room.purse[room.host], 2 * (11 - len(room.squads[room.host])))
-        with self.assertRaises(MatchError):
-            self.send(room, room.host, "CAPTAIN", pid=next(iter(room.squads[TEAMS[1]])))
-        self.send(room, room.host, "CAPTAIN", pid=next(iter(room.squads[room.host])))
+            self.assertGreaterEqual(room.purse[room.host], 2 * room.needed(room.squads[room.host]))
         self.assertEqual(room.phase, "season")
         self.check_squads(room)
 
@@ -213,7 +274,6 @@ class AuctionTests(unittest.TestCase):
             room.action(TEAMS[1], bid, room.updated_at)
         while room.phase == "bidding":
             room.expire(room.deadline)
-        room.expire(room.deadline)
         self.assertEqual(room.phase, "season")
         self.check_squads(room)
 
@@ -307,10 +367,9 @@ class AuctionTests(unittest.TestCase):
         room.connect(room.authenticate(token), True, 161)
         self.assertTrue(room.snapshot(guest)["players"][guest]["auto"])
         self.send(room, room.host, "AUTO")
-        self.assertEqual(room.phase, "captains")
-        self.assertNotIn(guest, room.captains)
-        self.send(room, guest, "CAPTAIN", pid=next(iter(room.squads[guest])))
-        room.expire(room.deadline)
+        self.assertEqual(room.phase, "season")
+        sheet = room.sheets[guest][0]
+        self.send(room, guest, "LINEUP", xi=sheet["xi"], captain=sheet["xi"][-1])
         self.check_squads(room)
 
     def test_private_room_reconnect_and_shared_season(self):
@@ -349,12 +408,17 @@ class AuctionTests(unittest.TestCase):
                         socket.send_json(action(state, "AUTO"))
                         state = a.receive_json()
                         self.assertEqual(b.receive_json()["squads"], state["squads"])
-                    self.assertEqual(state["phase"], "captains")
-                    for owner, socket in [("rcb", a), ("mi", b)]:
-                        socket.send_json(action(state, "CAPTAIN", pid=next(iter(state["squads"][owner]))))
-                        state = a.receive_json()
-                        other = b.receive_json()
                     self.assertEqual(state["phase"], "season")
                     self.assertTrue(state["seed"])
-                    for key in ("seed", "squads", "purse", "captains"):
+                    for owner, socket in [("rcb", a), ("mi", b)]:
+                        sheet = state["sheets"][owner][0]
+                        socket.send_json(action(state, "LINEUP", xi=sheet["xi"][::-1], captain=sheet["xi"][0]))
+                        state = a.receive_json()
+                        other = b.receive_json()
+                    b.send_json(action(state, "PLAY", to=1))
+                    self.assertEqual(b.receive_json()["type"], "ERROR")
+                    a.send_json(action(state, "PLAY", to=1))
+                    state, other = a.receive_json(), b.receive_json()
+                    self.assertEqual(state["played"], 1)
+                    for key in ("seed", "squads", "purse", "sheets", "played"):
                         self.assertEqual(state[key], other[key])

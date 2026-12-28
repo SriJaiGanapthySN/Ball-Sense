@@ -9,6 +9,8 @@ import { IPL } from "./iplGame.js";
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const gamesPerTeam = (rounds, n) => Array.from({ length: n }, (_, team) => rounds.flat().filter(([a, b]) => a === team || b === team).length);
 
+const sheetsFor = (squads, captains) => Object.fromEntries(Object.entries(squads).map(([team, squad]) => [team, [{ from: 0, xi: Object.keys(squad), captain: captains[team] }]]));
+
 test("every historical auction pool supplies ten playable XIs", () => {
   const model = loadFixture("ipl");
   for (const [key, { type, pool }] of Object.entries(IPL.auctions)) {
@@ -19,9 +21,33 @@ test("every historical auction pool supplies ten playable XIs", () => {
       captains[team] = domestic.WK.pop();
       squads[team] = Object.fromEntries([captains[team], ...domestic.BAT.splice(0, 5), ...domestic.BOWL.splice(0, 5)].map((pid) => [pid, 1]));
     }
-    const league = buildLeague(model, year, null, { year, mode: type, seat: "mi", squads, captains });
+    const league = buildLeague(model, year, null, { year, mode: type, seat: "mi", squads, sheets: sheetsFor(squads, captains) });
     assert.equal(league.teams.length, 10);
   }
+});
+
+test("an auction XI change from the squad plays only in the matches after it", () => {
+  const model = loadFixture("ipl");
+  const domestic = Object.groupBy(Object.keys(IPL.players).filter((pid) => IPL.players[pid].country === "India"), (pid) => IPL.players[pid].slot);
+  const squads = {}, captains = {};
+  for (const key of model.season(IPL.year).teams) {
+    const ids = [domestic.WK.pop(), ...domestic.BAT.splice(0, 6), ...domestic.BOWL.splice(0, 6)];
+    squads[key] = Object.fromEntries(ids.map((pid) => [pid, 1]));
+    captains[key] = ids[0];
+  }
+  const sheets = Object.fromEntries(Object.keys(squads).map((key) => [key, [{ from: 0, xi: Object.keys(squads[key]).slice(0, 11), captain: captains[key] }]]));
+  const before = simulateSeason(buildLeague(model, IPL.year, null, { seat: "mi", squads, sheets }), { seed: "rotation" });
+  const bench = Object.keys(squads.mi).find((pid) => !sheets.mi[0].xi.includes(pid));
+  const changed = { ...sheets, mi: [...sheets.mi, { from: 20, xi: [...sheets.mi[0].xi.slice(0, 10), bench], captain: bench }] };
+  const after = simulateSeason(buildLeague(model, IPL.year, null, { seat: "mi", squads, sheets: changed }), { seed: "rotation" });
+  assert.deepEqual(after.matches.slice(0, 20), before.matches.slice(0, 20));
+  const mi = after.teams.findIndex((team) => team.id === "mi");
+  const named = (match) => match.cards.filter((card) => card.side === mi).flatMap((card) => [...card.batters, ...card.didNotBat])
+    .some((row) => row.name.replace(/ \(c\)$/, "") === IPL.players[bench].name);
+  const games = after.matches.filter((match) => match.a === mi || match.b === mi);
+  assert.ok(games.some((match) => match.id > 20) && games.every((match) => named(match) === match.id > 20));
+  assert.equal(after.teams[mi].captain, `${IPL.players[bench].name} (c)`);
+  assert.throws(() => buildLeague(model, IPL.year, null, { seat: "mi", squads, sheets: { ...sheets, mi: [{ from: 0, xi: sheets.csk[0].xi, captain: captains.csk }] } }), /another squad/);
 });
 
 test("auction bench players without match cards can play and captain a season", () => {
@@ -37,7 +63,7 @@ test("auction bench players without match cards can play and captain a season", 
       if (!index) captains[team] = pid;
     }
   }
-  const league = buildLeague(model, IPL.year, null, { year: IPL.year + 1, mode: 'mini', seat: 'csk', squads, captains, carry });
+  const league = buildLeague(model, IPL.year, null, { year: IPL.year + 1, mode: 'mini', seat: 'csk', squads, sheets: sheetsFor(squads, captains), carry });
   const result = simulateSeason(league, { seed: 'bench' });
   assert.equal(result.matches.length, 74);
   assert.equal(result.teams.find((team) => team.user).captain, 'csk-0 (c)');
@@ -54,7 +80,7 @@ test("auction owners see the same 74 matches, using only the ten purchased XIs a
     captains[key] = ids[0];
   }
   const play = (seat) => {
-    const league = buildLeague(model, IPL.year, null, { seat, squads, captains });
+    const league = buildLeague(model, IPL.year, null, { seat, squads, sheets: sheetsFor(squads, captains) });
     for (const team of league.teams) {
       assert.deepEqual(new Set(team.players.map((player) => player.pid)), new Set(Object.keys(squads[team.key])));
       assert.equal(team.captain, `${IPL.players[captains[team.key]].name} (c)`);

@@ -114,7 +114,7 @@ function Locked({ what, left, onShowAll }) {
     <div className="dr-empty">
       <Lock size={20} aria-hidden="true" />
       <p>{what} are revealed after the final ({left} {left === 1 ? "match" : "matches"} to go).</p>
-      <button type="button" className="btn btn-secondary" onClick={onShowAll}>Show all</button>
+      {onShowAll && <button type="button" className="btn btn-secondary" onClick={onShowAll}>Show all</button>}
     </div>
   );
 }
@@ -400,11 +400,16 @@ export function Squad({ model, result }) {
   );
 }
 
-/** A simulated season: reveal controls, live table, results, bracket, awards, records and the user's player lines. */
-export function Results({ model, result, onOpen, restored = false, onNew, children }) {
+/** A simulated season: reveal controls, live table, results, bracket, awards, records and the user's player lines.
+ * By default the reveal is local. An auction season passes `played` (matches the server has played) and, for the host
+ * only, `onPlay(target)`; played matches cannot be hidden again. */
+export function Results({ model, result, onOpen, restored = false, onNew, children, played, onPlay }) {
   const idPrefix = useId();
   const total = result.matches.length;
-  const [shown, setShown] = useState(restored ? total : 0);
+  const controlled = played !== undefined;
+  const [own, setOwn] = useState(restored ? total : 0);
+  const shown = controlled ? played : own;
+  const setShown = controlled ? onPlay : setOwn;
   const [tab, setTab] = useState("table");
   const heading = useRef(null);
   const leagueCount = useMemo(() => result.matches.filter((match) => match.stage === "League").length, [result]);
@@ -413,7 +418,7 @@ export function Results({ model, result, onOpen, restored = false, onNew, childr
   const table = useMemo(() => computeTable(revealed, result.teams, result.format, result.overs), [revealed, result]);
   const done = shown === total;
   const leagueDone = shown >= leagueCount;
-  const showAll = () => setShown(total);
+  const showAll = setShown && (() => setShown(total));
   const last = result.matches[shown - 1];
   const status = shown === 0 ? `Season not started · ${total} matches` : done ? `Season complete · ${total} matches` : `Match ${shown} of ${total} · ${stageOf(last)}`;
   const mine = result.teams.find((team) => team.user);
@@ -435,17 +440,17 @@ export function Results({ model, result, onOpen, restored = false, onNew, childr
         <h3 id={`${idPrefix}-results-title`} ref={heading} tabIndex={-1}>{result.year} season</h3>
         <span className="dr-sub">{mine?.key && (mine.id === mine.key ? `Your franchise: ${mine.name}` : `Your XI took the place of ${model.teamName(mine.key, result.year)}`)}{mine?.captain && ` / captain ${mine.captain.replace(" (c)", "")}`}</span>
       </div>
-      <div className="dr-actions dr-se-controls">
+      {setShown && <div className="dr-actions dr-se-controls">
         <button type="button" className="btn" onClick={showAll} disabled={done}><ChevronsRight size={16} aria-hidden="true" />{shown ? "Skip to the end" : "Show the whole season"}</button>
         <button type="button" className="btn btn-secondary" onClick={() => setShown(shown + 1)} disabled={done}><StepForward size={15} aria-hidden="true" />{shown ? "Next match" : "Watch match by match"}</button>
         <button type="button" className="btn btn-secondary" onClick={() => setShown(nextMine + 1)} disabled={nextMine < 0}><Star size={15} aria-hidden="true" />My next match</button>
-      </div>
-      <div className="dr-se-jump">
+      </div>}
+      {setShown && <div className="dr-se-jump">
         <span>Jump to</span>
         <button type="button" className="text-button" onClick={() => setShown(ends.find((end) => end > shown) ?? total)} disabled={done}><SkipForward size={14} aria-hidden="true" />Next round</button>
         <button type="button" className="text-button" onClick={() => setShown(leagueCount)} disabled={leagueDone}><FastForward size={14} aria-hidden="true" />End of the league</button>
-        <button type="button" className="text-button" onClick={() => setShown(0)} disabled={shown === 0}><RotateCcw size={14} aria-hidden="true" />Start again</button>
-      </div>
+        {!controlled && <button type="button" className="text-button" onClick={() => setShown(0)} disabled={shown === 0}><RotateCcw size={14} aria-hidden="true" />Start again</button>}
+      </div>}
       <div className="dr-se-progress">
         <div className="dr-progress" role="progressbar" aria-label="Season progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={shown}><span style={{ width: `${(shown / total) * 100}%` }} /></div>
         <span className="dr-sub" aria-live="polite">{status}</span>
