@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Copy, HelpCircle, Shuffle } from "lucide-react";
 import { getFoursPuzzle, submitFoursGuess } from "../api.js";
-import { FOURS_STORAGE_KEY, foursShareText, loadFoursRecord, recordFoursResult, shuffleArray, splitPlayerName } from "../lib/fours.js";
+import { FOURS_STORAGE_KEY, foursShareText, guessKey, loadFoursRecord, recordFoursResult, shuffleArray, splitPlayerName } from "../lib/fours.js";
 import { pageLink } from "../lib/siteLinks.js";
 import "./Fours.css";
 
@@ -92,6 +92,12 @@ function FoursRound({ difficulty, setDifficulty }) {
 
   async function handleSubmit() {
     if (!puzzle || selected.length !== 4 || busy || finished) return;
+    const key = guessKey(selected);
+    const guesses = game?.guesses || [];
+    if (guesses.includes(key)) {
+      setToast("Already attempted");
+      return;
+    }
     setBusy(true);
     setError(null);
     setToast(null);
@@ -110,6 +116,7 @@ function FoursRound({ difficulty, setDifficulty }) {
         }
       }
       const nextHistory = [...(game?.history || []), selected.map((id) => (res.correct ? res.group.tier : (playerTier[id] ?? 0)))];
+      const nextGuesses = [...guesses, key];
 
       if (res.correct) {
         const nextSolved = [...solvedGroups, res.group];
@@ -120,6 +127,7 @@ function FoursRound({ difficulty, setDifficulty }) {
             history: nextHistory,
             won: res.finished,
             allGroups: res.groups || null,
+            guesses: nextGuesses,
           }),
         );
         setSelected([]);
@@ -132,6 +140,7 @@ function FoursRound({ difficulty, setDifficulty }) {
             history: nextHistory,
             won: false,
             allGroups: res.groups || null,
+            guesses: nextGuesses,
           }),
         );
         if (res.finished) setSelected([]);

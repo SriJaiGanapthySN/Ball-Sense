@@ -24,10 +24,13 @@ export function splitPlayerName(name) {
   return { first: parts.slice(0, splitAt).join(" "), last: parts.slice(splitAt).join(" ") };
 }
 
-export function recordFoursResult(record, number, { solvedGroups, misses, history, won, allGroups }) {
+/** Order-free key for a set of four player ids, so the same four in any order count as one attempt. */
+export const guessKey = (ids) => [...ids].sort().join(",");
+
+export function recordFoursResult(record, number, { solvedGroups, misses, history, won, allGroups, guesses = [] }) {
   if (record.games[number]?.finished || number !== record.round) return record;
   const finished = won || misses >= 4;
-  const nextGame = { solvedGroups, misses, history, finished, won, allGroups };
+  const nextGame = { solvedGroups, misses, history, finished, won, allGroups, guesses };
   const updated = { ...record, games: { ...record.games, [number]: nextGame } };
   if (!finished) return updated;
   updated.played = record.played + 1;

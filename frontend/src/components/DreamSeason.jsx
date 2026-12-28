@@ -417,7 +417,8 @@ export function Results({ model, result, onOpen, restored = false, onNew, childr
   const last = result.matches[shown - 1];
   const status = shown === 0 ? `Season not started · ${total} matches` : done ? `Season complete · ${total} matches` : `Match ${shown} of ${total} · ${stageOf(last)}`;
   const mine = result.teams.find((team) => team.user);
-
+  const meIndex = result.teams.indexOf(mine);
+  const nextMine = result.matches.findIndex((match, index) => index >= shown && (match.a === meIndex || match.b === meIndex));
   useEffect(() => { heading.current.focus({ preventScroll: true }); }, []);
   function onTabKey(event) {
     const current = TABS.findIndex(([id]) => id === tab);
@@ -437,6 +438,7 @@ export function Results({ model, result, onOpen, restored = false, onNew, childr
       <div className="dr-actions dr-se-controls">
         <button type="button" className="btn" onClick={showAll} disabled={done}><ChevronsRight size={16} aria-hidden="true" />{shown ? "Skip to the end" : "Show the whole season"}</button>
         <button type="button" className="btn btn-secondary" onClick={() => setShown(shown + 1)} disabled={done}><StepForward size={15} aria-hidden="true" />{shown ? "Next match" : "Watch match by match"}</button>
+        <button type="button" className="btn btn-secondary" onClick={() => setShown(nextMine + 1)} disabled={nextMine < 0}><Star size={15} aria-hidden="true" />My next match</button>
       </div>
       <div className="dr-se-jump">
         <span>Jump to</span>

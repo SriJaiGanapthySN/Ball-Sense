@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dailyRequest, getFoursPuzzle } from "../api.js";
-import { foursShareText, loadFoursRecord, recordFoursResult, splitPlayerName } from "./fours.js";
+import { foursShareText, guessKey, loadFoursRecord, recordFoursResult, splitPlayerName } from "./fours.js";
+
+test("Fours remembers a tried four in any order so it cannot cost a second miss", () => {
+  const record = recordFoursResult(loadFoursRecord({ getItem: () => null }), 1, {
+    solvedGroups: [], misses: 1, history: [[0, 0, 1, 2]], won: false, allGroups: null, guesses: [guessKey(["b", "a", "d", "c"])],
+  });
+  assert.ok(record.games[1].guesses.includes(guessKey(["d", "c", "b", "a"])));
+});
 
 test("Fours recovers from a direct API 404 without sending a JSON preflight on GET", async (t) => {
   const board = { number: 360, players: [{ id: "1", name: "Mohammad Nabi" }] };
