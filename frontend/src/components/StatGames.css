@@ -58,8 +58,7 @@
 .sg .sg-player h3 { margin: 0; font: 600 clamp(21px, 2.2vw, 30px)/1.12 var(--font-serif); overflow-wrap: anywhere; }
 .sg-player span:not(.kicker) { color: var(--text-soft); font-size: 14px; }
 .sg-player small, .sg-grid small { color: var(--muted); }
-.sg-ranks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.sg-ranks button, .sg-grid button {
+.sg-grid button {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -72,11 +71,8 @@
   font: 600 14px/1.25 var(--font-body);
   overflow-wrap: anywhere;
 }
-.sg-ranks button { text-align: left; min-height: 60px; }
-.sg-ranks strong { min-width: 1em; font: 800 26px/1 var(--font-display); color: var(--accent); }
-.sg-ranks svg { margin-left: auto; color: var(--muted); flex: none; }
-.sg-ranks button:disabled, .sg-grid button:has(span) { border-style: solid; background: #183a29; color: var(--text); }
-.sg-ranks button:enabled:hover, .sg-grid button:enabled:hover, .sg-option:hover {
+.sg-grid button:has(span) { border-style: solid; background: #183a29; color: var(--text); }
+.sg-grid button:enabled:hover, .sg-option:hover {
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), .12);
   color: var(--accent-strong);
@@ -117,9 +113,7 @@
   .sg-board .sg-player .dr-avatar { grid-column: 1; grid-row: 1 / 5; align-self: center; }
   .sg-player .dr-avatar { width: 68px; height: 68px; margin: 8px 0; }
   .sg-player .dr-avatar-initials { max-width: 68px; max-height: 68px; }
-  .sg-ranks, .sg-grid { gap: 6px; }
-  .sg-ranks button { min-height: 50px; padding: 8px; gap: 6px; font-size: 12px; }
-  .sg-ranks strong { font-size: 20px; }
+  .sg-grid { gap: 6px; }
   .sg-grid button { min-height: 78px; padding: 5px 3px; font-size: 12px; }
   .sg-grid button span { font-size: 10px; }
   .sg-counter { padding: 6px 12px; }
@@ -133,4 +127,9 @@
   .sg-clues { grid-template-columns: 1fr; gap: 8px; }
   .sg-clues div { min-height: 0; padding: 14px; }
   .sg-results th, .sg-results td { font-size: 12px; padding: 6px 3px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sg-grid button, .sg-option { transition: background .18s, border-color .18s, transform .18s; }
+  .sg-grid button:enabled:active, .sg-option:active { transform: scale(.96); }
+  .sg-grid button:has(span) svg, .sg-answer, .sg-duel + .sg-actions strong { animation: rise-in .26s var(--ease); }
 }

@@ -30,9 +30,9 @@ export default function ScoreTicker({ live, onOpen }) {
     return (
       <button key={`${match.id}-${index}`} className={`ticker-item ${state}`} onClick={() => onOpen(match)} title={`${match.name}: ${match.status}`}>
         <span className="ticker-state">{state === "live" ? "Live" : state === "finished" ? "Result" : "Next"}</span>
-        <span className={home.winner ? "win" : ""}>{home.name} <b>{home.score}</b></span>
+        <span className={home.winner ? "win" : ""}>{home.name} <b key={home.score}>{home.score}</b></span>
         <span className="ticker-v">v</span>
-        <span className={away.winner ? "win" : ""}>{away.name} <b>{away.score}</b></span>
+        <span className={away.winner ? "win" : ""}>{away.name} <b key={away.score}>{away.score}</b></span>
         <small>{state === "upcoming" ? new Date(match.start_time).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : match.status}</small>
       </button>
     );

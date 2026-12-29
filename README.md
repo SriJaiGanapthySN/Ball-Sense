@@ -60,9 +60,9 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 * **Everything is optional**: Pick any competition, or just explore the stats without ever drafting an XI. Data comes from [Cricsheet](https://cricsheet.org) ball-by-ball files (ODC-BY licence), built offline into compact JSON; captaincy records come from Wikipedia's captain lists (CC BY-SA).
 
 ### 7. IPL quick games
-Open a game from **The Pavilion**. Rounds stay in progress when you switch tabs within the site. **New round** deals a fresh challenge. The games use IPL match lineups and career totals, not the auction squads. Renamed franchises count as the same club. Ranking, comparisons and Bingo draw from players with at least 25 appearances.
+Open a game from **The Pavilion** or use **Find a page** (Ctrl+K or Cmd+K). Rounds stay in progress when you switch tabs within the site. The games use IPL match lineups and career totals, not the auction squads. Renamed franchises count as the same club. Ranking, comparisons and Bingo draw from players with at least 25 appearances.
 
-* **Blind Ranking**: A surprise stat, ten players and ten ranks. No. 1 is highest. Place each player before seeing the next; the final reveal awards 10 points per exact rank and 5 if one place away.
+* **Blind Ranking**: Start with a surprise stat or use **New round** to choose one of eight stats. Tap an open rank or press **1-9** (**0** for tenth place). No. 1 is highest. Each choice locks before the next player appears; the numbers stay hidden until pick ten. The reveal awards 10 points per exact rank and 5 if one place away. Compare **Actual order** and **Your order**, then replay the category or choose another.
 * **Higher or Lower**: Predict whether the next player's hidden stat beats the visible number. Each correct call sets the next benchmark. A miss ends the streak. Ties are excluded.
 * **Cricket Bingo**: Fill a 4-by-4 board of clubs and milestones. Each player fits at least one open tile. Rows, columns and diagonals count as lines. Fill the card before three misses.
 * **Stat Hunt**: Six different clubs, each paired with a career milestone. Search by name and choose any player who meets both clues. Skip to reveal the answers.
@@ -73,7 +73,7 @@ Open a game from **The Pavilion**. Rounds stay in progress when you switch tabs 
 
 | Tab | Feature | Highlights |
 |---|---|---|
-| **Home / Overview** | **Match Centre** | Full-screen landing banner, quick feature launchpad, feed status, and instant navigation. |
+| **Home / Overview** | **Match Centre** | Switch the spotlight between matches, Blind Ranking and Dream XI. Filter the Pavilion by game type or jump directly to a page with the navigation search. Motion effects respect the device's reduced-motion preference. |
 | **Series Predictor** | **ML Matchup Predictor** | Win probability predictions with custom team kit color mapping and historical stats breakdown. |
 | **Live Matches** | **Real-Time Tracker** | Scores, logos, full scorecards, toss, filters and What-If cloning. Open matches check for new deliveries every 3 seconds; the fixture list refreshes every minute. |
 | **Analytics** | **Global & Team Analytics** | Filterable career leaderboards across formats, team yearly trends, economy leaders, and series win rates. |

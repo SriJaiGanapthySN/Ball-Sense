@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, Check, Lock, Plus, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, RotateCcw } from "lucide-react";
 import { int, ROLE_LABEL } from "../lib/dreamFormat.js";
 import { findPlayers } from "../lib/guessPlayer.js";
-import { bingoLines, dealBingo, dealHunt, playBingo, players, rankingResult, statDeck, STATS, through } from "../lib/statGames.js";
+import { bingoLines, dealBingo, dealHunt, playBingo, players, statDeck, STATS, through } from "../lib/statGames.js";
 import { Avatar } from "./DreamPrimitives.jsx";
+import BlindRanking from "./BlindRanking.jsx";
 import "./StatGames.css";
 
 function Heading({ title, progress, children }) {
@@ -25,50 +26,6 @@ function Player({ player, label, value }) {
       <small>IPL {player.first}{player.last !== player.first && ` - ${player.last}`}</small>
       {value !== undefined && <strong className="sg-value">{value === null ? "?" : int(value)}</strong>}
     </article>
-  );
-}
-
-function BlindRanking({ initial: { stat, deck } }) {
-  const [places, setPlaces] = useState(() => Array(10).fill(null));
-  const count = places.filter(Boolean).length;
-  if (count === places.length) {
-    const { rows, score } = rankingResult(places, stat);
-    return (
-      <>
-        <Heading title={`IPL ${STATS[stat].toLowerCase()} revealed`} progress={`${score} / 100`}>
-          {rows.filter((row) => row.points === 10).length} exact ranks. Earn 10 points for an exact rank and 5 for one place away.
-        </Heading>
-        <table className="sg-results">
-          <thead><tr><th>Rank</th><th>Player</th><th>{STATS[stat]}</th><th>Your rank</th><th>Pts</th></tr></thead>
-          <tbody>{rows.map(({ player, rank, picked, points }) => (
-            <tr key={player.id} className={picked === rank ? "sg-hit" : ""}>
-              <td>{rank}</td><th scope="row">{player.name}</th><td>{int(player[stat])}</td><td>{picked}</td><td>{points}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </>
-    );
-  }
-  const player = deck[count];
-  return (
-    <>
-      <Heading title={`Rank by IPL ${STATS[stat].toLowerCase()}`} progress={`${count} / 10 locked`}>
-        No. 1 is highest. Choose an empty spot for each player. All ten numbers stay hidden until the last pick.
-      </Heading>
-      <div className="sg-board">
-        <Player player={player} label={`Player ${count + 1} of 10`} />
-        <div className="sg-ranks" role="group" aria-label="Choose a rank">
-          {places.map((picked, i) => (
-            <button key={i} type="button" disabled={!!picked}
-              aria-label={`Rank ${i + 1}: ${picked ? picked.name : "open"}`}
-              onClick={() => setPlaces(places.map((p, slot) => slot === i ? player : p))}>
-              <strong>{i + 1}</strong><span>{picked?.name || "Place here"}</span>
-              {picked ? <Lock size={14} /> : <Plus size={17} />}
-            </button>
-          ))}
-        </div>
-      </div>
-    </>
   );
 }
 
@@ -195,25 +152,25 @@ function StatHunt({ initial: questions }) {
 }
 
 const GAMES = {
-  blind: [statDeck, BlindRanking], higherlower: [statDeck, HigherLower],
+  blind: [(stat) => statDeck(Math.random, stat), BlindRanking], higherlower: [statDeck, HigherLower],
   bingo: [dealBingo, CricketBingo], stathunt: [dealHunt, StatHunt],
 };
 
-export default function StatGamesTab({ mode }) {
+export default function StatGamesTab({ mode, active }) {
   const [deal, Game] = GAMES[mode];
-  function start(round) {
-    try { return { round, initial: deal() }; }
+  function start(round, stat) {
+    try { return { round, initial: deal(stat) }; }
     catch (error) { return { round, error: error.message }; }
   }
   const [state, setState] = useState(() => start(0));
-  const restart = () => setState(start(state.round + 1));
-  if (state.error) return <div className="error-banner" role="alert">{state.error}<button className="text-button" onClick={restart}>Try again</button></div>;
+  const restart = (stat) => setState(start(state.round + 1, stat));
+  if (state.error) return <div className="error-banner" role="alert">{state.error}<button className="text-button" onClick={() => restart()}>Try again</button></div>;
   return (
-    <section className="sg">
-      <Game key={state.round} initial={state.initial} />
+    <section className={`sg sg-${mode}`}>
+      <Game key={state.round} initial={state.initial} active={active} onNewRound={restart} />
       <footer className="sg-footer">
         <span>IPL records through {through} / Cricsheet (ODC-BY)</span>
-        <button className="btn btn-secondary" onClick={restart}><RotateCcw size={15} />New round</button>
+        {mode !== "blind" && <button className="btn btn-secondary" onClick={() => restart()}><RotateCcw size={15} />New round</button>}
       </footer>
     </section>
   );

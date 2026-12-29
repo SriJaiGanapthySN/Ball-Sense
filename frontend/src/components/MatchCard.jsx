@@ -22,7 +22,7 @@ function teamLogo(match, team) {
 function FixtureScore({ entry, label }) {
   return <div className="fixture-score">
     {label && <span>{label}</span>}
-    <strong>{entry.r ?? "-"}<small>/{entry.w ?? "-"}</small></strong>
+    <strong key={`${entry.r}-${entry.w}`}>{entry.r ?? "-"}<small>/{entry.w ?? "-"}</small></strong>
     <em>{[entry.o != null && `${entry.o} ov`, entry.target && `Target ${entry.target}`].filter(Boolean).join(' · ')}</em>
   </div>;
 }

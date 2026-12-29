@@ -1,6 +1,5 @@
-import { useMemo } from "react";
-import { Brain } from "lucide-react";
-import { ArrowRight, ArrowUpRight, BarChart3, BookOpen, FlaskConical, Gavel, Grid2x2, Hand, LayoutDashboard, Radio, Target, Trophy, Users, UserSearch } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowRight, ArrowUpRight, BarChart3, BookOpen, Brain, FlaskConical, Gavel, Grid2x2, Hand, LayoutDashboard, Radio, Target, Trophy, Users, UserSearch } from "lucide-react";
 import { FeedStatus, MatchCard } from "./MatchCard.jsx";
 import { STAT_GAMES } from "./statGameLinks.js";
 import { matchState, orderMatches } from "../lib/liveMatches.js";
@@ -9,16 +8,24 @@ import smallGround from "../assets/cricket-ground-800.webp";
 import largeGround from "../assets/cricket-ground-1440.webp";
 
 const GAMES = [
-  { id: "dream", icon: Trophy, kicker: "Season sim", title: "Dream XI Season Sim", blurb: "Spin a team and a year, draft your eleven with a captain, then play the whole season ball by ball.", action: "Pick, simulate, win" },
-  { id: "auction", icon: Gavel, kicker: "Solo or 2-10 owners", title: "IPL Auction", blurb: "Bid for your XI, name a captain and play all 74 matches of the season.", action: "Enter the auction" },
-  ...STAT_GAMES,
-  { id: "guess", icon: UserSearch, kicker: "Daily game", title: "Guess the Player", blurb: "One current international a day, new at midnight India time.", action: "Today's puzzle" },
-  { id: "fours", icon: Grid2x2, kicker: "Unlimited rounds", title: "Cricket Fours", blurb: "Connect four players by stats, achievements, teams or playing styles.", action: "Play Fours" },
-  { id: "akinator", icon: Brain, kicker: "Reverse quiz", title: "Cricket Akinator", blurb: "Think of a player. Can I guess who it is?", action: "Play Akinator" },
-  { id: "chase", icon: Target, kicker: "3D scenario", title: "Chase Challenge", blurb: "Pick Easy, Medium or Hard chases and bat ball by ball in the 3D arena.", action: "Start a chase" },
-  { id: "handcricket", icon: Hand, kicker: "Solo or online", title: "Hand Cricket", action: "Play a match" },
-  { id: "bookcricket", icon: BookOpen, kicker: "Between the pages", title: "Book Cricket", action: "Open the book" },
-  { id: "whatif", icon: FlaskConical, kicker: "Alternate outcomes", title: "What If Lab", action: "Set the scenario" },
+  { id: "dream", group: "Simulators", icon: Trophy, kicker: "Season sim", title: "Dream XI Season Sim", blurb: "Spin a team and a year, draft your eleven with a captain, then play the whole season ball by ball.", action: "Pick, simulate, win" },
+  { id: "auction", group: "Simulators", icon: Gavel, kicker: "Solo or 2-10 owners", title: "IPL Auction", blurb: "Bid for your XI, name a captain and play all 74 matches of the season.", action: "Enter the auction" },
+  ...STAT_GAMES.map((game) => ({ ...game, group: "Quick play" })),
+  { id: "guess", group: "Puzzles", icon: UserSearch, kicker: "Daily game", title: "Guess the Player", blurb: "One current international a day, new at midnight India time.", action: "Today's puzzle" },
+  { id: "fours", group: "Puzzles", icon: Grid2x2, kicker: "Unlimited rounds", title: "Cricket Fours", blurb: "Connect four players by stats, achievements, teams or playing styles.", action: "Play Fours" },
+  { id: "akinator", group: "Puzzles", icon: Brain, kicker: "Reverse quiz", title: "Cricket Akinator", blurb: "Think of a player. Can I guess who it is?", action: "Play Akinator" },
+  { id: "chase", group: "Stadium", icon: Target, kicker: "3D scenario", title: "Chase Challenge", blurb: "Pick Easy, Medium or Hard chases and bat ball by ball in the 3D arena.", action: "Start a chase" },
+  { id: "handcricket", group: "Stadium", icon: Hand, kicker: "Solo or online", title: "Hand Cricket", action: "Play a match" },
+  { id: "bookcricket", group: "Stadium", icon: BookOpen, kicker: "Between the pages", title: "Book Cricket", action: "Open the book" },
+  { id: "whatif", group: "Simulators", icon: FlaskConical, kicker: "Alternate outcomes", title: "What If Lab", action: "Set the scenario" },
+];
+const FILTERS = ["All games", ...new Set(GAMES.map((game) => game.group))];
+
+const FEATURES = [
+  { id: "live", label: "Matches", icon: Radio, title: <><em>Three</em> leagues.<br />One scoreboard.</>,
+    blurb: "Follow the IPL, Big Bash League and SA20 with live scores, ball-by-ball commentary and full scorecards.", action: "Match centre" },
+  { ...GAMES.find((game) => game.id === "blind"), label: "Blind Ranking", title: <><em>Ten</em> players.<br />Trust your gut.</>, action: "Play Blind Ranking" },
+  { ...GAMES.find((game) => game.id === "dream"), label: "Dream XI", title: <>Your <em>eleven.</em><br />A whole season.</>, action: "Draft your XI" },
 ];
 
 const DESK = [
@@ -44,6 +51,10 @@ export function headlineMatches(matches, now = Date.now()) {
 }
 
 export default function LandingPage({ onNavigate, live, onOpenMatch }) {
+  const [feature, setFeature] = useState(FEATURES[0]);
+  const [filter, setFilter] = useState(FILTERS[0]);
+  const games = filter === FILTERS[0] ? GAMES : GAMES.filter((game) => game.group === filter);
+  const FeatureIcon = feature.icon;
   const matches = useMemo(() => orderMatches(live.feed?.matches || []), [live.feed]);
   const { lead, result } = headlineMatches(matches);
   const today = new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
@@ -52,18 +63,25 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
 
   return (
     <div className="overview-page home">
-      <section className="home-lead">
+      <section className="home-lead" data-feature={feature.id}>
         <picture className="home-lead-photo">
           <source type="image/webp" media="(max-width: 800px)" srcSet={smallGround} />
           <source type="image/webp" srcSet={largeGround} />
           <img src="/cricket-ground.jpg" fetchpriority="high" alt="" />
         </picture>
-        <div className="home-lead-copy">
-          <span className="kicker">{today}</span>
-          <h2><em>Three</em> leagues.<br />One scoreboard.</h2>
-          <p>Follow the IPL, Big Bash League and SA20 with live scores, ball-by-ball commentary and full scorecards.</p>
+        <div className="home-spotlights" role="group" aria-label="Featured experiences">
+          {FEATURES.map((item) => (
+            <button key={item.id} aria-pressed={feature.id === item.id} onClick={() => setFeature(item)}>{item.label}</button>
+          ))}
+        </div>
+        <div className="home-lead-copy" aria-live="polite">
+          <div key={feature.id}>
+            <span className="kicker">{today}</span>
+            <h2>{feature.title}</h2>
+            <p>{feature.blurb}</p>
+          </div>
           <div className="hero-actions">
-            <button className="pill-button primary" onClick={() => onNavigate("live")}><Radio size={16} />Match centre</button>
+            <button className="pill-button primary" onClick={() => onNavigate(feature.id)}><FeatureIcon size={16} />{feature.action}</button>
             <button className="pill-button" onClick={() => onNavigate("guess")}>Today's puzzle<ArrowRight size={16} /></button>
           </div>
         </div>
@@ -80,7 +98,7 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
       <aside className="home-today" aria-label="Today's feed">
         <span className="kicker">{live.feed?.current_only ? "Current scores only" : "Today's feed"}</span>
         <dl className="home-stats">
-          {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "--"}</dd></div>)}
+          {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd key={value}>{value ?? "--"}</dd></div>)}
         </dl>
         {result ? (
           <button className="home-result" onClick={() => onOpenMatch(result)}>
@@ -107,10 +125,15 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
       </section>
 
       <section className="home-pavilion">
-        <div className="section-toolbar"><h2 className="home-heading">The pavilion</h2><span className="quiet-label">{GAMES.length} games / no sign-up</span></div>
-        <div className="bento">
-          {GAMES.map(({ id, icon: Icon, kicker, title, blurb, action }) => (
-            <button key={id} className={`bento-tile ${id}`} onClick={() => onNavigate(id)}>
+        <div className="section-toolbar"><h2 className="home-heading">The pavilion</h2><span className="quiet-label" role="status">{games.length} games / no sign-up</span></div>
+        <div className="home-filters segmented-control" role="group" aria-label="Filter games">
+          {FILTERS.map((label) => (
+            <button key={label} className={filter === label ? "selected" : ""} aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>
+          ))}
+        </div>
+        <div className={`bento${games === GAMES ? "" : " filtered"}`} key={filter}>
+          {games.map(({ id, icon: Icon, kicker, title, blurb, action, group }, index) => (
+            <button key={id} className={`bento-tile ${id}`} data-group={group} style={{ "--step": index }} onClick={() => onNavigate(id)}>
               <span className="kicker">{kicker}</span>
               <h3>{title}</h3>
               {blurb && <p>{blurb}</p>}

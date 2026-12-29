@@ -7,6 +7,7 @@ export const STATS = {
   runs: "Runs", sixes: "Sixes", wickets: "Wickets", fours: "Fours",
   matches: "Matches", catches: "Catches", fifties: "Fifties", highest: "Highest score",
 };
+export const RANK_COUNT = 10;
 const MILESTONES = [
   ["runs", 1000], ["runs", 3000], ["sixes", 50], ["sixes", 100], ["wickets", 50],
   ["wickets", 100], ["fours", 150], ["matches", 75], ["catches", 40], ["fifties", 10], ["highest", 100],
@@ -15,24 +16,32 @@ const MILESTONES = [
 export const through = data.through;
 export const players = data.players.map((p) => ({ ...p, img: imgUrl(p.img) }));
 const regulars = players.filter((p) => p.matches >= 25);
-const clubs = data.clubs.map((club) => ({ ...club, fits: (player) => player.clubs.includes(club.id) }));
+export const clubs = data.clubs.map((club) => ({ ...club, fits: (player) => player.clubs.includes(club.id) }));
 const milestones = MILESTONES.map(([stat, minimum]) => ({
   stat, label: `${int(minimum)}+ ${stat === "highest" ? "in an innings" : STATS[stat].toLowerCase()}`,
   fits: (player) => player[stat] >= minimum,
 }));
 
 /** A tied value would make either a locked rank or a higher/lower call ambiguous. */
-export function statDeck(random = Math.random) {
+export function statDeck(random = Math.random, selected) {
   const keys = Object.keys(STATS);
-  const stat = keys[Math.floor(random() * keys.length)];
+  const stat = selected ?? keys[Math.floor(random() * keys.length)];
+  if (!Object.hasOwn(STATS, stat)) throw new Error("Choose a valid IPL stat.");
   const seen = new Set();
   const deck = shuffleArray(regulars, random).filter((p) => {
     if (!p[stat] || seen.has(p[stat])) return false;
     seen.add(p[stat]);
     return true;
   });
-  if (deck.length < 10) throw new Error("Not enough distinct IPL scores for a ranking.");
+  if (deck.length < RANK_COUNT) throw new Error("Not enough distinct IPL scores for a ranking.");
   return { stat, deck };
+}
+
+export function lockRank(places, deck, slot) {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= places.length) throw new RangeError("Choose a rank on the board.");
+  if (places[slot]) return places;
+  const player = deck[places.filter(Boolean).length];
+  return places.map((picked, index) => index === slot ? player : picked);
 }
 
 export function rankingResult(placed, stat) {

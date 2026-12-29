@@ -6,6 +6,7 @@ import ScoreTicker from "./components/ScoreTicker.jsx";
 import { STAT_GAMES } from "./components/statGameLinks.js";
 import { getStatus } from "./api.js";
 import useLiveMatches from "./hooks/useLiveMatches.js";
+import { matchState } from "./lib/liveMatches.js";
 import { scenarioFromMatch } from "./lib/chaseScenario.js";
 import { inviteCode } from "./lib/handMultiplayer.js";
 import { linkedTab, pageLink } from "./lib/siteLinks.js";
@@ -80,10 +81,10 @@ export default function App() {
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
-      <Navbar tab={tab} setTab={setTab} />
+      <Navbar tab={tab} setTab={setTab} hasLive={live.feed?.matches.some((match) => matchState(match) === "live")} />
       <div className={`workspace-main${tab === "chase" ? " chase-workspace" : ""}`}>
         <header className="workspace-header">
-          <div>
+          <div className="workspace-title" key={tab}>
             <span className="workspace-eyebrow">{PAGES[tab].category}</span>
             <h1>{PAGES[tab].title}</h1>
           </div>
@@ -117,7 +118,7 @@ export default function App() {
           <div key="chase" className="content" hidden={tab !== "chase"}>{openedGames.includes("chase") && <ChaseTab active={tab === "chase"} />}</div>
           {STAT_GAMES.map(({ id }) => (
             <div key={id} className="content" hidden={tab !== id}>
-              {openedGames.includes(id) && <StatGamesTab mode={id} />}
+              {openedGames.includes(id) && <StatGamesTab mode={id} active={tab === id && !openMatch} />}
             </div>
           ))}
           </Suspense>
