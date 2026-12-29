@@ -23,7 +23,7 @@
   gap: 42px;
   align-items: center;
   background: linear-gradient(100deg, #040f1bec, #07162866 75%), linear-gradient(transparent 52%, #05101977),
-    url("/cricket-ground.jpg") center 60% / cover;
+    var(--ground-photo) center 60% / cover;
 }
 .cc-intro { container-type: inline-size; }
 .cc-intro p { margin: 20px 0 28px; max-width: 40ch; color: #d9e4ec; line-height: 1.5; }
@@ -88,7 +88,7 @@
   place-items: center;
   position: absolute;
   inset: 0;
-  background: linear-gradient(#08172bba, #04111b99), url("/cricket-ground.jpg") center / cover;
+  background: linear-gradient(#08172bba, #04111b99), var(--ground-photo) center / cover;
   font: 800 24px var(--font-display);
 }
 .cc-hud-top, .cc-hud-bottom {

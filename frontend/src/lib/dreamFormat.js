@@ -1,4 +1,5 @@
 // Small display helpers shared by the Dream XI screens.
+export const int = (value) => (value == null ? "-" : value.toLocaleString("en-US"));
 export const fmt = (value, digits = 1, fallback = "-") => (value == null || Number.isNaN(value) || !Number.isFinite(value) ? fallback : Number(value).toFixed(digits));
 export const pct = (value, digits = 1, fallback = "-") => (value == null || Number.isNaN(value) ? fallback : `${(value * 100).toFixed(digits)}%`);
 export const signed = (value, digits = 2) => (value == null ? "-" : `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`);

@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { getMatchPreview } from "../api.js";
+import { useState } from "react";
 import "./MatchPreview.css";
 
 const pct = (value) => `${Math.round(value * 100)}%`;
@@ -133,21 +132,9 @@ function Case({ item, index }) {
   );
 }
 
-export default function MatchPreview({ match }) {
-  const [state, setState] = useState({});
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setState({});
-    getMatchPreview(match.league_id, match.id, controller.signal)
-      .then((preview) => setState({ preview }))
-      .catch((error) => { if (!controller.signal.aborted) setState({ error: error.message }); });
-    return () => controller.abort();
-  }, [match.league_id, match.id]);
-
-  if (state.error) return <p className="muted">{state.error}</p>;
-  if (!state.preview) return <div className="skeleton-block" role="status" aria-label="Loading preview" />;
-  const { preview } = state;
+export default function MatchPreview({ preview, error }) {
+  if (error) return <p className="muted" role="alert">{error}</p>;
+  if (!preview) return <div className="skeleton-block" role="status" aria-label="Loading preview" />;
   const names = preview.teams.map((team) => team.name);
   const confirmed = preview.teams.every((team) => team.xi_confirmed);
   const { validation } = preview.model;

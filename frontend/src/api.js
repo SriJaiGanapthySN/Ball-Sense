@@ -36,6 +36,7 @@ export const predictSeries = (payload) =>
   request("/predict", { method: "POST", body: JSON.stringify(payload) });
 
 export const getLiveMatches = () => request("/live-matches");
+export const getCurrentScores = (signal) => request("/live-matches?current_only=true", { signal });
 
 export const getMatchDetail = (leagueId, eventId, signal) =>
   request(`/live-matches/${encodeURIComponent(leagueId)}/${encodeURIComponent(eventId)}`, { signal, cache: "no-store" });

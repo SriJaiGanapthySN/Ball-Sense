@@ -42,19 +42,19 @@ export function matchTeams(match) {
 
 // Both games count every delivery, including Hand Cricket's four plus one no-ball.
 // In a chase one opener is still in; the other end starts after the scenario's dismissals.
-export function inningsPlayers(batting, fielding, deliveries, { startBalls = 0, startWickets = 0, wicketLimit = 10, totalBalls = 120 } = {}) {
+export function inningsPlayers(batting, fielding, deliveries, { startBalls = 0, startWickets = 0, startBatters = [], wicketLimit = 10, totalBalls = 120 } = {}) {
   const batters = [];
   const bowlers = [];
   let wickets = startWickets;
-  function enter(index) {
+  function enter(index, { runs = 0, balls = 0 } = {}) {
     const pid = batting.xi[index];
-    const line = { pid, name: arenaPlayers[pid].name, hand: arenaPlayers[pid].hand, runs: 0, balls: 0, fours: 0, sixes: 0 };
+    const line = { pid, name: arenaPlayers[pid].name, hand: arenaPlayers[pid].hand, runs, balls, fours: 0, sixes: 0 };
     batters.push(line);
     return line;
   }
   const overBowler = (balls) => fielding.bowlers[Math.floor(balls / 6) % fielding.bowlers.length];
-  let striker = enter(0);
-  let partner = enter(wickets + 1);
+  let striker = enter(0, startBatters[0]);
+  let partner = enter(wickets + 1, startBatters[1]);
   for (const ball of deliveries) {
     const name = arenaPlayers[overBowler(ball.ball - 1)].name;
     let bowler = bowlers.find((line) => line.name === name);

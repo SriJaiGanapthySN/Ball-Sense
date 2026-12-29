@@ -78,7 +78,7 @@ export function findPlayers(players, query, exclude = [], limit = 8) {
   const scored = [];
   for (const player of players) {
     if (skip.has(player.id)) continue;
-    const name = fold(player.name);
+    const name = fold(player.full ? `${player.name} ${player.full}` : player.name);
     const parts = name.split(/\s+/);
     if (!words.every((word) => parts.some((part) => part.startsWith(word)))) continue;
     scored.push([name.startsWith(typed) ? 0 : parts.some((part) => part.startsWith(typed)) ? 1 : 2, player]);

@@ -1,9 +1,7 @@
 import { ordinal } from "../lib/dreamFormat.js";
-import { matchState } from "../lib/liveMatches.js";
+import { matchState, STATE_LABELS } from "../lib/liveMatches.js";
 import { jerseyColor, readableTextColor } from "./jerseyColors.js";
 import "./MatchBoard.css";
-
-export const STATE_LABELS = { live: "Live", upcoming: "Upcoming", finished: "Result", unknown: "Status pending" };
 
 const scoreText = (entry) => `${entry.r ?? 0}${entry.w != null && entry.w < 10 ? `/${entry.w}` : ""}`;
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getLiveMatches } from "../api.js";
+import { getCurrentScores, getLiveMatches } from "../api.js";
 import { mergeMatchUpdate } from "../lib/liveMatches.js";
 
 let cachedFeed = null;
@@ -62,7 +62,19 @@ export default function useLiveMatches(active) {
   }, [active, refreshToken]);
 
   const hasFeed = Boolean(feed);
-  const refreshSeconds = feed?.refresh_after_seconds || 60;
+  // Only request the small current panel when the first full schedule is slow.
+  useEffect(() => {
+    if (!active || hasFeed || !loading) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      getCurrentScores(controller.signal).then((panel) => {
+        if (!controller.signal.aborted && panel.matches.length) setFeed((current) => current ?? panel);
+      }).catch((failure) => { if (!controller.signal.aborted) setError(failure); });
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [active, hasFeed, loading]);
+
+  const refreshSeconds = feed?.current_only && loading ? 60 : feed?.refresh_after_seconds || 60;
   useEffect(() => {
     if (!active) return;
     const requestRefresh = () => {

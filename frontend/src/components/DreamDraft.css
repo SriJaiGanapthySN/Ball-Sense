@@ -72,7 +72,7 @@
   border: 1px solid var(--line-strong, var(--border)); border-color: color-mix(in srgb, var(--team) 50%, rgba(255, 255, 255, .12)); border-radius: 20px;
   background: #0b1013; box-shadow: var(--shadow-2, none); transition: border-color .5s, box-shadow .5s;
 }
-.dr-dd-banner::before { content: ""; position: absolute; inset: 0; z-index: -2; background: url("/cricket-ground.jpg") center 62% / cover no-repeat; opacity: .42; }
+.dr-dd-banner::before { content: ""; position: absolute; inset: 0; z-index: -2; background: var(--ground-photo) center 62% / cover no-repeat; opacity: .42; }
 .dr-dd-banner::after {
   content: ""; position: absolute; inset: 0; z-index: -1; transition: background .6s;
   background: linear-gradient(100deg, rgba(9, 13, 16, .6), rgba(9, 13, 16, .88));

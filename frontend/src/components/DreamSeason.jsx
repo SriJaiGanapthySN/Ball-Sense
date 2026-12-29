@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronsRight, Crown, Dices, FastForward, Info, Loader2, Lock, Play, RotateCcw, SkipForward, StepForward, Star, Trophy } from "lucide-react";
-import { fmt, ordinal, oversOf, pct, ROLE_LABEL, signed } from "../lib/dreamFormat.js";
+import { fmt, int, ordinal, oversOf, pct, ROLE_LABEL, signed } from "../lib/dreamFormat.js";
 import { computeTable, leagueFormat, seasonStory } from "../lib/dreamSeason.js";
 import { DEFAULT_NAME } from "../lib/dreamDraft.js";
 import { Badge, Person, XiStrip } from "./DreamPrimitives.jsx";
@@ -359,7 +359,7 @@ const SQUAD = [
   ["Batting", (l) => l.inns > 0, [["Runs", (l) => l.runs], ["Inns", (l) => l.inns], ["NO", (l) => l.no], ["HS", (l) => l.hs], ["Avg", (l) => fmt(average(l), 1)], ["SR", (l) => fmt(strikeRate(l), 1)], ["4s", (l) => l.fours], ["6s", (l) => l.sixes], ["50/100", (l) => `${l.fifties}/${l.hundreds}`]]],
   ["Bowling", (l) => l.bowlBalls > 0, [["Wkts", (l) => l.wkts], ["Ov", (l) => oversOf(l.bowlBalls)], ["Runs", (l) => l.bowlRuns], ["Econ", (l) => fmt(economy(l), 2)], ["Best", best]]],
   ["Fielding", () => true, [["Ct", (l) => l.ct], ["St", (l) => l.st], ["RO", (l) => l.ro]]],
-  ["Season", () => true, [["MoM", (l) => l.mom], ["Pts", (l) => fmt(l.points, 0)]]],
+  ["Awards", () => true, [["MoM", (l) => l.mom], ["Pts", (l) => Math.round(l.points)]]],
 ];
 
 export function Squad({ model, result }) {
@@ -389,8 +389,11 @@ export function Squad({ model, result }) {
             return (
               <tr key={line.key}>
                 <th scope="row"><Person player={player} size={28} sub={<>{ROLE_LABEL[player.role]} {badges(line)}</>} /></th>
-                <td className="num">{line.m}</td>
-                {SQUAD.flatMap(([group, has, columns]) => columns.map(([label, value]) => <td key={`${group}-${label}`} className="num">{has(line) ? value(line) : "-"}</td>))}
+                <td className="num">{int(line.m)}</td>
+                {SQUAD.flatMap(([group, has, columns]) => columns.map(([label, value]) => {
+                  const stat = has(line) ? value(line) : "-";
+                  return <td key={`${group}-${label}`} className="num">{typeof stat === "number" ? int(stat) : stat}</td>;
+                }))}
               </tr>
             );
           })}
@@ -581,8 +584,10 @@ export default function Season({ model, xi, verdict, client, captain, name, onNa
       {error && <div className="error-banner" role="alert">{error}<button type="button" className="text-button" onClick={() => simulate()}>Try again</button></div>}
       {run && <Results model={model} result={run} onOpen={setMatch} restored={restored} onNew={onNew} />}
       <details className="dr-more dr-more-odds">
-        <summary>Title odds: play this XI 1,000 times</summary>
-        <Odds model={model} client={client} payload={payload} disabled={busy} onBusy={setOddsBusy} />
+        <summary>Title odds &amp; XI totals: simulate up to 1,000 seasons</summary>
+        <Odds model={model} client={client} payload={payload} disabled={busy} onBusy={setOddsBusy}>
+          {(data) => <Squad model={model} result={data} />}
+        </Odds>
       </details>
       <Scorecard model={model} match={match} teams={run?.teams} onClose={() => setMatch(null)} />
     </div>

@@ -1,14 +1,13 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Badge, Flag, Person, Rating, RoleBadge, TeamChip } from "./DreamPrimitives.jsx";
-import { fmt } from "../lib/dreamFormat.js";
+import { fmt, int } from "../lib/dreamFormat.js";
 import { isOverseas, rulesFor } from "../lib/dreamRules.js";
 
 const PAGE = 40;
 const ROLES = ["ALL", "BAT", "BOWL", "AR", "WK"];
 const FULL = ["name", "team", "ovr", "bat", "bowl", "m", "runs", "avg", "sr", "wkts", "econ"];
 
-export const int = (value) => (value == null ? "-" : value.toLocaleString("en-US"));
 const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 const mains = new WeakMap();

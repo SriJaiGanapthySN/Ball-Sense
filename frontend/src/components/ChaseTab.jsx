@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Check, LayoutGrid, Maximize, Minimize, Play, RotateCcw } from "lucide-react";
-import CricketArena from "./CricketArena.jsx";
 import ArenaScoreStrip from "./ArenaScoreStrip.jsx";
 import IplMatchup from "./IplMatchup.jsx";
 import { defaultMatch, grounds, inningsPlayers, isSpinner, matchTeams } from "../lib/iplGame.js";
@@ -8,6 +7,8 @@ import { applyChaseBall, CHASE_SCENARIOS, createChaseState, nextBowlerLength, re
 import { formatOvers } from "../lib/cricketGames.js";
 import { BATTER_HOME, bowlingFrame, bowlingPlan, fieldForBall, deliveryShotPlan } from "../lib/cricketPresentation.js";
 import "./Chase.css";
+
+const CricketArena = lazy(() => import("./CricketArena.jsx"));
 
 const TIERS = [
   { id: "easy", label: "Easy" },
@@ -206,7 +207,7 @@ export default function ChaseTab({ active = true }) {
               )}
             </div>
             {!game.finished && <div className="cc-bowler-card">
-              <small>{players.bowler}</small>
+              <small>{players.bowler} / {plan.around ? "Around" : "Over"}</small>
               <strong>{plan.type} / {nextLength}</strong>
             </div>}
             {notice && <span role="alert">{notice}</span>}

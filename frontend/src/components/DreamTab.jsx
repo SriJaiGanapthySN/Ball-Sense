@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, BarChart3, CheckCircle2, Crown, Dices, Trophy, Users } from "lucide-react";
 import { COMPETITIONS, loadModel } from "../lib/dreamData.js";
 import { draftCards, draftRules, emptyDraft } from "../lib/dreamDraft.js";
@@ -8,12 +8,13 @@ import { guideFor, joinList, stillNeeds } from "../lib/dreamGuide.js";
 import { Loading } from "./DreamPrimitives.jsx";
 import DreamCaptain from "./DreamCaptain.jsx";
 import DreamDraft from "./DreamDraft.jsx";
-import DreamPlayers from "./DreamPlayers.jsx";
-import DreamSeason from "./DreamSeason.jsx";
-import DreamStats from "./DreamStats.jsx";
 import "./Dream.css";
 import "./DreamPlayers.css";
 import "./DreamSeason.css";
+
+const DreamPlayers = lazy(() => import("./DreamPlayers.jsx"));
+const DreamSeason = lazy(() => import("./DreamSeason.jsx"));
+const DreamStats = lazy(() => import("./DreamStats.jsx"));
 
 const PLAY = [
   { id: "draft", label: "Build your XI", icon: Dices },
@@ -143,9 +144,11 @@ export default function DreamTab() {
         <div className="dr-sections" key={competition}>
           <div hidden={section !== "draft"}><DreamDraft key={draft.game} model={model} rules={rules} draft={draft} setDraft={setDraft} xi={xi} verdict={verdict} active={section === "draft"} onNext={() => go("captain")} onSeason={() => go("season")} onNew={newDraft} /></div>
           <div hidden={section !== "captain"}>{visited.includes("captain") && <DreamCaptain key={draft.game} model={model} xi={xi} draft={draft} setDraft={setDraft} played={played} onNext={() => go("season")} onBack={() => go("draft")} onNew={newDraft} />}</div>
-          <div hidden={section !== "season"}>{visited.includes("season") && <DreamSeason key={draft.game} model={model} xi={xi} verdict={verdict} client={client} captain={captain} name={draft.name} onName={(name) => setDraft((current) => ({ ...current, name }))} run={draft.run} onRun={(result) => setDraft((current) => ({ ...current, run: result }))} onBuild={() => go("draft")} onCaptain={() => go("captain")} onNew={newDraft} />}</div>
-          <div hidden={section !== "players"}>{visited.includes("players") && <DreamPlayers model={model} />}</div>
-          <div hidden={section !== "stats"}>{visited.includes("stats") && <DreamStats model={model} />}</div>
+          <Suspense fallback={<Loading label="Loading XI section" />}>
+            <div hidden={section !== "season"}>{visited.includes("season") && <DreamSeason key={draft.game} model={model} xi={xi} verdict={verdict} client={client} captain={captain} name={draft.name} onName={(name) => setDraft((current) => ({ ...current, name }))} run={draft.run} onRun={(result) => setDraft((current) => ({ ...current, run: result }))} onBuild={() => go("draft")} onCaptain={() => go("captain")} onNew={newDraft} />}</div>
+            <div hidden={section !== "players"}>{visited.includes("players") && <DreamPlayers model={model} />}</div>
+            <div hidden={section !== "stats"}>{visited.includes("stats") && <DreamStats model={model} />}</div>
+          </Suspense>
         </div>
       )}
       <div className="dr-explore-row">

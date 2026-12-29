@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { Trophy } from "lucide-react";
 import { Flag, Person, Rating, RoleBadge, TeamChip } from "./DreamPrimitives.jsx";
-import { int, mainTeams } from "./DreamPlayerList.jsx";
-import { fmt, oversOf, pct, phaseLabel, signed } from "../lib/dreamFormat.js";
+import { mainTeams } from "./DreamPlayerList.jsx";
+import { fmt, int, oversOf, pct, phaseLabel, signed } from "../lib/dreamFormat.js";
 
 // Minimum sample before a rate stat is ranked, as [season, career] per format. The bar is relaxed (never below a quarter)
 // when fewer than 20 players reach it, so short competitions and thin seasons still get a list.

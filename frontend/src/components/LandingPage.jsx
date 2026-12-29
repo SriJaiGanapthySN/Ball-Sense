@@ -1,12 +1,17 @@
+import { useMemo } from "react";
 import { Brain } from "lucide-react";
 import { ArrowRight, ArrowUpRight, BarChart3, BookOpen, FlaskConical, Gavel, Grid2x2, Hand, LayoutDashboard, Radio, Target, Trophy, Users, UserSearch } from "lucide-react";
-import { FeedStatus, MatchCard } from "./LiveTab.jsx";
+import { FeedStatus, MatchCard } from "./MatchCard.jsx";
+import { STAT_GAMES } from "./statGameLinks.js";
 import { matchState, orderMatches } from "../lib/liveMatches.js";
 import Wordmark from "./Wordmark.jsx";
+import smallGround from "../assets/cricket-ground-800.webp";
+import largeGround from "../assets/cricket-ground-1440.webp";
 
 const GAMES = [
   { id: "dream", icon: Trophy, kicker: "Season sim", title: "Dream XI Season Sim", blurb: "Spin a team and a year, draft your eleven with a captain, then play the whole season ball by ball.", action: "Pick, simulate, win" },
   { id: "auction", icon: Gavel, kicker: "Solo or 2-10 owners", title: "IPL Auction", blurb: "Bid for your XI, name a captain and play all 74 matches of the season.", action: "Enter the auction" },
+  ...STAT_GAMES,
   { id: "guess", icon: UserSearch, kicker: "Daily game", title: "Guess the Player", blurb: "One current international a day, new at midnight India time.", action: "Today's puzzle" },
   { id: "fours", icon: Grid2x2, kicker: "Unlimited rounds", title: "Cricket Fours", blurb: "Connect four players by stats, achievements, teams or playing styles.", action: "Play Fours" },
   { id: "akinator", icon: Brain, kicker: "Reverse quiz", title: "Cricket Akinator", blurb: "Think of a player. Can I guess who it is?", action: "Play Akinator" },
@@ -39,7 +44,7 @@ export function headlineMatches(matches, now = Date.now()) {
 }
 
 export default function LandingPage({ onNavigate, live, onOpenMatch }) {
-  const matches = orderMatches(live.feed?.matches || []);
+  const matches = useMemo(() => orderMatches(live.feed?.matches || []), [live.feed]);
   const { lead, result } = headlineMatches(matches);
   const today = new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const count = (state) => (live.feed ? matches.filter((match) => matchState(match) === state).length : null);
@@ -48,7 +53,11 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
   return (
     <div className="overview-page home">
       <section className="home-lead">
-        <img className="home-lead-photo" src="/cricket-ground.jpg" alt="" />
+        <picture className="home-lead-photo">
+          <source type="image/webp" media="(max-width: 800px)" srcSet={smallGround} />
+          <source type="image/webp" srcSet={largeGround} />
+          <img src="/cricket-ground.jpg" fetchpriority="high" alt="" />
+        </picture>
         <div className="home-lead-copy">
           <span className="kicker">{today}</span>
           <h2><em>Three</em> leagues.<br />One scoreboard.</h2>
@@ -69,7 +78,7 @@ export default function LandingPage({ onNavigate, live, onOpenMatch }) {
       </section>
 
       <aside className="home-today" aria-label="Today's feed">
-        <span className="kicker">Today's feed</span>
+        <span className="kicker">{live.feed?.current_only ? "Current scores only" : "Today's feed"}</span>
         <dl className="home-stats">
           {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "--"}</dd></div>)}
         </dl>

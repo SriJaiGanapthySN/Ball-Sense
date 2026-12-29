@@ -282,6 +282,8 @@ test("odds add up, intervals contain the estimate and the story reads", () => {
   const league = buildLeague(model, 2025);
   const odds = simulateOdds(league, { runs: 120, seed: "odds-test" });
   assert.equal(odds.runs, 120);
+  assert.equal(sum(odds.teams.map((t) => t.titles)), odds.runs);
+  assert.deepEqual(odds.lines, []);
   assert.ok(Math.abs(sum(odds.teams.map((t) => t.titlePct)) - 1) < 1e-9);
   assert.ok(odds.teams.every((t) => t.titleCi[0] <= t.titlePct && t.titlePct <= t.titleCi[1]));
   assert.ok(odds.teams.every((t) => Math.abs(sum(t.finish) - 1) < 1e-9));
@@ -290,4 +292,36 @@ test("odds add up, intervals contain the estimate and the story reads", () => {
   const xi = autoPick(model.seasonCards(2025), rulesFor(model));
   const mine = buildLeague(model, 2025, { cards: xi, slot: "upw", name: "Mine" });
   assert.match(seasonStory(simulateSeason(mine, { seed: "story" })), /^Finished \d(st|nd|rd|th) in the league/);
+});
+
+test("odds count only completed seasons and reproduce the XI's full scorecards including playoffs", () => {
+  const model = loadFixture("ipl");
+  const cards = autoPick(model.seasonCards(2024), rulesFor(model));
+  const league = buildLeague(model, 2024, { cards, slot: "kkr", name: "My XI" });
+  const me = league.teams.findIndex((team) => team.user);
+  const seasons = [0, 1, 2, 3].map((i) => simulateSeason(league, { seed: `totals:${i}` }));
+  let remaining = seasons.length;
+  const odds = simulateOdds(league, { runs: 100, seed: "totals", shouldStop: () => remaining-- === 0 });
+  assert.equal(odds.runs, seasons.length);
+  assert.equal(odds.teams[me].titles, seasons.filter((s) => s.champion === me).length);
+  assert.equal(odds.teams[me].titlePct, odds.teams[me].titles / seasons.length);
+  const games = seasons.flatMap((s) => s.matches.filter((m) => m.a === me || m.b === me));
+  assert.ok(games.some((m) => m.stage !== "League"));
+  const innings = games.flatMap((game) => game.cards.filter((card) => card.side === me));
+  assert.equal(odds.teamMatches, games.length);
+  assert.equal(odds.teamRuns, sum(innings.map((inn) => inn.runs)));
+  assert.equal(sum(odds.lines.map((l) => l.runs)), odds.teamRuns - sum(innings.map((inn) => inn.extras.total)));
+  assert.deepEqual(new Set(odds.lines.map((l) => l.pid)), new Set(cards.map((c) => c.pid)));
+  for (const line of odds.lines) {
+    const parts = seasons.map((s) => s.lines.find((l) => l.team === USER && l.pid === line.pid));
+    assert.equal(line.m, games.length);
+    for (const key of ["inns", "no", "runs", "balls", "sixes", "wkts", "bowlRuns", "bowlBalls", "ct", "mom"]) {
+      assert.equal(line[key], sum(parts.map((part) => part[key])), `${line.name} ${key}`);
+    }
+    assert.equal(line.hs, Math.max(...parts.map((part) => part.hs)));
+    const best = parts.sort((a, b) => b.bestW - a.bestW || a.bestR - b.bestR)[0];
+    assert.deepEqual([line.bestW, line.bestR], [best.bestW, best.bestR]);
+    assert.ok(Math.abs(line.points - sum(parts.map((part) => part.points))) < 1e-8);
+  }
+  assert.throws(() => simulateOdds(league, { shouldStop: () => true }), /No seasons/);
 });

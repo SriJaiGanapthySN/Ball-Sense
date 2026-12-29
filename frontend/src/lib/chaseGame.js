@@ -2,19 +2,28 @@ import { FIELD_POSITIONS } from "./cricketPresentation.js";
 
 export const CHASE_SCENARIOS = {
   easy: [
-    { id: "easy-1", title: "Steady Finish", subtitle: "24 needed off 18 balls", target: 165, startRuns: 141, startWickets: 4, wicketLimit: 10, totalOvers: 20, startBalls: 102, difficulty: "easy" },
-    { id: "easy-2", title: "Powerplay Cruise", subtitle: "18 needed off 12 balls", target: 152, startRuns: 134, startWickets: 5, wicketLimit: 10, totalOvers: 20, startBalls: 108, difficulty: "easy" },
-    { id: "easy-3", title: "Chase in Control", subtitle: "30 needed off 24 balls", target: 178, startRuns: 148, startWickets: 3, wicketLimit: 10, totalOvers: 20, startBalls: 96, difficulty: "easy" },
+    { id: "easy-1", title: "Steady Finish", subtitle: "24 needed off 18 balls", target: 165, startRuns: 141, startWickets: 4, wicketLimit: 10, totalOvers: 20, startBalls: 102, difficulty: "easy",
+      startBatters: [{ runs: 58, balls: 42 }, { runs: 17, balls: 12 }] },
+    { id: "easy-2", title: "Powerplay Cruise", subtitle: "18 needed off 12 balls", target: 152, startRuns: 134, startWickets: 5, wicketLimit: 10, totalOvers: 20, startBalls: 108, difficulty: "easy",
+      startBatters: [{ runs: 54, balls: 47 }, { runs: 9, balls: 7 }] },
+    { id: "easy-3", title: "Chase in Control", subtitle: "30 needed off 24 balls", target: 178, startRuns: 148, startWickets: 3, wicketLimit: 10, totalOvers: 20, startBalls: 96, difficulty: "easy",
+      startBatters: [{ runs: 72, balls: 44 }, { runs: 23, balls: 15 }] },
   ],
   medium: [
-    { id: "med-1", title: "Death Overs Squeeze", subtitle: "36 needed off 18 balls", target: 186, startRuns: 150, startWickets: 6, wicketLimit: 10, totalOvers: 20, startBalls: 102, difficulty: "medium" },
-    { id: "med-2", title: "Two Overs Left", subtitle: "28 needed off 12 balls", target: 190, startRuns: 162, startWickets: 7, wicketLimit: 10, totalOvers: 20, startBalls: 108, difficulty: "medium" },
-    { id: "med-3", title: "Middle-Order Test", subtitle: "45 needed off 24 balls", target: 175, startRuns: 130, startWickets: 5, wicketLimit: 10, totalOvers: 20, startBalls: 96, difficulty: "medium" },
+    { id: "med-1", title: "Death Overs Squeeze", subtitle: "36 needed off 18 balls", target: 186, startRuns: 150, startWickets: 6, wicketLimit: 10, totalOvers: 20, startBalls: 102, difficulty: "medium",
+      startBatters: [{ runs: 64, balls: 43 }, { runs: 11, balls: 8 }] },
+    { id: "med-2", title: "Two Overs Left", subtitle: "28 needed off 12 balls", target: 190, startRuns: 162, startWickets: 7, wicketLimit: 10, totalOvers: 20, startBalls: 108, difficulty: "medium",
+      startBatters: [{ runs: 81, balls: 50 }, { runs: 8, balls: 6 }] },
+    { id: "med-3", title: "Middle-Order Test", subtitle: "45 needed off 24 balls", target: 175, startRuns: 130, startWickets: 5, wicketLimit: 10, totalOvers: 20, startBalls: 96, difficulty: "medium",
+      startBatters: [{ runs: 48, balls: 39 }, { runs: 16, balls: 10 }] },
   ],
   hard: [
-    { id: "hard-1", title: "Last Over Miracle", subtitle: "24 needed off 6 balls", target: 201, startRuns: 177, startWickets: 8, wicketLimit: 10, totalOvers: 20, startBalls: 114, difficulty: "hard" },
-    { id: "hard-2", title: "Back Against the Wall", subtitle: "42 needed off 12 balls", target: 210, startRuns: 168, startWickets: 8, wicketLimit: 10, totalOvers: 20, startBalls: 108, difficulty: "hard" },
-    { id: "hard-3", title: "Tail-End Thriller", subtitle: "54 needed off 18 balls", target: 198, startRuns: 144, startWickets: 7, wicketLimit: 10, totalOvers: 20, startBalls: 102, difficulty: "hard" },
+    { id: "hard-1", title: "Last Over Miracle", subtitle: "24 needed off 6 balls", target: 201, startRuns: 177, startWickets: 8, wicketLimit: 10, totalOvers: 20, startBalls: 114, difficulty: "hard",
+      startBatters: [{ runs: 86, balls: 52 }, { runs: 3, balls: 4 }] },
+    { id: "hard-2", title: "Back Against the Wall", subtitle: "42 needed off 12 balls", target: 210, startRuns: 168, startWickets: 8, wicketLimit: 10, totalOvers: 20, startBalls: 108, difficulty: "hard",
+      startBatters: [{ runs: 77, balls: 46 }, { runs: 5, balls: 3 }] },
+    { id: "hard-3", title: "Tail-End Thriller", subtitle: "54 needed off 18 balls", target: 198, startRuns: 144, startWickets: 7, wicketLimit: 10, totalOvers: 20, startBalls: 102, difficulty: "hard",
+      startBatters: [{ runs: 61, balls: 45 }, { runs: 7, balls: 6 }] },
   ],
 };
 

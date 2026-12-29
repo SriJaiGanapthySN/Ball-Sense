@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Brain } from "lucide-react";
 import { BarChart3, BookOpen, FlaskConical, Gavel, Grid2x2, Hand, Home, LayoutDashboard, Radio, Target, Trophy, Users, UserSearch } from "lucide-react";
+import { STAT_GAMES } from "./statGameLinks.js";
 
 const TABS = [
   { id: "home", label: "Overview", icon: Home, group: "Match centre" },
@@ -13,6 +14,7 @@ const TABS = [
   { id: "whatif", label: "What If Lab", icon: FlaskConical, group: "The pavilion" },
   { id: "dream", label: "Dream XI Sim", icon: Trophy, group: "The pavilion" },
   { id: "auction", label: "IPL Auction", icon: Gavel, group: "The pavilion" },
+  ...STAT_GAMES.map(({ id, title, icon }) => ({ id, label: title, icon, group: "The pavilion" })),
   { id: "guess", label: "Guess the Player", icon: UserSearch, group: "The pavilion" },
   { id: "fours", label: "Cricket Fours", icon: Grid2x2, group: "The pavilion" },
   { id: "akinator", label: "Cricket Akinator", icon: Brain, group: "The pavilion" },

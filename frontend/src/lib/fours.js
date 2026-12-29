@@ -52,10 +52,10 @@ export function foursShareText(number, game, link, difficulty = "classic") {
   return [`Ballsense Cricket Fours #${number} (${difficulty})`, ...rows, link].filter(Boolean).join("\n");
 }
 
-export function shuffleArray(items) {
+export function shuffleArray(items, random = Math.random) {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;

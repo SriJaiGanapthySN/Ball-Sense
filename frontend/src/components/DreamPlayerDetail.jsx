@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Info } from "lucide-react";
 import { Avatar, Flag, Meter, Rating, RoleBadge } from "./DreamPrimitives.jsx";
-import { int, mainTeams } from "./DreamPlayerList.jsx";
-import { cardLabel, fmt, oversOf, phaseLabel } from "../lib/dreamFormat.js";
+import { mainTeams } from "./DreamPlayerList.jsx";
+import { cardLabel, fmt, int, oversOf, phaseLabel } from "../lib/dreamFormat.js";
 import { phaseSplits } from "../lib/dreamModel.js";
 
 const HAND = { R: "Right-hand bat", L: "Left-hand bat" };

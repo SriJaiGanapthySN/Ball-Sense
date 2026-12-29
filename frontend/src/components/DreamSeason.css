@@ -117,7 +117,8 @@
 .dr-se-squad .dr-se-group-label { border-left: 1px solid var(--border); color: var(--accent-3); }
 .dr-se-squad .dr-person { min-width: 190px; }
 .dr-se-squad .dr-person-text strong { overflow: visible; }
-.dr-se-squad .dr-person-text small { display: flex; align-items: center; gap: 6px; }
+.dr-se-squad .dr-person-text small { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.dr-table.dr-sticky.dr-se-squad thead tr:nth-child(2) th:first-child { left: auto; }
 
 /* scorecard dialog */
 .dr-se-dialog { width: min(940px, calc(100% - 24px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 24px 80px #0008; overflow: auto; }
@@ -147,20 +148,25 @@
 
 /* title odds */
 .dr-se-odds .dr-field { flex: 0 0 130px; }
+.dr-se-odds-summary { margin-top: 18px; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); }
+.dr-se-odds-summary > :first-child dd { color: var(--accent); }
 .dr-se-odds-progress { display: grid; gap: 6px; margin-top: 12px; }
 .dr-se .dr-se-gap { margin: 12px 0 0; }
 .dr-se-title-cell { min-width: 150px; }
 .dr-se-title-cell > span:first-child { display: block; }
 .dr-se-bar { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: #2d3631; overflow: hidden; }
 .dr-se-bar > span { display: block; height: 100%; background: var(--accent-2); }
-.dr-se-chart { margin-top: 18px; }
-.dr-se-chart h4 { margin: 0 0 8px; font-family: var(--font-display); font-size: 18px; font-weight: 500; }
+.dr-se-chart, .dr-se-players { margin-top: 18px; }
+.dr-se-chart h4, .dr-se-players h4 { margin: 0 0 8px; font-family: var(--font-display); font-size: 18px; font-weight: 500; }
 .dr-se-caption { margin: 12px 0 0; line-height: 1.5; }
 
 @media (min-width: 900px) {
   .dr-se-match { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: 18px; }
 }
 @media (max-width: 720px) {
+  .dr-more-odds { padding: 12px 0; border: 0; }
+  .dr-se-odds-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dr-se-odds-summary dd { font-size: clamp(18px, 5.5vw, 24px); }
   .dr-se-setup .dr-fields { grid-template-columns: minmax(0, 1fr); }
   .dr-se-controls .btn { flex: 1 1 140px; justify-content: center; }
   .dr-se-champion { grid-template-columns: minmax(0, 1fr); }
@@ -169,7 +175,8 @@
   .dr-se-bracket { grid-template-columns: minmax(0, 1fr); }
   .dr-se-t .dr-se-team-name { max-width: 120px; }
   .dr-se-squad .dr-avatar { display: none; }
-  .dr-se-squad .dr-person { min-width: 150px; }
+  .dr-se-squad .dr-person { width: clamp(108px, 32vw, 150px); min-width: 0; }
+  .dr-se-squad .dr-person-text { min-width: 0; white-space: normal; }
   .dr-se-sheet { padding: 0 12px 16px; }
   .dr-se-lines > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .dr-se-board-row strong { font-size: 20px; }

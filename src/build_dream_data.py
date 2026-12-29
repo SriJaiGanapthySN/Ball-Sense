@@ -826,6 +826,38 @@ def build(cid: str, meta: pd.DataFrame | None = None, parsed: Parsed | None = No
     }
 
 
+def ipl_game_stats(parsed: Parsed, data: dict) -> dict:
+    """Keep the quick games independent of the ratings engine and the draft's 16-player cutoff."""
+    years = {match["mid"]: match["year"] for match in parsed.matches}
+    lineups = defaultdict(dict)
+    for mid, pid, team in parsed.lineup:
+        lineups[pid][mid] = team
+
+    totals = defaultdict(Counter)
+    fields = data["fields"]
+    for key, card in data["cards"].items():
+        stats = totals[key.partition(":")[0]]
+        bat = dict(zip(fields["s"], card.get("s", [])))
+        for stat in ("runs", "sixes", "fours", "fifties"):
+            stats[stat] += bat.get(stat, 0)
+        stats["highest"] = max(stats["highest"], bat.get("hs", 0))
+        stats["wickets"] += dict(zip(fields["x"], card.get("x", []))).get("wkts", 0)
+        stats["catches"] += dict(zip(fields["f"], card.get("f", []))).get("ct", 0)
+
+    players = []
+    for pid, player in data["players"].items():
+        matches = lineups[parsed.ids[pid]]
+        seasons = [years[mid] for mid in matches]
+        name = re.sub(r" \(\d+\)$", "", player["n"])
+        players.append({
+            "id": pid, "name": name, "full": player.get("f", name), "country": player["c"], "role": player["r"],
+            "img": player.get("img"), "clubs": sorted(set(matches.values())), "matches": len(matches),
+            "first": min(seasons), "last": max(seasons), **totals[pid],
+        })
+    clubs = [{"id": key, "label": team["c"], "name": team["n"]} for key, team in data["teams"].items()]
+    return {"through": data["source"]["to"], "clubs": clubs, "players": players}
+
+
 def write(cid: str, data: dict) -> Path:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     target = OUT_DIR / f"{cid}.json"
@@ -884,7 +916,10 @@ def main(argv=None) -> int:
             print(f"skip {cid}: sources missing (use --download)")
             continue
         print(f"building {cid} ...", flush=True)
-        data = build(cid, meta)
+        parsed = parse_competition(cid) if cid == "ipl" else None
+        data = build(cid, meta, parsed)
+        if parsed is not None:
+            write("iplStats", ipl_game_stats(parsed, data))
         if args.download and cid in ("bbl", "sa20"):
             add_player_profiles(data["players"])
         target = write(cid, data)

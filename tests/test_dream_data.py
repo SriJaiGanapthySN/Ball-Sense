@@ -242,7 +242,17 @@ class CaptainTests(unittest.TestCase):
 class RealDataAudit(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = dream.build("ipl", meta=None, countries={})
+        parsed = dream.parse_competition("ipl")
+        cls.data = dream.build("ipl", meta=None, countries={}, parsed=parsed)
+        cls.games = dream.ipl_game_stats(parsed, cls.data)
+
+    def test_quick_games_include_short_stints_and_keep_the_best_innings(self):
+        chahal = next(p for p in self.games["players"] if p["name"] == "YS Chahal")
+        self.assertIn("mi", chahal["clubs"])
+        kohli = next(p for p in self.games["players"] if p["name"] == "V Kohli")
+        batting = [card["s"] for key, card in self.data["cards"].items() if key.startswith(kohli["id"] + ":") and "s" in card]
+        self.assertEqual(kohli["runs"], sum(row[2] for row in batting))
+        self.assertEqual(kohli["highest"], max(row[4] for row in batting))
 
     def test_every_season_and_franchise_is_present(self):
         self.assertGreaterEqual(len(self.data["seasons"]), 19)

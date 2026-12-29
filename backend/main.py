@@ -107,12 +107,12 @@ def _live_error(exc: Exception) -> HTTPException:
 
 
 @app.get("/api/live-matches")
-def live_matches(response: Response):
+def live_matches(response: Response, current_only: bool = False):
     try:
-        feed = live_scores.get_current_matches_feed()
+        feed = live_scores.get_current_matches_feed(current_only=current_only)
     except Exception as exc:  # noqa: BLE001
         raise _live_error(exc) from exc
-    response.headers["Cache-Control"] = "public, max-age=15"
+    response.headers["Cache-Control"] = "no-store" if current_only else "public, max-age=15"
     return {**feed, "matches": [{**match, "prediction": _prediction(match)} for match in feed["matches"]]}
 
 

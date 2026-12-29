@@ -16,7 +16,7 @@ export function bowlingPlan(ball, spin, side = 'Auto', variation = 'Auto') {
   const index = Math.max(0, ball - 1);
   const around = side === 'Auto' ? index % 6 === 2 || index % 6 === 5 : side === 'Around';
   const type = variation === 'Auto' ? (spin ? ['Off break', 'Arm ball', 'Leg break'] : ['Outswing', 'Inswing', 'Slower ball'])[index % 3] : variation;
-  return { spin, around, type };
+  return { spin, around, type, nonStrikerX: around ? -NON_STRIKER_HOME[0] : NON_STRIKER_HOME[0] };
 }
 export const TEAM_COLORS = { you: "#2476d3", computer: "#efc52b" };
 export const FIELDER_SPEED = 4.5;
@@ -259,19 +259,22 @@ export function strikerIndexForDelivery(context, activeDelivery) {
   }, 0);
 }
 
-export function deliveryRunningFrame(delivery, elapsedMs, timeline) {
+export function deliveryRunningFrame(delivery, elapsedMs, timeline, batterX = BATTER_HOME[0], runnerX = NON_STRIKER_HOME[0]) {
   const timing = delivery.overthrow ? timeline || returnTimeline(delivery) : null;
   if (timing && elapsedMs < timing.extraStart) {
     const waiting = runningFrame(1, elapsedMs);
     const turn = smooth((elapsedMs - timing.missAt) / (timing.extraStart - timing.missAt));
-    return { ...waiting, batterX: BATTER_HOME[0], runnerX: NON_STRIKER_HOME[0], batterFacing: turn * Math.PI, runnerFacing: (1 + turn) * Math.PI };
+    return { ...waiting, batterX, runnerX, batterFacing: turn * Math.PI, runnerFacing: (1 + turn) * Math.PI };
   }
   const runningTime = timing ? RUN_START_MS + RUN_LEG_MS + elapsedMs - timing.extraStart : elapsedMs;
   const frame = runningFrame(delivery.runs, runningTime);
-  const ends = deliveryBattingEnds(delivery);
-  const settle = smooth((runningTime - RUN_START_MS - delivery.runs * RUN_LEG_MS + 500) / 500);
-  return { ...frame, batterX: settle === 1 ? ends.batter[0] : BATTER_HOME[0] + (ends.batter[0] - BATTER_HOME[0]) * settle,
-    runnerX: settle === 1 ? ends.runner[0] : NON_STRIKER_HOME[0] + (ends.runner[0] - NON_STRIKER_HOME[0]) * settle };
+  const swap = deliveryBattingEnds(delivery).swapped;
+  const settle = swap ? smooth((runningTime - RUN_START_MS - delivery.runs * RUN_LEG_MS + 500) / 500) : 0;
+  if (settle === 1) return { ...frame, batterX: runnerX, runnerX: batterX };
+  // When both start on the same side, the striker passes down the middle.
+  const passing = batterX * runnerX > 0 ? Math.abs(frame.batterZ) / BATTER_HOME[2] : 1;
+  const offset = (runnerX - batterX) * settle;
+  return { ...frame, batterX: batterX * passing + offset, runnerX: runnerX - offset };
 }
 
 export function deliveryLabel(delivery) {

@@ -2,14 +2,16 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { BackgroundMusic } from './components/MatchAudio.jsx';
 import Navbar from "./components/Navbar.jsx";
 import LandingPage from "./components/LandingPage.jsx";
-import LiveTab, { MatchDetail } from "./components/LiveTab.jsx";
 import ScoreTicker from "./components/ScoreTicker.jsx";
+import { STAT_GAMES } from "./components/statGameLinks.js";
 import { getStatus } from "./api.js";
 import useLiveMatches from "./hooks/useLiveMatches.js";
 import { scenarioFromMatch } from "./lib/chaseScenario.js";
 import { inviteCode } from "./lib/handMultiplayer.js";
 import { linkedTab, pageLink } from "./lib/siteLinks.js";
 
+const LiveTab = lazy(() => import("./components/LiveTab.jsx"));
+const MatchDetail = lazy(() => import("./components/LiveTab.jsx").then((module) => ({ default: module.MatchDetail })));
 const PredictorTab = lazy(() => import("./components/PredictorTab.jsx"));
 const PlayerComparisonTab = lazy(() => import("./components/PlayerComparisonTab.jsx"));
 const DashboardTab = lazy(() => import("./components/DashboardTab.jsx"));
@@ -22,6 +24,7 @@ const GuessPlayerTab = lazy(() => import("./components/GuessPlayerTab.jsx"));
 const FoursTab = lazy(() => import("./components/FoursTab.jsx"));
 const AkinatorTab = lazy(() => import("./components/AkinatorTab.jsx"));
 const ChaseTab = lazy(() => import("./components/ChaseTab.jsx"));
+const StatGamesTab = lazy(() => import("./components/StatGamesTab.jsx"));
 
 const PAGES = {
   home: { title: "Match Centre", category: "Your cricket workspace" },
@@ -38,9 +41,10 @@ const PAGES = {
   fours: { title: "Cricket Fours", category: "The Pavilion" },
   akinator: { title: "Cricket Akinator", category: "The Pavilion" },
   chase: { title: "Chase Challenge", category: "The Pavilion" },
+  ...Object.fromEntries(STAT_GAMES.map(({ id, title }) => [id, { title, category: "IPL quick games" }])),
 };
 
-const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream", "auction", "chase"];
+const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream", "auction", "chase", ...STAT_GAMES.map(({ id }) => id)];
 
 // A room invite opens Hand Cricket; a shared page link (?tab=guess) opens that page.
 const firstTab = () => (inviteCode(window.location.search) ? "handcricket" : linkedTab(window.location.search, PAGES) || "home");
@@ -111,9 +115,18 @@ export default function App() {
           <div key="dream" className="content" hidden={tab !== "dream"}>{openedGames.includes("dream") && <DreamTab />}</div>
           <div key="auction" className="content" hidden={tab !== "auction"}>{openedGames.includes("auction") && <IplAuctionTab />}</div>
           <div key="chase" className="content" hidden={tab !== "chase"}>{openedGames.includes("chase") && <ChaseTab active={tab === "chase"} />}</div>
+          {STAT_GAMES.map(({ id }) => (
+            <div key={id} className="content" hidden={tab !== id}>
+              {openedGames.includes(id) && <StatGamesTab mode={id} />}
+            </div>
+          ))}
           </Suspense>
         </main>
-        {openMatch && <MatchDetail key={`${openMatch.league_id}:${openMatch.id}`} match={openMatch} onUpdate={live.updateMatch} onClose={() => setOpenMatch(null)} />}
+        {openMatch && (
+          <Suspense fallback={<div className="match-detail-backdrop"><button className="btn" onClick={() => setOpenMatch(null)}>Opening scorecard... Cancel</button></div>}>
+            <MatchDetail key={`${openMatch.league_id}:${openMatch.id}`} match={openMatch} onUpdate={live.updateMatch} onClose={() => setOpenMatch(null)} />
+          </Suspense>
+        )}
       </div>
     </div>
   );

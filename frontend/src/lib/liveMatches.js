@@ -1,6 +1,7 @@
 import leagues from "../../../data/leagues.json" with { type: "json" };
 
 const STATES = new Set(["live", "upcoming", "finished"]);
+export const STATE_LABELS = { live: "Live", upcoming: "Upcoming", finished: "Result", unknown: "Status pending" };
 
 export function matchState(match) {
   if (STATES.has(match.state)) return match.state;

@@ -202,57 +202,50 @@ const emptyLine = () => ({
   bowlBalls: 0, bowlRuns: 0, wkts: 0, maidens: 0, bestW: 0, bestR: 0, w3: 0, w5: 0, wides: 0, noballs: 0, ct: 0, st: 0, ro: 0, mom: 0, points: 0,
 });
 
-/** Folds one match's innings into per-player season lines. */
-function absorb(lines, result, a, b) {
-  const sideTeam = [a, b];
-  const line = (team, idx) => {
-    const key = `${team.id}:${team.players[idx].pid}`;
-    let entry = lines.get(key);
-    if (!entry) { entry = { key, pid: team.players[idx].pid, name: team.players[idx].name, team: team.id, teamName: team.name, ...emptyLine() }; lines.set(key, entry); }
-    return entry;
-  };
-  const seen = new Set();
+/** Count each selected player once per match, including those who didn't bat or bowl. */
+function absorb(lines, result, teams, userOnly = false) {
+  const players = teams.map((team, side) => {
+    if (userOnly && !team.user) return null;
+    return team.players.map(({ pid, name }, idx) => {
+      const key = `${team.id}:${pid}`;
+      let entry = lines.get(key);
+      if (!entry) {
+        entry = { key, pid, name, team: team.id, teamName: team.name, ...emptyLine() };
+        lines.set(key, entry);
+      }
+      entry.m += 1;
+      entry.points += result.points[side][idx];
+      if (side === result.mom.side && idx === result.mom.idx) entry.mom += 1;
+      return entry;
+    });
+  });
   result.innings.forEach((inn, k) => {
-    const batTeam = sideTeam[result.sides[k]], bowlTeam = sideTeam[1 - result.sides[k]];
-    inn.order.forEach((idx, slot) => {
+    const bat = players[result.sides[k]], bowl = players[1 - result.sides[k]];
+    if (bat) inn.order.forEach((idx, slot) => {
       if (slot >= inn.batted) return;
-      const entry = line(batTeam, idx);
+      const entry = bat[idx];
       entry.inns += 1; entry.runs += inn.batRuns[idx]; entry.balls += inn.batBalls[idx]; entry.fours += inn.bat4[idx]; entry.sixes += inn.bat6[idx];
       if (inn.outKind[idx] < 0) entry.no += 1;
       if (inn.batRuns[idx] > entry.hs) entry.hs = inn.batRuns[idx];
       if (inn.batRuns[idx] >= 100) entry.hundreds += 1; else if (inn.batRuns[idx] >= 50) entry.fifties += 1;
       if (inn.batRuns[idx] === 0 && inn.outKind[idx] >= 0) entry.ducks += 1;
-      seen.add(`${batTeam.id}:${idx}`);
     });
-    bowlTeam.players.forEach((_, idx) => {
+    if (!bowl) return;
+    bowl.forEach((entry, idx) => {
       if (!inn.bowlBalls[idx] && !inn.bowlWd[idx] && !inn.bowlNb[idx]) return;
-      const entry = line(bowlTeam, idx);
       entry.bowlBalls += inn.bowlBalls[idx]; entry.bowlRuns += inn.bowlRuns[idx]; entry.wkts += inn.bowlWkts[idx]; entry.maidens += inn.bowlMaidens[idx];
       entry.wides += inn.bowlWd[idx]; entry.noballs += inn.bowlNb[idx];
       if (inn.bowlWkts[idx] > entry.bestW || (inn.bowlWkts[idx] === entry.bestW && inn.bowlRuns[idx] < entry.bestR)) { entry.bestW = inn.bowlWkts[idx]; entry.bestR = inn.bowlRuns[idx]; }
       if (inn.bowlWkts[idx] >= 3) entry.w3 += 1;
       if (inn.bowlWkts[idx] >= 5) entry.w5 += 1;
-      seen.add(`${bowlTeam.id}:${idx}`);
     });
     for (let i = 0; i < 11; i += 1) {
       const kind = inn.outKind[i], fielder = inn.outFielder[i];
       if (kind < 0 || fielder < 0) continue;
-      const entry = line(bowlTeam, fielder);
+      const entry = bowl[fielder];
       if (kind === 1 || kind === 3) entry.ct += 1; else if (kind === 4) entry.st += 1; else if (kind === 6) entry.ro += 1;
-      seen.add(`${bowlTeam.id}:${fielder}`);
     }
   });
-  const played = new Set();
-  for (const key of seen) {
-    const [id, idx] = key.split(":");
-    const team = sideTeam.find((t) => t.id === id);
-    const entry = line(team, Number(idx));
-    if (!played.has(entry.key)) { entry.m += 1; played.add(entry.key); }
-  }
-  const mom = result.mom;
-  const entry = line(sideTeam[mom.side], mom.idx);
-  entry.mom += 1;
-  result.points.forEach((values, side) => values.forEach((value, idx) => { if (value) line(sideTeam[side], idx).points += value; }));
 }
 
 /** Season awards and records from per-player lines. Minimum balls/overs scale with the format. */
@@ -272,10 +265,10 @@ export function awardsFrom(lines, overs) {
 }
 
 /**
- * Plays a whole season: league fixtures, then the playoffs. record=false skips scorecards and player lines (for odds).
+ * Plays league fixtures and playoffs. Odds accumulate only the user's XI, without building scorecards.
  * Returns plain, structured-clone-safe data.
  */
-export function simulateSeason(league, { seed = "ballsense", record = true } = {}) {
+export function simulateSeason(league, { seed = "ballsense", record = true, userTotals } = {}) {
   const { teams, env, format, year, model } = league;
   const n = teams.length;
   const fixtureRng = makeRng(`${seed}:${year}:fixtures`);
@@ -301,7 +294,11 @@ export function simulateSeason(league, { seed = "ballsense", record = true } = {
     };
     if (record) {
       match.cards = result.cards.map((card, k) => ({ ...card, side: sideIdx[result.sides[k]] }));
-      absorb(lines, result, sides[0], sides[1]);
+      absorb(lines, result, sides);
+    } else if (userTotals && (sides[0].user || sides[1].user)) {
+      absorb(userTotals.lines, result, sides, true);
+      userTotals.matches += 1;
+      for (const inn of match.inns) if (teams[inn.side].user) userTotals.runs += inn.runs;
     }
     matches.push(match);
     return match;
@@ -404,10 +401,11 @@ export function wilson(successes, trials, z = 1.96) {
 export function simulateOdds(league, { runs = 1000, seed = "odds", onProgress, shouldStop } = {}) {
   const n = league.teams.length;
   const tallies = league.teams.map(() => ({ titles: 0, finals: 0, playoffs: 0, points: 0, wins: 0, position: 0, finish: new Array(n).fill(0) }));
+  const userTotals = { lines: new Map(), matches: 0, runs: 0 };
   let done = 0;
   for (let i = 0; i < runs; i += 1) {
     if (shouldStop?.()) break;
-    const season = simulateSeason(league, { seed: `${seed}:${i}`, record: false });
+    const season = simulateSeason(league, { seed: `${seed}:${i}`, record: false, userTotals });
     season.table.forEach((row, rank) => {
       const t = tallies[row.index];
       t.points += row.pts; t.wins += row.w; t.position += rank + 1; t.finish[rank] += 1;
@@ -418,12 +416,14 @@ export function simulateOdds(league, { runs = 1000, seed = "odds", onProgress, s
     done += 1;
     if (onProgress && (i % 25 === 24 || i === runs - 1)) onProgress(done / runs);
   }
+  if (!done) throw new Error("No seasons were simulated.");
   return {
     runs: done, seed,
+    lines: [...userTotals.lines.values()], teamRuns: userTotals.runs, teamMatches: userTotals.matches,
     teams: league.teams.map((team, index) => {
       const t = tallies[index];
       return {
-        id: team.id, name: team.name, code: team.code, user: team.user,
+        id: team.id, name: team.name, code: team.code, user: team.user, titles: t.titles,
         titlePct: t.titles / done, titleCi: wilson(t.titles, done), finalPct: (t.finals + t.titles) / done, playoffPct: t.playoffs / done, playoffCi: wilson(t.playoffs, done),
         avgPoints: t.points / done, avgWins: t.wins / done, avgPosition: t.position / done, finish: t.finish.map((count) => count / done),
       };

@@ -1,41 +1,50 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Play } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { fmt, ordinal, pct } from "../lib/dreamFormat.js";
+import { fmt, int, ordinal, pct } from "../lib/dreamFormat.js";
 import { leagueFormat } from "../lib/dreamSeason.js";
 import { QUALIFIERS, TeamName } from "./DreamTable.jsx";
 
 const RUNS = [100, 300, 1000];
 const TOOLTIP = { background: "#191d1b", border: "1px solid #343c37", borderRadius: 5, fontSize: 11 };
 
-const digitsFor = (share) => (share < 0.095 ? 1 : 0);
-const share = (value) => pct(value, digitsFor(value));
-const chance = (value, [low, high]) => `${share(value)} (${fmt(low * 100, digitsFor(value))}-${fmt(high * 100, digitsFor(value))})`;
+const chance = (value, [low, high]) => `${pct(value)} (${pct(low)}-${pct(high)})`;
 
 const COLUMNS = [
-  ["Final", (team) => share(team.finalPct), "Reached the final"],
+  ["Final", (team) => pct(team.finalPct), "Reached the final"],
   ["Playoffs", (team) => chance(team.playoffPct, team.playoffCi), "Reached the playoffs"],
   ["Avg wins", (team) => fmt(team.avgWins, 1)],
   ["Avg pts", (team) => fmt(team.avgPoints, 1), "Average points"],
   ["Avg pos", (team) => fmt(team.avgPosition, 1), "Average league position"],
 ];
 
-export function OddsResults({ model, data }) {
+export function OddsResults({ model, data, children }) {
   const teams = data.teams.slice().sort((a, b) => b.titlePct - a.titlePct);
   const top = Math.max(teams[0].titlePct, 0.001);
   const me = teams.find((team) => team.user);
   const cut = QUALIFIERS[leagueFormat(model, teams.length).playoff];
   const finish = me?.finish.map((value, index) => ({ position: index + 1, share: value * 100 }));
   const likely = me ? me.finish.indexOf(Math.max(...me.finish)) + 1 : 0;
+  const batRuns = data.lines.reduce((sum, line) => sum + line.runs, 0);
 
   return (
     <>
+      {me && (
+        <dl className="dr-tiles dr-se-odds-summary" aria-label={`${me.name} across ${int(data.runs)} seasons`}>
+          <div className="dr-tile"><dt>Titles won</dt><dd>{int(me.titles)} / {int(data.runs)}</dd><small>{pct(me.titlePct)} of seasons</small></div>
+          <div className="dr-tile"><dt>Team runs</dt><dd>{int(data.teamRuns)}</dd><small>Including {int(data.teamRuns - batRuns)} extras</small></div>
+          <div className="dr-tile"><dt>Batters' runs</dt><dd>{int(batRuns)}</dd><small>Across {int(data.teamMatches)} matches</small></div>
+          <div className="dr-tile"><dt>Runs per season</dt><dd>{fmt(data.teamRuns / data.runs, 1)}</dd><small>Including playoffs</small></div>
+        </dl>
+      )}
+      <p className="dr-sub dr-se-caption">Titles are wins out of {int(data.runs)} seasons. Ranges in brackets are 95% confidence intervals for the percentages, not title counts.</p>
       <div className="dr-scroll">
         <table className="dr-table dr-sticky dr-se-t">
           <thead>
             <tr>
               <th scope="col">Team</th>
-              <th scope="col" className="num" title="Won the title, with the 95% interval">Title</th>
+              <th scope="col" className="num">Titles</th>
+              <th scope="col" className="num">Title chance</th>
               {COLUMNS.map(([label, , title]) => <th key={label} scope="col" className="num" title={title}>{label}</th>)}
             </tr>
           </thead>
@@ -43,8 +52,9 @@ export function OddsResults({ model, data }) {
             {teams.map((team) => (
               <tr key={team.id} className={team.user ? "dr-row-user" : ""}>
                 <th scope="row"><TeamName model={model} team={team} /></th>
+                <td className="num dr-se-strong">{int(team.titles)}</td>
                 <td className="num dr-se-title-cell">
-                  <span><strong>{share(team.titlePct)}</strong> <span className="dr-muted">({fmt(team.titleCi[0] * 100, digitsFor(team.titlePct))}-{fmt(team.titleCi[1] * 100, digitsFor(team.titlePct))})</span></span>
+                  <span>{chance(team.titlePct, team.titleCi)}</span>
                   <span className="dr-se-bar" aria-hidden="true"><span style={{ width: `${(team.titlePct / top) * 100}%` }} /></span>
                 </td>
                 {COLUMNS.map(([label, value]) => <td key={label} className="num">{value(team)}</td>)}
@@ -53,6 +63,12 @@ export function OddsResults({ model, data }) {
           </tbody>
         </table>
       </div>
+      {me && (
+        <section className="dr-se-players">
+          <h4>{me.name} totals across {int(data.runs)} seasons</h4>
+          {children}
+        </section>
+      )}
       {me && (
         <div className="dr-se-chart">
           <h4>Where your XI finishes the league phase</h4>
@@ -67,7 +83,7 @@ export function OddsResults({ model, data }) {
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-          <p className="dr-sub">Green bars are playoff places (top {cut}). Most likely finish: {ordinal(likely)}. Top {cut} in {share(me.playoffPct)} of seasons.</p>
+          <p className="dr-sub">Green bars are playoff places (top {cut}). Most likely finish: {ordinal(likely)}. Top {cut} in {pct(me.playoffPct)} of seasons.</p>
         </div>
       )}
       <p className="dr-sub dr-se-caption">Odds from {data.runs} simulated seasons of this exact league (seed base "{data.seed}"). They describe the model, not the real world.</p>
@@ -76,9 +92,9 @@ export function OddsResults({ model, data }) {
 }
 
 /** Title odds: replays the league many times and tallies titles, finals, playoffs and finishing places. `onBusy(true|false)` tells the screen when the worker is occupied. */
-export default function Odds({ model, client, payload, disabled, onBusy }) {
-  const key = JSON.stringify(payload);
+export default function Odds({ model, client, payload, disabled, onBusy, children }) {
   const [runs, setRuns] = useState(300);
+  const key = JSON.stringify([payload, runs]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState(null);
@@ -135,7 +151,7 @@ export default function Odds({ model, client, payload, disabled, onBusy }) {
       {error && <div className="error-banner dr-se-gap" role="alert">{error}<button className="text-button" onClick={start}>Try again</button></div>}
       {result && !current && !running && <p className="hint-banner dr-se-gap">Setup changed. Run the odds again for this XI and league.</p>}
       {!result && !running && !error && <p className="dr-muted dr-se-gap">Plays this exact league again and again with different seeds, then counts titles, finals and playoff places. Longer runs are steadier but take longer, and you can cancel at any time.</p>}
-      {current && <OddsResults model={model} data={current} />}
+      {current && !running && <OddsResults model={model} data={current}>{children(current)}</OddsResults>}
     </section>
   );
 }

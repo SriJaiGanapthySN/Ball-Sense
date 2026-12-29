@@ -168,7 +168,7 @@
 .dr-about summary, .dr-more summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; width: fit-content; }
 .dr-about summary:hover, .dr-more summary:hover { color: var(--text); }
 .dr-more[open] summary { margin-bottom: 12px; }
-.dr-more-odds { padding: 14px 18px; border: 1px solid var(--line, rgba(255, 255, 255, .1)); border-radius: 16px; }
+.dr-more-odds { min-width: 0; padding: 14px 18px; border: 1px solid var(--line, rgba(255, 255, 255, .1)); border-radius: 16px; }
 .dr-se-seed-field small { color: var(--muted); font-weight: 400; }
 .dr-se-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 6px 0 4px; color: var(--muted); font-size: 13px; }
 @media (max-width: 760px) {

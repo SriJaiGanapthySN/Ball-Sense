@@ -320,26 +320,30 @@ def _day_matches(offset: int, today) -> list[dict]:
     return _cached(("day", date), ttl, lambda: _scorepanel(date))
 
 
-def get_current_matches_feed() -> dict:
-    """Selected leagues from DAYS_BACK days ago to DAYS_AHEAD days ahead.
+def get_current_matches_feed(*, current_only: bool = False) -> dict:
+    """Selected leagues across the fixture window, or just the current panel while it loads.
 
     ESPN only accepts one date per request, so days are fetched in parallel and merged. The freshest
     copy of a match wins: the current panel first, then today, yesterday, tomorrow and outward."""
     def _fetch():
         today = datetime.now(timezone.utc).date()
-        offsets = sorted(range(-DAYS_BACK, DAYS_AHEAD + 1), key=lambda offset: (abs(offset), -offset))
-        jobs = [lambda: _cached(("day", "current"), _LIVE_DETAIL_TTL, lambda: _scorepanel(None))]
-        jobs += [lambda offset=offset: _day_matches(offset, today) for offset in offsets]
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            futures = [pool.submit(job) for job in jobs]
+        def current():
+            return _cached(("day", "current"), _LIVE_DETAIL_TTL, lambda: _scorepanel(None))
+
         pages, errors = [], []
-        for future in futures:
-            try:
-                pages.append(future.result())
-            except LiveScoresError as exc:
-                errors.append(exc)
-        if not pages:
-            raise errors[0]
+        if current_only:
+            pages.append(current())
+        else:
+            offsets = sorted(range(-DAYS_BACK, DAYS_AHEAD + 1), key=lambda offset: (abs(offset), -offset))
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                futures = [pool.submit(current), *(pool.submit(_day_matches, offset, today) for offset in offsets)]
+                for future in futures:
+                    try:
+                        pages.append(future.result())
+                    except LiveScoresError as exc:
+                        errors.append(exc)
+            if not pages:
+                raise errors[0]
         matches, seen = [], set()
         for page in pages:
             for match in page:
@@ -347,11 +351,15 @@ def get_current_matches_feed() -> dict:
                     seen.add(match["id"])
                     matches.append(match)
         live = any(match["state"] == "live" for match in matches)
-        return {"matches": matches, "fetched_at": datetime.now(timezone.utc).isoformat(), "source": SOURCE,
-            "refresh_after_seconds": LIVE_REFRESH_SECONDS if live else FEED_TTL, "partial": bool(errors),
-                "window": {"from": (today - timedelta(days=DAYS_BACK)).isoformat(), "to": (today + timedelta(days=DAYS_AHEAD)).isoformat()}}
+        feed = {"matches": matches, "fetched_at": datetime.now(timezone.utc).isoformat(), "source": SOURCE,
+                "refresh_after_seconds": LIVE_REFRESH_SECONDS if live else FEED_TTL, "partial": bool(errors)}
+        if current_only:
+            feed["current_only"] = True
+        else:
+            feed["window"] = {"from": (today - timedelta(days=DAYS_BACK)).isoformat(), "to": (today + timedelta(days=DAYS_AHEAD)).isoformat()}
+        return feed
 
-    return _cached(("feed",), lambda feed: feed["refresh_after_seconds"], _fetch)
+    return _fetch() if current_only else _cached(("feed",), lambda feed: feed["refresh_after_seconds"], _fetch)
 
 
 def _batting_row(row: dict) -> dict:

@@ -946,8 +946,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       batter.userData.home.set(...BATTER_HOME);
       batter.userData.home.x *= stance;
       batter.userData.homeFacing = STANCE_ANGLE * stance;
-      nonStriker.userData.home.set(...NON_STRIKER_HOME);
-      nonStriker.userData.home.x *= stance;
+      nonStriker.userData.home.set(plan.nonStrikerX, NON_STRIKER_HOME[1], NON_STRIKER_HOME[2]);
       nonStriker.userData.homeFacing = Math.PI;
       const recoveryStart = currentPresentationMs - RECOVERY_MS;
       const recovering = !chase && !!delivery && !inFlight && !state.ceremony && state.motion && actionElapsed >= recoveryStart;
@@ -955,7 +954,8 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
       const boundary = [4, 5, 6].includes(delivery?.runs);
       const progress = state.motion ? Math.min(fieldTime / currentOutcomeMs, 1) : 1;
       const dismissal = delivery?.wicket && !inFlight ? dismissalFrame(delivery.dismissal, progress, delivery.side, delivery.fielderIndex, delivery.length, number) : null;
-      const battingRun = currentShot?.chase && delivery && !inFlight ? deliveryRunningFrame(delivery, state.motion ? fieldTime : currentOutcomeMs, currentReturn) : null;
+      const battingRun = currentShot?.chase && delivery && !inFlight
+        ? deliveryRunningFrame(delivery, state.motion ? fieldTime : currentOutcomeMs, currentReturn, batter.userData.home.x, plan.nonStrikerX) : null;
       const approach = playback?.approach ?? (state.motion ? Math.min(actionElapsed / DELIVERY_MS, 1) : 0.75);
       const direction = delivery?.side || 1;
       const umpireSignal = !inFlight && !state.ceremony && !recovering ? umpireSignalFrame(delivery, state.motion ? fieldTime : currentOutcomeMs + UMPIRE_SIGNAL_MS / 2) : { kind: null };
@@ -1037,9 +1037,9 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
           pose(bowler, 0, state.motion ? Math.sin(Math.min(progress * 2, 1) * Math.PI / 2) : 1);
           pose(keeper, 0, 0.85);
         } else if (battingRun && fieldTime >= 500) {
-          batter.position.x = battingRun.batterX * stance;
+          batter.position.x = battingRun.batterX;
           batter.position.z = battingRun.batterZ;
-          nonStriker.position.x = battingRun.runnerX * stance;
+          nonStriker.position.x = battingRun.runnerX;
           nonStriker.position.z = battingRun.runnerZ;
           batter.rotation.y = battingRun.batterFacing * stance;
           nonStriker.rotation.y = battingRun.runnerFacing * stance;
@@ -1131,9 +1131,8 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
         ball.position.set(...dismissal.ball);
         ball.visible = dismissal.ballVisible;
         batter.position.set(...dismissal.batter);
-        nonStriker.position.set(...dismissal.runner);
+        nonStriker.position.set(plan.nonStrikerX, dismissal.runner[1], dismissal.runner[2]);
         batter.position.x *= stance;
-        nonStriker.position.x *= stance;
         if (kind === "lbw") ball.position.x *= stance;
         fielder.position.set(...dismissal.fielder);
         fielder.rotation.set(0, dismissal.fielderFacing, 0);
@@ -1216,7 +1215,7 @@ export default function CricketArena({ active, phase, lastBall, presentedBall = 
           const destination = swapped && player === batter ? nonStriker : swapped && player === nonStriker ? batter : player;
           const home = destination.userData.home.toArray();
           const nextStance = swapped ? nonStriker.scale.x : stance;
-          if (destination === batter || destination === nonStriker) home[0] *= stance * nextStance;
+          if (destination === batter) home[0] *= stance * nextStance;
           const homeFacing = destination === batter ? STANCE_ANGLE * nextStance : destination.userData.homeFacing;
           const returning = recoveryFrame(previous.position, home, previous.facing, homeFacing, recoveryTime);
           pose(player, returning.stride);

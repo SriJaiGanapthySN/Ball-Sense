@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyChaseBall, BOWLING_LENGTHS, CHASE_SCENARIOS, createChaseState, resolveChaseBall } from "./chaseGame.js";
-import { bowlingFrame, chasePlayback, deliveryShotPlan, pitchPoint, returnTimeline, shotPosition, umpireSignalFrame } from "./cricketPresentation.js";
+import { BATTER_HOME, bowlingFrame, bowlingPlan, chasePlayback, deliveryRunningFrame, deliveryShotPlan, pitchPoint, returnTimeline, shotPosition, stanceSide, umpireSignalFrame } from "./cricketPresentation.js";
+import { defaultMatch, inningsPlayers, matchTeams } from "./iplGame.js";
 
 test("chase scenarios cover easy, medium and hard with valid targets", () => {
   for (const tier of ["easy", "medium", "hard"]) {
@@ -10,6 +11,46 @@ test("chase scenarios cover easy, medium and hard with valid targets", () => {
       assert.ok(s.target > s.startRuns);
       assert.ok(s.startWickets < s.wicketLimit);
       assert.ok(s.startBalls < s.totalOvers * 6);
+    }
+  }
+});
+
+test("a chase opens with a set pair; runs follow the batter and replacements start at zero", () => {
+  const { you, computer } = matchTeams(defaultMatch);
+  for (const scenario of Object.values(CHASE_SCENARIOS).flat()) {
+    const card = (balls) => inningsPlayers(you, computer, balls, scenario);
+    const start = card([]);
+    assert.ok(start.batters.every((line) => line.runs > 0 && line.balls > 0));
+    assert.ok(start.striker.runs + start.partner.runs < scenario.startRuns);
+    assert.ok(start.striker.balls + start.partner.balls <= scenario.startBalls - scenario.startWickets);
+    const single = { ball: scenario.startBalls + 1, runs: 1, batRuns: 1 };
+    const after = card([single]);
+    assert.equal(after.striker.pid, start.partner.pid);
+    assert.equal(after.partner.runs, start.striker.runs + 1);
+    assert.equal(after.partner.balls, start.striker.balls + 1);
+    const wicket = card([single, { ball: single.ball + 1, wicket: true, runs: 0, batRuns: 0, dismissal: "caught" }]);
+    assert.deepEqual([wicket.striker.runs, wicket.striker.balls], [0, 0]);
+    assert.deepEqual(wicket.partner, after.partner);
+    assert.deepEqual(card([]), start);
+  }
+});
+
+test("the non-striker changes sides with the bowler and runs from that crease for either batting hand", () => {
+  for (const spin of [true, false]) {
+    for (const hand of ["R", "L"]) {
+      const batterX = BATTER_HOME[0] * stanceSide(hand);
+      for (const ball of [105, 106]) {
+        const plan = bowlingPlan(ball, spin);
+        for (const progress of [0, 0.58, 0.8, 1]) {
+          const bowlerX = bowlingFrame(progress, "good length", null, hand, plan).position[0];
+          assert.ok(bowlerX * plan.nonStrikerX < 0);
+        }
+        const run = (time) => deliveryRunningFrame({ runs: 1, ball }, time, null, batterX, plan.nonStrikerX);
+        assert.equal(run(500).runnerX, plan.nonStrikerX);
+        assert.ok(Math.abs(run(1115).runnerX - run(1115).batterX) > 1);
+        assert.equal(run(2000).batterX, plan.nonStrikerX);
+        assert.equal(run(2000).runnerX, batterX);
+      }
     }
   }
 });

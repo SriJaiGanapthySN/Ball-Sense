@@ -117,6 +117,20 @@ class FeedTests(unittest.TestCase):
 
     PAGES = client.DAYS_BACK + client.DAYS_AHEAD + 2  # every day in the window plus the current panel
 
+    def test_current_scores_do_not_wait_for_dates_or_replace_the_full_feed(self):
+        future = _event([], state="pre", event_id="2")
+        dated = {"scores": [{"leagues": [{"name": "BBL"}], "events": [future]}]}
+        with patch.object(client, "_get", side_effect=lambda path, params: dated if params else self.payload) as fetch, \
+                patch.object(client.time, "monotonic", return_value=0):
+            panel = main.live_matches(Response(), current_only=True)
+            fetch.assert_called_once_with("scorepanel", None)
+            self.assertTrue(panel["current_only"])
+            self.assertEqual([m["id"] for m in panel["matches"]], ["1"])
+            full = main.live_matches(Response())
+            self.assertEqual(fetch.call_count, self.PAGES)
+            self.assertIn("window", full)
+            self.assertEqual([m["id"] for m in full["matches"]], ["1", "2"])
+
     def test_internationals_refresh_without_refetching_every_day(self):
         panel = {"scores": [{"leagues": [{"name": "Australia in India"}], "events": [CHASE]}]}
         with patch.object(client, '_get', return_value=panel) as fetch, patch.object(client.time, 'monotonic') as clock:
