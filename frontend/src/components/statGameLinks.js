@@ -1,7 +1,7 @@
 import { ArrowUpDown, Grid3x3, ListOrdered, Search } from "lucide-react";
 
 export const STAT_GAMES = [
-  { id: "blind", icon: ListOrdered, title: "Blind Ranking", kicker: "Ten places", blurb: "Pick an IPL stat or take a surprise. Rank ten players, locking each place before you see the next.", action: "Start ranking" },
+  { id: "blind", icon: ListOrdered, title: "Blind Ranking", kicker: "Six places", blurb: "Pick an IPL stat or take a surprise. Rank six players, locking each place before you see the next.", action: "Start ranking" },
   { id: "higherlower", icon: ArrowUpDown, title: "Higher or Lower", kicker: "Keep the streak", blurb: "One number is hidden. Call which player has the bigger IPL total.", action: "Compare players" },
   { id: "bingo", icon: Grid3x3, title: "Cricket Bingo", kicker: "Four in a row", blurb: "Match players to franchises and career milestones. Fill the card with three lives.", action: "Deal a card" },
   { id: "stathunt", icon: Search, title: "Stat Hunt", kicker: "Six clues to crack", blurb: "Find an IPL player who fits both clues. Any qualifying player counts.", action: "Find a player" },

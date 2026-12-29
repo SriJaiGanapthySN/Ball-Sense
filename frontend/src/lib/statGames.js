@@ -7,7 +7,8 @@ export const STATS = {
   runs: "Runs", sixes: "Sixes", wickets: "Wickets", fours: "Fours",
   matches: "Matches", catches: "Catches", fifties: "Fifties", highest: "Highest score",
 };
-export const RANK_COUNT = 10;
+export const RANK_COUNT = 6;
+const EXACT_POINTS = 10;
 const MILESTONES = [
   ["runs", 1000], ["runs", 3000], ["sixes", 50], ["sixes", 100], ["wickets", 50],
   ["wickets", 100], ["fours", 150], ["matches", 75], ["catches", 40], ["fifties", 10], ["highest", 100],
@@ -49,9 +50,9 @@ export function rankingResult(placed, stat) {
   const rows = order.map((player, index) => {
     const picked = placed.indexOf(player);
     const gap = Math.abs(index - picked);
-    return { player, rank: index + 1, picked: picked + 1, points: gap === 0 ? 10 : gap === 1 ? 5 : 0 };
+    return { player, rank: index + 1, picked: picked + 1, points: gap === 0 ? EXACT_POINTS : gap === 1 ? 5 : 0 };
   });
-  return { rows, score: rows.reduce((sum, row) => sum + row.points, 0) };
+  return { rows, score: rows.reduce((sum, row) => sum + row.points, 0), maxScore: rows.length * EXACT_POINTS };
 }
 
 const BINGO_LINES = [

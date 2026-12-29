@@ -3,43 +3,47 @@ import assert from "node:assert/strict";
 import seedrandom from "seedrandom";
 import { loadFixture } from "./dreamFixtures.js";
 import { findPlayers } from "./guessPlayer.js";
-import { bingoLines, dealBingo, dealHunt, lockRank, playBingo, players, rankingResult, statDeck, STATS } from "./statGames.js";
+import { bingoLines, dealBingo, dealHunt, lockRank, playBingo, players, RANK_COUNT, rankingResult, statDeck, STATS } from "./statGames.js";
 
 test("every comparison and blind ranking has enough distinct, unambiguous scores", () => {
   for (const [i, key] of Object.keys(STATS).entries()) {
     const { stat, deck } = statDeck(() => (i + 0.5) / Object.keys(STATS).length);
     assert.equal(stat, key);
-    assert.ok(deck.length >= 10);
+    assert.ok(deck.length >= RANK_COUNT);
     assert.equal(new Set(deck.map((p) => p.id)).size, deck.length);
     assert.equal(new Set(deck.map((p) => p[stat])).size, deck.length);
     assert.ok(deck.every((p) => Number.isFinite(p[stat]) && p[stat] > 0));
   }
 });
 
-test("a chosen stat stays blind for ten picks and a repeated slot cannot consume the next player", () => {
+test("six locked ranks complete the board and a repeated slot cannot consume the next player", () => {
   const { stat, deck } = statDeck(seedrandom("ranking"), "wickets");
   assert.equal(stat, "wickets");
-  const placements = [9, 1, 8, 2, 7, 3, 6, 4, 5, 0];
-  let places = Array(10).fill(null);
+  const placements = [5, 1, 4, 2, 3, 0];
+  let places = Array(RANK_COUNT).fill(null);
   for (const [turn, slot] of placements.entries()) {
     places = lockRank(places, deck, slot);
     assert.equal(places[slot], deck[turn]);
     assert.equal(lockRank(places, deck, slot), places);
   }
-  assert.equal(new Set(places).size, 10);
+  assert.equal(new Set(places).size, 6);
+  assert.throws(() => lockRank(places, deck, 6), RangeError);
   const { rows } = rankingResult(places, stat);
   assert.equal(rows[0].player.wickets, Math.max(...places.map((p) => p.wickets)));
+  const perfect = rankingResult(rows.map((row) => row.player), stat);
+  assert.equal(perfect.score, 60);
+  assert.equal(perfect.maxScore, perfect.score);
   assert.throws(() => statDeck(Math.random, "unknown"), /valid IPL stat/);
 });
 
 test("ranking reveals the true order without changing locked picks and scores near misses", () => {
-  const placed = [9, 10, 8, 7, 6, 5, 4, 1, 2, 3].map((runs) => ({ runs }));
+  const placed = [5, 6, 4, 1, 2, 3].map((runs) => ({ runs }));
   const { score, rows } = rankingResult(placed, "runs");
-  assert.equal(score, 70);
-  assert.equal(rows[0].player.runs, 10);
+  assert.equal(score, 30);
+  assert.equal(rows[0].player.runs, 6);
   assert.equal(rows[0].picked, 2);
   assert.equal(rows.at(-1).points, 0);
-  assert.equal(placed[0].runs, 9);
+  assert.equal(placed[0].runs, 5);
 });
 
 test("bingo remains completable after two misses, without reusing players or occupied tiles", () => {

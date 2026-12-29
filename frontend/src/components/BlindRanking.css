@@ -70,7 +70,7 @@
 .br-track [role="progressbar"] { flex: 1; display: flex; gap: 5px; }
 .br-track i { flex: 1; height: 7px; background: #2a4336; border-radius: 3px; }
 .br-track i[data-filled="true"] { background: var(--accent); box-shadow: 0 0 12px #e6b64c44; }
-.sg-ranks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(56px, 1fr)); grid-auto-flow: column; gap: 9px; }
+.sg-ranks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(56px, 1fr)); grid-auto-flow: column; gap: 9px; }
 .sg-ranks button {
   --medal: #a7bcae;
   position: relative;
@@ -156,7 +156,7 @@
   .br-clubs { grid-column: 1 / -1; justify-content: start; margin-top: 4px; }
   .br-hidden, .br-feedback small { display: none; }
   .br-choices { gap: 10px; }
-  .sg-ranks { gap: 6px; grid-template-rows: repeat(5, minmax(48px, 1fr)); }
+  .sg-ranks { gap: 6px; grid-template-rows: repeat(3, minmax(48px, 1fr)); }
   .sg-ranks button { font-size: 12px; padding: 6px; gap: 5px; overflow-wrap: anywhere; }
   .sg-ranks strong { flex-basis: 23px; font-size: 18px; }
   .sg-ranks button:disabled svg { display: none; }

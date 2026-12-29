@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, RotateCcw, X } from "lucide-react";
 import { int, ROLE_LABEL } from "../lib/dreamFormat.js";
 import { findPlayers } from "../lib/guessPlayer.js";
@@ -38,7 +38,7 @@ function Player({ player, label, value, maximum, reveal, correct }) {
   );
 }
 
-function HigherLower({ initial: { stat, deck } }) {
+function HigherLower({ initial: { stat, deck }, active }) {
   const [index, setIndex] = useState(0);
   const [call, setCall] = useState(null);
   const left = deck[index], right = deck[index + 1];
@@ -47,6 +47,16 @@ function HigherLower({ initial: { stat, deck } }) {
   const correct = call === higher;
   const finished = revealed && (!correct || index === deck.length - 2);
   const maximum = revealed ? Math.max(left[stat], right[stat]) : null;
+
+  useEffect(() => {
+    if (!active || !correct || finished) return;
+    const timer = window.setTimeout(() => {
+      setIndex((current) => current + 1);
+      setCall(null);
+    }, 1300);
+    return () => window.clearTimeout(timer);
+  }, [active, correct, finished]);
+
   return (
     <>
       <Heading title={`IPL ${STATS[stat].toLowerCase()}`} progress={`Streak: ${index + Number(correct)}`}>
@@ -62,7 +72,6 @@ function HigherLower({ initial: { stat, deck } }) {
           <strong role="status" className={correct ? "sg-hit" : "sg-miss"}>
             {correct ? (finished ? "Perfect streak!" : "Correct!") : "Streak over."} {right.name} is {higher ? "higher" : "lower"} by {int(Math.abs(right[stat] - left[stat]))}.
           </strong>
-          {!finished && <button className="btn" onClick={() => { setIndex(index + 1); setCall(null); }}>Next pair <ArrowRight size={16} /></button>}
         </div>
       ) : (
         <div className="sg-actions">

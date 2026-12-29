@@ -64,8 +64,8 @@ Open a game from **The Pavilion** or use **Find a page** (Ctrl+K or Cmd+K). Roun
 
 Stats count up on reveal, not while you are guessing. Blind Ranking moves your picks into their actual order, Higher or Lower compares both totals with bars, Bingo traces completed lines, and Stat Hunt marks the target on the player's bar. Turn on reduced motion in your device settings to see the final values immediately. No animation changes a score or delays the next action.
 
-* **Blind Ranking**: Start with a surprise stat or use **New round** to choose one of eight stats. Tap an open rank or press **1-9** (**0** for tenth place). No. 1 is highest. Each choice locks before the next player appears; the numbers stay hidden until pick ten. The reveal awards 10 points per exact rank and 5 if one place away. Compare **Actual order** and **Your order**, then replay the category or choose another.
-* **Higher or Lower**: Predict whether the next player's hidden stat beats the visible number. Each correct call sets the next benchmark. A miss ends the streak. Ties are excluded.
+* **Blind Ranking**: Start with a surprise stat or use **New round** to choose one of eight stats. Tap an open rank or press **1-6**. No. 1 is highest. Each choice locks before the next player appears; the numbers stay hidden until pick six. Earn 10 points per exact rank and 5 if one place away, for a maximum of 60. Compare **Actual order** and **Your order**, then replay the category or choose another.
+* **Higher or Lower**: Predict whether the next player's hidden stat beats the visible number. After a correct call, the revealed player automatically becomes the next benchmark after a brief pause. A miss ends the streak. Ties are excluded.
 * **Cricket Bingo**: Fill a 4-by-4 board of clubs and milestones. Each player fits at least one open tile. Rows, columns and diagonals count as lines. Fill the card before three misses.
 * **Stat Hunt**: Six different clubs, each paired with a career milestone. Search by name and choose any player who meets both clues. Skip to reveal the answers.
 
