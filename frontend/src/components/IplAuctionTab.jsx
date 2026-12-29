@@ -4,6 +4,7 @@ import { ArrowRight, Check, Clock3, Copy, Crown, FastForward, Gavel, LogOut, Tro
 import useGameRoom from "../hooks/useGameRoom.js";
 import { secondsLeft } from "../lib/handMultiplayer.js";
 import { auctionPlayer, franchises, IPL } from "../lib/iplGame.js";
+import miniAuctions from "../../../data/mini_auctions.json" with { type: "json" };
 import { loadModel } from "../lib/dreamData.js";
 import { createDreamClient } from "../lib/dreamClient.js";
 import { fmt, ROLE_LABEL } from "../lib/dreamFormat.js";
@@ -15,6 +16,7 @@ import "./DreamSeason.css";
 import "./IplAuction.css";
 
 const teams = Object.values(franchises);
+const years = [...new Set([...Object.keys(IPL.auctions), ...Object.keys(miniAuctions)])].sort((a, b) => b - a);
 const slotNames = { WK: "Wicketkeeper", BAT: "Batter", BOWL: "Bowler" };
 const setNames = { BA: 'Batters', WK: 'Wicketkeepers', AL: 'All-rounders', FA: 'Pace bowlers', SP: 'Spin bowlers', BWL: 'Bowlers' };
 // IPL rules, checked again by the server: squads of 18 to 25 with at most 8 overseas and a keeper; XIs with at most 4 overseas.
@@ -22,6 +24,7 @@ const SQUAD = { min: 18, max: 25, overseas: 8 };
 const XI = { size: 11, overseas: 4 };
 const isKeeper = (player) => player.slot === "WK" || player.role === "WK";
 const isOverseas = (player) => player.country !== "India";
+const crores = (value) => `${Number.isInteger(value) ? value : fmt(value, 2)} Cr`;
 
 function Instructions() {
   return <details className="au-guide">
@@ -29,7 +32,8 @@ function Instructions() {
     <ol>
       <li>Manage one of ten franchises. In a private room, share the code with up to nine friends. Computers manage unclaimed teams when the host starts.</li>
       <li>Build a squad of {SQUAD.min} to {SQUAD.max} players: at most {SQUAD.overseas} overseas and at least one wicketkeeper. Take as many keepers as you like.</li>
-      <li>Lots open at 1 or 2 Cr. Watch the franchise paddles for rival bids. Add 1 Cr or pass. Every bid restarts the 12-second clock. If no rivals remain the hammer comes down early. The purse keeps 2 Cr for every place you still need to reach {SQUAD.min}, including a keeper.</li>
+      <li>Start a mini auction with the real retained squads, remaining purses and published reserve prices. Mega auctions start at 130 Cr before you choose retentions. When continuing a season, you keep control of your own contracts.</li>
+      <li>Bid the opening price, then add 1 Cr or pass. Every bid restarts the 12-second clock. If no rivals remain the hammer comes down early. The purse keeps 2 Cr for every place you still need to reach {SQUAD.min}, including a keeper.</li>
       <li>Scratch teams have two Right to Match cards. From the 2025 mega auction, each unused retention becomes an RTM card. Mini auctions have none. The leader may raise by 1 Cr before you match.</li>
       <li>In private rooms the computer takes over after a minute offline. Auto-finish delegates your remaining bids and RTM decisions.</li>
       <li>Unsold players return once at the end if a team can still bid. Leftover players then fill any squad below {SQUAD.min} at base price.</li>
@@ -38,32 +42,35 @@ function Instructions() {
   </details>;
 }
 
-function PlayerList({ room, ids, title = "Player pool" }) {
+function PlayerList({ room, ids, title = "Player pool", contracts }) {
   const [query, setQuery] = useState("");
   const [slot, setSlot] = useState("");
   const search = query.trim().toLowerCase();
+  const field = room.miniPreset ? "role" : "slot";
+  const basePrice = (player) => room.miniPreset ? player.base : player.rating >= 65 ? 2 : 1;
   if (!ids) {
-    const pool = room.mode === "scratch" ? IPL.players : { ...IPL.auctions[Math.min(room.year, IPL.year)].pool, ...room.carry };
-    ids = Object.keys(pool).filter((pid) => pool[pid].slot).sort((left, right) => pool[right].rating - pool[left].rating);
+    const pool = room.miniPreset ? room.carry : room.mode === "scratch" ? IPL.players : { ...IPL.auctions[Math.min(room.year, IPL.year)].pool, ...room.carry };
+    ids = Object.keys(pool).filter((pid) => pool[pid].slot && (!room.miniPreset || pool[pid].base != null))
+      .sort((left, right) => pool[right].rating - pool[left].rating);
   }
   const players = ids.map((pid) => ({ pid, ...auctionPlayer(room, pid) })).filter((player) =>
-    (!slot || player.slot === slot) && `${player.name} ${player.country}`.toLowerCase().includes(search));
+    (!slot || player[field] === slot) && `${player.name} ${player.country}`.toLowerCase().includes(search));
   return <details className="au-guide au-list" open={room.phase === "bidding"}>
     <summary>{title} ({ids.length})</summary>
     <div className="au-inputs">
       <input type="search" aria-label={`Search ${title}`} placeholder="Player or country" value={query}
         onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} onChange={(event) => setQuery(event.target.value)} />
-      <select aria-label={`${title} slot`} value={slot} onChange={(event) => setSlot(event.target.value)}>
-        <option value="">All slots</option>
-        {Object.keys(slotNames).map((id) => <option key={id}>{id}</option>)}
+      <select aria-label={`${title} ${field}`} value={slot} onChange={(event) => setSlot(event.target.value)}>
+        <option value="">All {field}s</option>
+        {Object.keys(room.miniPreset ? ROLE_LABEL : slotNames).map((id) => <option key={id}>{id}</option>)}
       </select>
     </div>
     <div className="au-list-rows" tabIndex={0} role="region" aria-label={title}>
       {!players.length && <p>No matching players</p>}
       {players.map((player) => <div className="au-row" key={player.pid}>
-        <RoleBadge role={player.slot} />
-        <span>{player.name}<small>{player.country} / Rating {player.rating}</small></span>
-        <b>Base {player.rating >= 65 ? 2 : 1} Cr</b>
+        <RoleBadge role={player[field]} />
+        <span>{player.name}<small>{player.country} / Rating {player.rating}{player.year === null && " (estimated)"}</small></span>
+        <b>{contracts ? crores(contracts[player.pid]) : `Base ${crores(basePrice(player))}`}</b>
       </div>)}
     </div>
   </details>;
@@ -72,12 +79,15 @@ function PlayerList({ room, ids, title = "Player pool" }) {
 function AuctionSetup({ model, game }) {
   const [mode, setMode] = useState("solo");
   const [year, setYear] = useState("");
-  const season = Number(year) === IPL.year + 1 ? { type: "mini", purse: 130 } : IPL.auctions[year];
+  const season = IPL.auctions[year];
+  const mini = miniAuctions[year];
   const [team, setTeam] = useState("mi");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const joining = mode === "join";
   const solo = mode === "solo";
+  const preview = mini ? { mode: "mini", year, miniPreset: true, carry: mini.pool } : { mode: season?.type ?? "scratch", year };
+  const purse = mini ? mini.purse[team] : season?.purse ?? 130;
   function enter(event) {
     event.preventDefault();
     const owner = { team, name: solo ? "You" : name.trim() };
@@ -89,9 +99,13 @@ function AuctionSetup({ model, game }) {
     <div className="au-welcome">
       <span className="game-label amber"><Gavel size={17} />IPL AUCTION {joining ? "" : year || IPL.year}</span>
       <h2>Build your squad.<br /><em>Win the title.</em></h2>
-      <p>{!joining && season ? `Choose retentions from the ${year - 1} opening squad, including the bench. Build a squad for ${year}.` : "Bid for a squad, pick your XI and captain, and follow every team to the final."}</p>
-      <div className="au-totals"><span><b>{joining ? "Host" : `${season?.purse ?? 130} Cr`}</b>Virtual purse</span><span><b>{SQUAD.min}-{SQUAD.max}</b>Players</span><span><b>74</b>Matches</span></div>
-      {!joining && <PlayerList room={{ mode: season?.type ?? "scratch", year }} />}
+      <p>{!joining && mini ? `Start with ${franchises[team].code}'s retained players and remaining purse on auction day. Bid only on the ${year} shortlist.`
+        : !joining && season ? `Choose retentions from the ${year - 1} opening squad, including the bench. Build a squad for ${year}.`
+        : "Bid for a squad, pick your XI and captain, and follow every team to the final."}</p>
+      <div className="au-totals"><span><b>{joining ? "Host" : crores(purse)}</b>{!joining && mini ? `${franchises[team].code} available` : "Starting purse"}</span><span><b>{SQUAD.min}-{SQUAD.max}</b>Players</span><span><b>74</b>Matches</span></div>
+      {!joining && mini && <PlayerList key={`${year}-${team}`} room={preview} contracts={mini.squads[team]}
+        ids={Object.keys(mini.squads[team])} title={`${franchises[team].code} retained players`} />}
+      {!joining && <PlayerList key={year} room={preview} title={mini ? "Auction shortlist" : "Player pool"} />}
       <Instructions />
     </div>
     <fieldset disabled={game.busy} className="dr-stack">
@@ -102,8 +116,7 @@ function AuctionSetup({ model, game }) {
       </div>
       {!joining && <label>Auction format <select value={year} onChange={(event) => setYear(event.target.value)}>
         <option value="">From scratch / 130 Cr each</option>
-        <option value={IPL.year + 1}>{IPL.year} squads / {IPL.year + 1} mini (projected)</option>
-        {Object.entries(IPL.auctions).reverse().map(([id, config]) => <option key={id} value={id}>{id - 1} squads / {id} {config.type}</option>)}
+        {years.map((id) => <option key={id} value={id}>{miniAuctions[id] ? `${id} mini / retained squads` : `${id} mega / 130 Cr each`}</option>)}
       </select></label>}
       <p className="dr-muted">{solo ? "Outbid nine computer owners. 12 seconds per bid." : joining ? "Enter the host's code and pick an unclaimed franchise." : "Invite 1-9 friends by code. Other teams bid automatically."}</p>
       {!solo && <div className="au-inputs">
@@ -112,7 +125,9 @@ function AuctionSetup({ model, game }) {
       </div>}
       <div className="au-options" role="group" aria-label="Your franchise">
         {teams.map(({ id, name }) => <button type="button" key={id} aria-pressed={team === id} onClick={() => setTeam(id)}>
-          <TeamChip model={model} teamKey={id} size={26} /><span>{name}</span>
+          <TeamChip model={model} teamKey={id} size={26} /><span>{name}
+            {!joining && mini && <small>{crores(mini.purse[id])} <span>{Object.keys(mini.squads[id]).length} retained</span></small>}
+          </span>
         </button>)}
       </div>
       <button className="btn" disabled={game.busy || (!solo && !name.trim()) || (joining && code.length !== 6)}>
@@ -156,7 +171,7 @@ function BidPaddles({ room }) {
       const label = actor ? "Deciding" : high ? lot.stage === "sold" ? "Won" : "Leading" : lot.passed.includes(id) ? "Passed" : id === room.seat ? "You" : "Rival";
       return <div key={id} style={{ "--kit": color }} className={high ? "highest" : actor ? "deciding" : ""}>
         <b key={high ? lot.price : 0}>{code}</b>
-        <small>{high || bids[id] ? `${high ? lot.price : bids[id]} Cr` : label}</small>
+        <small>{high || bids[id] ? crores(high ? lot.price : bids[id]) : label}</small>
       </div>;
     })}
   </div>;
@@ -169,16 +184,16 @@ function BidControls({ room, paused, send, left }) {
   if (lot.stage === "sold") {
     const matched = room.recent[0].matched;
     return <div role="status" className="au-hammer">
-      <Gavel size={29} />{leader ? `${matched ? "RTM / " : ""}Sold to ${leader} for ${lot.price} Cr` : "Unsold"}
+      <Gavel size={29} />{leader ? `${matched ? "RTM / " : ""}Sold to ${leader} for ${crores(lot.price)}` : "Unsold"}
     </div>;
   }
   if (lot.stage === "open") {
     return <>
       <div className="au-offer" role="status">
-        {leader ? <><Gavel key={lot.price} size={20} /><b>{leader} bid {lot.price} Cr</b> {left <= 3 ? "Going twice..." : left <= 6 ? "Going once..." : `${lot.bids.length} ${lot.bids.length === 1 ? "bid" : "bids"}`}</> : "Bidding is open"}
+        {leader ? <><Gavel key={lot.price} size={20} /><b>{leader} bid {crores(lot.price)}</b> {left <= 3 ? "Going twice..." : left <= 6 ? "Going once..." : `${lot.bids.length} ${lot.bids.length === 1 ? "bid" : "bids"}`}</> : "Bidding is open"}
       </div>
       <div className="au-bids" key={lot.pid}>
-        <button className="btn" disabled={paused || !lot.canBid} onClick={() => send("BID", { amount: lot.next })}><Gavel size={17} />Bid {lot.next} Cr</button>
+        <button className="btn" disabled={paused || !lot.canBid} onClick={() => send("BID", { amount: lot.next })}><Gavel size={17} />Bid {crores(lot.next)}</button>
         <button className="btn btn-secondary" disabled={paused || !lot.canBid} onClick={() => send("PASS")}>Pass</button>
       </div>
     </>;
@@ -205,7 +220,9 @@ function AuctionFloor({ game, connected, model }) {
   const auto = useRef(null);
   const card = auctionPlayer(room, lot.pid);
   const stats = card.year ? model.card(`${lot.pid}:${card.year}`) : null;
-  const sold = Object.values(room.squads).reduce((sum, squad) => sum + Object.keys(squad).length, 0);
+  const signed = Object.values(room.squads).flatMap(Object.keys);
+  const retained = room.miniPreset ? signed.filter((pid) => room.carry[pid].base == null).length : 0;
+  const sold = signed.length - retained;
   const lots = sold + room.upcoming.length + 1;
   const left = secondsLeft(room.deadline, now);
   const mine = Object.keys(room.squads[seat]).map((pid) => auctionPlayer(room, pid));
@@ -219,7 +236,7 @@ function AuctionFloor({ game, connected, model }) {
     <section className="dr-panel dr-stack au-lot" aria-label="Current lot" data-stage={lot.stage}>
       <div className="dr-actions au-split">
         <span className="game-label amber"><Gavel size={16} />{lot.recalled ? "FINAL ROUND / " : ""}{lot.set && `${lot.set} / ${setNames[lot.set.replace(/\d+$/, '')]} / `}LOT {room.turn}</span>
-        <span className="dr-sub">{sold} signed / {room.upcoming.length} still to come</span>
+        <span className="dr-sub">{room.miniPreset && `${retained} retained / `}{sold} signed / {room.upcoming.length} still to come</span>
         <span className="au-clock"><Clock3 size={16} />{lot.stage === "sold" ? "Next in " : ""}{left}s</span>
       </div>
       <progress aria-label="Auction progress" max={lots} value={sold} />
@@ -241,17 +258,17 @@ function AuctionFloor({ game, connected, model }) {
       </div> : <p className="dr-sub">Estimated rating and league-average simulation. No eligible IPL card.</p>}
       <BidPaddles room={room} />
       <div className="au-totals">
-        <span><b>{lot.price || lot.base} Cr</b>{lot.leader ? `Base ${lot.base} Cr` : "Base price"}</span>
-        <span><b>{room.purse[seat]} Cr</b>Your purse</span>
-        <span className="au-rtm-cards"><b>{room.rtm[seat]} RTM</b>
+        <span><b>{crores(lot.price || lot.base)}</b>{lot.leader ? `Base ${crores(lot.base)}` : "Base price"}</span>
+        <span><b>{crores(room.purse[seat])}</b>Your purse</span>
+        {room.mode === "mini" ? <span><b>{SQUAD.max - mine.length}</b>Open slots</span> : <span className="au-rtm-cards"><b>{room.rtm[seat]} RTM</b>
           <small aria-hidden="true">{Array.from({ length: room.rtm[seat] }, (_, index) => <i key={index} className="available" />)}</small>
           Cards left
-        </span>
+        </span>}
       </div>
       <progress className="au-countdown" aria-label="Bid time left" max={lot.seconds} value={left} />
       <BidControls room={room} paused={paused} send={send} left={left} />
       <div className="dr-actions au-split">
-        <span className="dr-hl">{status}{lot.canBid && ` / Limit ${lot.limit} Cr`}</span>
+        <span className="dr-hl">{status}{lot.canBid && ` / Limit ${crores(lot.limit)}`}</span>
         {!players[seat].auto && mine.length < SQUAD.max && <button className="text-button" disabled={!connected} onClick={() => auto.current.showModal()}><FastForward size={15} />Auto-finish my squad</button>}
       </div>
       <div className="dr-actions">
@@ -271,7 +288,7 @@ function AuctionFloor({ game, connected, model }) {
       <div className="dr-panel-head"><h3>Recent lots</h3></div>
       {room.recent.map((sale, index) => <div className="au-row" key={`${sale.pid}-${index}`}>
         <span>{auctionPlayer(room, sale.pid).name}</span>
-        <b>{sale.team ? `${sale.matched ? "RTM" : "Sold"} to ${franchises[sale.team].code} / ${sale.price} Cr` : "Unsold"}</b>
+        <b>{sale.team ? `${sale.matched ? "RTM" : "Sold"} to ${franchises[sale.team].code} / ${crores(sale.price)}` : "Unsold"}</b>
       </div>)}
     </section>}
   </>;
@@ -290,13 +307,14 @@ function Squads({ room, model }) {
         <summary>
           <TeamChip model={model} teamKey={id} size={28} />
           <span><b>{name}</b><small>{owner ? `${owner.name}${owner.connected ? "" : " / Offline"}${owner.auto ? " / Auto" : ""}` : lobby ? "Open" : "Computer"}</small></span>
-          {!lobby && (room.phase === "retentions" ? <b>{squad.length} players</b> : <span><b>{squad.length}/{SQUAD.max}</b><small>{room.purse[id]} Cr / {room.rtm[id]} RTM</small></span>)}
-          {lobby && room.host === id && <Badge tone="warn">Host</Badge>}
+          {!lobby && (room.phase === "retentions" ? <b>{squad.length} players</b> : <span><b>{squad.length}/{SQUAD.max}</b><small>{crores(room.purse[id])}{room.mode !== "mini" && ` / ${room.rtm[id]} RTM`}</small></span>)}
+          {lobby && room.miniPreset && <span><b>{crores(room.purse[id])}</b><small>{squad.length} retained{room.host === id && " / Host"}</small></span>}
+          {lobby && !room.miniPreset && room.host === id && <Badge tone="warn">Host</Badge>}
         </summary>
         {squad.length ? squad.map(([pid, price]) => <div key={pid} className="au-row">
-          <RoleBadge role={auctionPlayer(room, pid).slot} />
-          <span>{auctionPlayer(room, pid).name} {sheet?.captain === pid && "(c)"}{sheet && !sheet.xi.includes(pid) && <small>Bench</small>}</span>
-          <b>{price} Cr</b>
+          <RoleBadge role={auctionPlayer(room, pid)[room.miniPreset ? "role" : "slot"]} />
+          <span>{auctionPlayer(room, pid).name} {sheet?.captain === pid && "(c)"}{room.miniPreset && room.carry[pid].base == null && <small>Retained</small>}{sheet && !sheet.xi.includes(pid) && <small>Bench</small>}</span>
+          <b>{crores(price)}</b>
         </div>) : <p className="dr-sub">No purchases yet</p>}
       </details>;
     })}
@@ -424,8 +442,11 @@ function AuctionSeason({ model, room, game }) {
 }
 
 export default function IplAuctionTab() {
-  const game = useGameRoom("auction");
-  const { room, session, connection } = game;
+  const socket = useGameRoom("auction");
+  const { room: state, session, connection } = socket;
+  // Use the same cards on the auction floor and in the worker without sending them on every bid.
+  const room = state?.miniPreset ? { ...state, carry: miniAuctions[state.year].pool } : state;
+  const game = { ...socket, room };
   const [model, setModel] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -453,7 +474,7 @@ export default function IplAuctionTab() {
         <Instructions />
       </div>
       <div className="dr-stack">
-        {["lobby", "retentions"].includes(room.phase) && <PlayerList room={room} />}
+        {["lobby", "retentions"].includes(room.phase) && <PlayerList room={room} title={room.miniPreset ? "Auction shortlist" : "Player pool"} />}
         {room.phase === "bidding" && room.upcoming?.length > 0 && <PlayerList room={room} ids={room.upcoming} title="Remaining players" />}
         <Squads model={model} room={room} />
         {room.unsold?.length > 0 && <PlayerList room={room} ids={room.unsold} title="Unsold" />}
@@ -467,7 +488,7 @@ export default function IplAuctionTab() {
       left={room?.lot ? secondsLeft(room.deadline, game.now) : 0} />
     {session && <div className="au-bar dr-actions au-split">
       <div className="dr-actions">
-        {room && <b>{franchises[room.seat].name} / {room.year} {room.mode}{room.year > IPL.year && " (projected)"}</b>}
+        {room && <b>{franchises[room.seat].name} / {room.year} {room.mode}{room.year > IPL.year && (room.miniPreset ? ` (${IPL.year} match model)` : " (projected)")}</b>}
         <Badge tone={connected ? "good" : "warn"}>{connected ? room?.solo ? "Solo" : `Room ${session.code}` : connection}</Badge>
       </div>
       <button className="text-button" onClick={() => !room || room.phase === "season" || connection === "expired" ? game.leave() : leave.current.showModal()}>

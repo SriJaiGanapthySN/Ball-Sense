@@ -9,3 +9,4 @@ joblib
 fastapi
 uvicorn[standard]
 pip-system-certs
+pypdf

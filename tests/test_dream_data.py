@@ -46,6 +46,18 @@ def parsed_from(matches, cid="ipl"):
 
 
 class ParsingTests(unittest.TestCase):
+    def test_ipl_namesake_cannot_inherit_the_international_players_profile(self):
+        parsed = dream.Parsed(dream.COMPETITIONS["ipl"])
+        pid = parsed.pid({"Arshad Khan": "12314277"}, "Arshad Khan")
+        metadata = pd.DataFrame([{"country": "Pakistan", "role": "Bowler", "full": "Arshad Khan",
+                                  "bat_style": "Right", "bowl_style": "Offbreak", "img": "namesake.png"}],
+                                index=["Arshad Khan"])
+        career = {pid: {"m": 1, "bat_balls": 1, "bowl_balls": 24, "pos": 9}}
+        profile = dream.build_players(parsed, {pid}, career, set(), {}, metadata, "T20", {})["12314277"]
+        self.assertEqual((profile["c"], profile["h"]), ("India", "L"))
+        self.assertTrue(profile["bs"].startswith("Left arm"))
+        self.assertNotEqual(profile.get("img"), "namesake.png")
+
     def test_year_comes_from_the_date_not_the_split_season_label(self):
         parsed = parsed_from([match([[ball()]], date="2010-03-12", season="2009/10"), match([[ball()]], date="2008-04-20", season="2007/08")])
         self.assertEqual([m["year"] for m in parsed.matches], [2010, 2008])

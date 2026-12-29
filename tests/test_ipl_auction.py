@@ -16,52 +16,116 @@ def action(state, event, **values):
 
 
 class AuctionTests(unittest.TestCase):
-    def test_every_current_squad_member_can_be_retained(self):
-        room = self.make_room_for_retentions()
+    def test_direct_minis_open_with_auction_day_squads_and_only_the_published_shortlist(self):
+        for year, retained, lots, domestic, mi, kkr in [
+            (2023, 163, 405, 273, 20.55, 7.05), (2024, 173, 333, 214, 17.75, 32.70),
+            (2026, 173, 369, 251, 2.75, 64.30), (2027, 181, 296, 214, 30.25, 41.65),
+        ]:
+            with self.subTest(year=year):
+                room = AuctionRoom('ABC234', 'Host', 'csk', solo=True, now=100)
+                room.select_year(year)
+                opening = room.snapshot('csk')
+                self.assertTrue(opening['miniPreset'])
+                self.assertEqual(opening['carry'], {})
+                self.assertEqual((room.purse['mi'], room.purse['kkr']), (mi, kkr))
+                self.assertEqual(set(room.rtm.values()), {0})
+                owned = set().union(*room.squads.values())
+                self.assertEqual(len(owned), retained)
+                room.connect('csk', True, 100)
+                self.assertEqual(room.phase, 'bidding')
+                available = {room.lot, *room.queue}
+                self.assertEqual(len(available), lots)
+                self.assertEqual(available, {pid for pid, player in room.pool.items() if 'base' in player})
+                self.assertTrue(owned.isdisjoint(available))
+                self.assertEqual(sum(room.pool[pid]['country'] == 'India' for pid in available), domestic)
+                with self.assertRaises(MatchError):
+                    self.send(room, 'csk', 'RETAIN', prices={})
+                self.send(room, 'csk', 'AUTO')
+                self.assertEqual(room.phase, 'season')
+                self.check_squads(room, opening=opening)
+                other = AuctionRoom('NEW234', 'Host', 'mi')
+                other.select_year(year)
+                self.assertEqual(other.purse, opening['purse'])
+                self.assertEqual(other.squads, opening['squads'])
+
+    def test_mini_trades_withdrawals_and_namesakes(self):
+        room = self.make_room(10, year=2024)
+        self.assertIn('dbe50b21', room.squads['mi'])  # Hardik Pandya
+        self.assertIn('eaa76d3c', room.squads['rcb'])  # Cameron Green
+        self.assertIn('ad427b5c', room.squads['dc'])
+        self.assertEqual(room.pool['ipl-lalityadavvca']['role'], 'BOWL')
+        self.assertEqual(room.pool['26989d80']['role'], 'AR')
+        self.assertEqual(room.pool['ipl-shashanksinghcab']['role'], 'BAT')
+        self.assertIsNone(room.pool['ipl-shashanksinghcab']['year'])
+        self.assertEqual(room.pool['8dc152d1']['former'], 'mi')  # Duan Jansen
+        self.assertEqual(room.pool['12314277']['country'], 'India')
+        room = self.make_room(1, year=2027)
+        self.assertIn('970ddd24', room.squads['gt'])  # Suryansh Shedge
+        self.assertIn('99258814', room.squads['pbks'])  # Gurnoor Brar
+        self.assertFalse({'50c6bc2b', '3d8feaf8', '81c36ee9'} & room.pool.keys())
+        self.assertEqual(room.squads['csk']['ipl-ramakrishnaghosh'], 0.3)
+        self.assertEqual(room.squads['csk']['7b679de5'], 14.2)
+        self.assertEqual(room.pool['e148e6bd']['base'], 0.3)
+        self.assertEqual(room.pool['9ca68676']['former'], 'mi')
+
+    def test_private_mini_allows_a_fractional_bid_up_to_the_exact_remaining_purse(self):
+        room = self.make_room(10, year=2026)
+        self.assertEqual(room.phase, 'bidding')
+        self.assertEqual(room.pool['9ca68676']['country'], 'Afghanistan')
+        self.assertEqual(room.squads['dc']['5ffc0565'], 0.5)
+        while room.base_price(room.lot) != 0.75:
+            room.expire(room.deadline)
+        pid = room.lot
+        self.assertEqual(room.snapshot('mi')['lot']['limit'], 2.75)
+        with self.assertRaises(MatchError):
+            self.send(room, 'mi', 'BID', amount=0.751)
+        self.send(room, 'mi', 'BID', amount=0.75)
+        self.send(room, 'kkr', 'BID', amount=1.75)
+        self.send(room, 'mi', 'BID', amount=2.75)
+        room.expire(room.deadline)
+        self.assertEqual(room.squads['mi'][pid], 2.75)
+        self.assertEqual(room.purse['mi'], 0)
+        self.assertEqual(room.purse['kkr'], 64.30)
+
+    def test_passing_every_2023_lot_fills_kkr_on_7_05_cr_and_finds_srh_a_keeper(self):
+        room = self.make_room(10, year=2023)
+        opening = room.snapshot('kkr')
+        self.assertEqual(room.needed(room.squads['kkr']), 4)
+        self.assertFalse(any(map(room.keeper, room.squads['srh'])))
+        while room.phase == 'bidding':
+            room.expire(room.deadline)
+        self.assertEqual(len(room.squads['kkr']), MIN_SQUAD)
+        self.check_squads(room, opening=opening)
+
+    def test_every_squad_member_can_be_retained_in_a_continuing_mini(self):
+        room = self.make_room(10, year=2026)
+        for team in room.players:
+            self.send(room, team, 'AUTO')
+        self.send(room, room.host, 'PLAY', to=SEASON_MATCHES)
         for team, squad in room.squads.items():
-            self.assertEqual(len(squad), 25)
             for pid, price in squad.items():
                 self.send(room, team, 'RETAIN', prices={pid: price})
                 self.assertEqual(room.decisions.pop(team), {pid: price})
 
-    def make_room_for_retentions(self):
-        room = AuctionRoom('ABC234', 'Host', TEAMS[0], now=100)
-        room.select_year(2027)
-        for team in TEAMS:
-            if team != room.host:
-                room.join(team, team, now=100)
-            room.connect(team, True, now=100)
-        self.send(room, room.host, 'START')
-        return room
-
-    def test_full_preauction_squads_and_bench_contracts(self):
-        room = AuctionRoom('ABC234', 'Host', 'csk', solo=True, now=100)
-        room.select_year(2027)
-        self.assertTrue(all(len(squad) == 25 for squad in room.squads.values()))
-        room.connect('csk', True, 100)
-        by_name = {room.pool[pid]['name']: pid for pid in room.squads['csk']}
-        self.assertEqual(room.squads['csk'][by_name['Prashant Veer']], 14.2)
-        self.assertIn('Kartik Sharma', by_name)
-        with self.assertRaises(MatchError):
-            self.send(room, 'csk', 'RETAIN', prices=dict(list(room.squads['csk'].items())[:MIN_SQUAD + 1]))
-        bench = by_name['Ramakrishna Ghosh']
-        self.send(room, 'csk', 'RETAIN', prices={bench: 0.3})
-        self.assertEqual(room.purse['csk'], 129.7)
-        self.assertNotIn(bench, [room.lot, *room.queue])
-        self.send(room, 'csk', 'AUTO')
-        self.check_squads(room, budget=130)
-        self.assertEqual(room.squads['csk'][bench], 0.3)
-
-    def test_historical_team_counts_and_unplayed_keeper(self):
-        room = AuctionRoom('ABC234', 'Host', 'csk', solo=True, now=100)
-        room.select_year(2026)
-        self.assertEqual(len(room.squads['csk']), 25)
-        self.assertEqual(len(room.squads['dc']), 23)
-        keeper = next(pid for pid in room.squads['csk'] if room.pool[pid]['name'] == 'Vansh Bedi')
-        self.assertEqual(room.pool[keeper]['slot'], 'WK')
-        room.connect('csk', True, 100)
-        self.send(room, 'csk', 'RETAIN', prices={keeper: room.squads['csk'][keeper]})
-        self.assertIn(keeper, room.squads['csk'])
+    def test_megas_start_at_130_and_allow_manual_retentions_including_bench_keepers(self):
+        for year, maximum, rtm in [(2022, 4, 0), (2025, 6, 5)]:
+            room = AuctionRoom('ABC234', 'Host', 'csk', solo=True, now=100)
+            room.select_year(year)
+            room.connect('csk', True, 100)
+            self.assertEqual(room.phase, 'retentions')
+            self.assertEqual(set(room.purse.values()), {130})
+            self.assertEqual(room.retention_rules()['maximum'], maximum)
+            with self.assertRaises(MatchError):
+                self.send(room, 'csk', 'RETAIN', prices=dict.fromkeys(list(room.squads['csk'])[:maximum + 1], 1))
+            keeper = '4a8a2e3b' if year == 2022 else 'ipl-avanishraoaravelly'
+            self.assertTrue(room.keeper(keeper))
+            self.send(room, 'csk', 'RETAIN', prices={keeper: 5})
+            self.assertEqual(room.purse['csk'], 125)
+            self.assertEqual(room.rtm['csk'], rtm)
+            self.assertNotIn(keeper, [room.lot, *room.queue])
+            self.send(room, 'csk', 'AUTO')
+            self.check_squads(room)
+            self.assertEqual(room.squads['csk'][keeper], 5)
 
     def test_bots_can_skip_a_lot_without_blocking_the_owner(self):
         room = self.make_room(1)
@@ -129,14 +193,21 @@ class AuctionTests(unittest.TestCase):
         room = AuctionRoom('ABC234', 'Host', 'mi', solo=True, now=100)
         room.select_year(2024)
         room.connect('mi', True, 100)
-        for year, kind, budget in [(2024, 'mini', 100), (2025, 'mega', 120), (2026, 'mini', 125), (2027, 'mini', 130), (2028, 'mega', 130)]:
+        self.send(room, 'mi', 'AUTO')
+        self.send(room, 'mi', 'PLAY', to=SEASON_MATCHES)
+        pid = next(pid for pid in room.squads['mi'] if 'base' in room.pool[pid])
+        for year, kind, budget in [(2025, 'mega', 130), (2026, 'mini', 125), (2027, 'mini', 130), (2028, 'mega', 130)]:
             self.assertEqual(room.retention_rules()['type'], kind)
-            pid, salary = next(iter(room.squads['mi'].items()))
+            salary = room.squads['mi'][pid]
             with self.assertRaises(MatchError):
                 self.send(room, 'mi', 'RETAIN', prices={pid: budget})
             price = salary if kind == 'mini' else 15
             self.send(room, 'mi', 'RETAIN', prices={pid: price})
             self.assertEqual(room.year, year)
+            self.assertFalse(room.mini_preset)
+            self.assertEqual(room.squads['mi'], {pid: price})
+            self.assertEqual(room.purse['mi'], budget - price)
+            self.assertNotIn(pid, [room.lot, *room.queue])
             self.send(room, 'mi', 'AUTO')
             self.assertEqual(room.squads['mi'][pid], price)
             self.assertEqual(room.phase, 'season')
@@ -146,8 +217,10 @@ class AuctionTests(unittest.TestCase):
     def send(self, room, team, event, **values):
         room.action(team, action(room.snapshot(team), event, **values), room.updated_at)
 
-    def make_room(self, count):
+    def make_room(self, count, year=None):
         room = AuctionRoom("ABC234", "Host", TEAMS[0], solo=count == 1, now=100)
+        if year is not None:
+            room.select_year(year)
         for i, team in enumerate(TEAMS[:count]):
             if i:
                 room.join(f"Owner {i}", team, 100)
@@ -156,14 +229,17 @@ class AuctionTests(unittest.TestCase):
             self.send(room, room.host, "START")
         return room
 
-    def check_squads(self, room, budget=PURSE):
+    def check_squads(self, room, budget=PURSE, opening=None):
         owned = [pid for squad in room.squads.values() for pid in squad]
         self.assertEqual(len(owned), len(set(owned)))
         for team, squad in room.squads.items():
             self.assertTrue(MIN_SQUAD <= len(squad) <= MAX_SQUAD, (team, len(squad)))
             self.assertLessEqual(sum(room.pool[p]["country"] != "India" for p in squad), MAX_OVERSEAS)
             self.assertTrue(any(map(room.keeper, squad)), team)
-            self.assertEqual(round(sum(squad.values()) + room.purse[team], 2), budget)
+            contracts = opening['squads'][team] if opening else {}
+            self.assertTrue(contracts.items() <= squad.items())
+            spent = sum(price for pid, price in squad.items() if pid not in contracts)
+            self.assertEqual(round(spent + room.purse[team], 2), opening['purse'][team] if opening else budget)
             self.assertGreaterEqual(room.purse[team], 0)
             sheet = room.sheets[team][-1]
             self.assertEqual(len(set(sheet["xi"])), 11)
@@ -234,7 +310,8 @@ class AuctionTests(unittest.TestCase):
             if year == 2027:
                 self.assertEqual(room.pool['bafd0398']['role'], 'WK')
             room.connect('csk', True, 0)
-            room.retain('csk', {}, 1)
+            if room.phase == 'retentions':
+                self.send(room, 'csk', 'RETAIN', prices={})
             self.assertEqual(room.snapshot('csk')['lot']['set'], 'BA1')
             self.assertEqual(set(room.lot_sets), room.pool.keys() - set().union(*room.squads.values()))
             groups = {}

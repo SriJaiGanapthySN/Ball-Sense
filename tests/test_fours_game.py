@@ -31,11 +31,14 @@ class FoursGameTests(unittest.TestCase):
     def test_difficulty_changes_groups_and_scoring(self):
         categories = {cat['key']: cat for cat in fours_game._all_categories()}
         self.assertEqual(len(categories['achievement:Won a home ODI World Cup final']['candidates']), 20)
+        levels_with_zimbabwe = set()
         for difficulty in ('easy', 'classic', 'hard', 'expert'):
             for number in range(1, 101):
                 public = games.fours_puzzle(number, difficulty)
                 self.assertEqual(public['difficulty'], difficulty)
                 self.assertEqual(len({player['id'] for player in public['players']}), 16)
+                if any(player['country'] == 'Zimbabwe' for player in public['players']):
+                    levels_with_zimbabwe.add(difficulty)
                 groups = fours_game.puzzle_for(number, difficulty)['groups']
                 keys = [group['id'] for group in groups]
                 self.assertTrue(any(key.startswith('stat:') for key in keys))
@@ -48,6 +51,7 @@ class FoursGameTests(unittest.TestCase):
                 ids = [player['id'] for player in groups[0]['players']]
                 result = games.fours_guess(games.FoursGuessRequest(number=number, difficulty=difficulty, guess=ids))
                 self.assertTrue(result['correct'])
+        self.assertEqual(levels_with_zimbabwe, {'expert'})
 
     def test_only_test_nations_and_no_answers_leaked(self):
         pub = fours_game.public_puzzle(self.ROUND)

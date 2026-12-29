@@ -210,7 +210,13 @@ def puzzle_for(number: int, difficulty: Difficulty = 'classic') -> dict:
             other_avail = [p for p in avail if not p.get("pool")]
             rng.shuffle(pool_avail)
             rng.shuffle(other_avail)
-            picked = (pool_avail + other_avail)[:4]
+            # Filter after shuffling so numbered boards that didn't draw Zimbabwe stay the same.
+            candidates = pool_avail + other_avail
+            if difficulty != 'expert':
+                candidates = [p for p in candidates if p["country"] != "Zimbabwe"]
+                if len(candidates) < 4:
+                    continue
+            picked = candidates[:4]
             used_ids.update(p["id"] for p in picked)
             chosen.append({**cat, "_picked": picked})
 

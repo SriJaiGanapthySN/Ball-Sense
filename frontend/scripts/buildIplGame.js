@@ -23,12 +23,12 @@ const outsideRoster = {
 // Missing styles and namesakes checked against the Cricsheet register's linked athlete profiles.
 const hands = {
   L: ["Robin Minz", "Vaibhav Sooryavanshi", "Sediqullah Atal", "Prashant Veer", "Sahil Parakh", "Ravichandran Smaran",
-    "Nishant Sindhu", "Sushant Mishra", "Arshad Khan", "Mohsin Khan", "Harpreet Singh"],
+    "Nishant Sindhu", "Sushant Mishra"],
   R: ["Saurabh Dubey", "Digvesh Rathi", "Himmat Singh", "Ayush Mhatre", "Urvil Patel", "Madhav Tiwari", "Salil Arora",
-    "Abhinandan Singh", "AM Ghazanfar", "Kartik Sharma", "Brijesh Sharma", "Ashok Sharma", "Mukul Choudhary", "Shivang Kumar",
+    "Abhinandan Singh", "Kartik Sharma", "Brijesh Sharma", "Ashok Sharma", "Mukul Choudhary", "Shivang Kumar",
     "Gurjapneet Singh", "Praful Hinge", "Sakib Hussain", "Yash Raj Punja", "Akshat Raghuwanshi", "Tejasvi Dahiya"],
 };
-const portraits = { "Mohsin Khan": 1132005, "Harpreet Singh": 340854, "Ashok Sharma": 1299879, "Nishant Sindhu": 1292506, "Sakib Hussain": 1340422 };
+const portraits = { "Ashok Sharma": 1299879, "Nishant Sindhu": 1292506, "Sakib Hussain": 1340422 };
 const names = {
   "AM Ghazanfar": "AM Ghazanfar", "B Sai Sudharsan": "Sai Sudharsan", "BJ Dwarshuis": "Ben Dwarshuis",
   "CV Varun": "Varun Chakravarthy", "DS Rathi": "Digvesh Rathi", "D Madushanka": "Dilshan Madushanka",
@@ -85,15 +85,14 @@ for (const [pid, card] of latest) {
   const battingSlot = card.player.role === "WK" ? "WK" : "BAT";
   const slot = card.capacity === 4 ? "BOWL" : isBatter(card) ? battingSlot : null;
   if (!slot && !starters.has(pid)) continue;
-  // These three IPL players have overseas namesakes in the historical profile lookup.
-  const country = ["12314277", "c33d8116", "28c78fb3"].includes(pid) ? "India" : card.player.country;
+  const country = card.player.country;
   const rating = Math.round((card.rating.ovr + model.careers.get(pid).rating.ovr) / 2);
   const name = commonName(card.player);
   const former = clubs.get(card.id) || Object.keys(outsideRoster).find((key) => outsideRoster[key].includes(pid));
   const hand = Object.keys(hands).find((key) => hands[key].includes(name)) || card.player.hand;
   if (!former || !["L", "R"].includes(hand)) throw new Error(`Check franchise and batting hand for ${name} (${pid})`);
   const img = portraits[name] ? `https://a.espncdn.com/i/headshots/cricket/players/full/${portraits[name]}.png`
-    : pid === "12314277" ? null : card.player.img;
+    : card.player.img;
   players[pid] = { name, country, year: card.year, slot, rating, former, role: card.player.role, hand, img };
 }
 // Keep the auction's ten teams and eligible player pool separate from other playable clubs.
@@ -135,7 +134,8 @@ for (let season = 2022; season <= year; season++) {
     if (previous <= season - 2 && ['WK', 'BAT', 'BOWL'].every((slot) => domestic.filter((card) => card.slot === slot).length >= (slot === 'WK' ? 10 : 50))) break;
     if (previous === season - 4) throw new Error(`Incomplete domestic pool for ${season}`);
   }
-  auctions[season] = { type: [2022, 2025].includes(season) ? 'mega' : 'mini', purse: { 2022: 90, 2023: 95, 2024: 100, 2025: 120, 2026: 125 }[season], pool };
+  const mega = [2022, 2025].includes(season);
+  auctions[season] = { type: mega ? 'mega' : 'mini', purse: mega ? 130 : { 2023: 95, 2024: 100, 2026: 125 }[season], pool };
 }
 writeFileSync(new URL("../../data/ipl_game.json", import.meta.url), `${JSON.stringify({ year, teams, players, auctions })}\n`);
 writeFileSync(new URL("../../data/league_rosters.json", import.meta.url), `${JSON.stringify(arena)}\n`);

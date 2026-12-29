@@ -9,6 +9,7 @@ from src.game_room import DATA, GameRoom, IPL, MatchError, Player, RECONNECT_SEC
 
 TEAMS = tuple(IPL["teams"])
 ROSTERS = json.loads((DATA / 'retention_squads.json').read_text(encoding='utf8'))
+MINI_AUCTIONS = json.loads((DATA / 'mini_auctions.json').read_text(encoding='utf8'))
 KEEPERS = {pid for roster in ROSTERS.values() for pid, contract in roster.items() if contract['role'] == 'WK'}
 POOL = {pid: card for pid, card in IPL["players"].items() if card["slot"]}
 # IPL squad rules: 18 to 25 players, at most 8 overseas, at least one keeper. The XI: 11 players, at most 4 overseas.
@@ -66,14 +67,24 @@ class AuctionRoom(GameRoom):
         self.year = IPL['year']
         self.pool = POOL
         self.mode = 'scratch'
+        self.mini_preset = False
         self.carry = {}
         self.decisions = {}
 
     def select_year(self, year):
+        preset = MINI_AUCTIONS.get(str(year))
+        if preset:
+            self.year, self.mode = year, 'mini'
+            self.mini_preset = True
+            self.pool = preset['pool']
+            self.squads = {team: squad.copy() for team, squad in preset['squads'].items()}
+            self.purse = preset['purse'].copy()
+            self.rtm = dict.fromkeys(TEAMS, 0)
+            return
         roster = ROSTERS.get(str(year - 1))
-        if not roster:
-            raise MatchError('Choose a supported IPL season.')
         config = rules(year)
+        if not roster or config['type'] != 'mega':
+            raise MatchError('Choose a supported IPL season.')
         self.year, self.mode = year, config['type']
         cards = IPL['auctions'][str(min(year, IPL['year']))]['pool']
         self.pool = {pid: {**card, 'former': None} for pid, card in cards.items()}
@@ -124,6 +135,8 @@ class AuctionRoom(GameRoom):
             return
         config = self.retention_rules()
         self.year, self.mode = config['year'], config['type']
+        # Only a fresh room replays a real mini auction. Careers use the owners' contracts.
+        self.mini_preset = False
         former = {pid: team for team, squad in self.squads.items() for pid in squad}
         if self.phase == 'season':
             pool = IPL['auctions'][str(min(self.year, IPL['year']))]['pool']
@@ -152,6 +165,8 @@ class AuctionRoom(GameRoom):
         self.start(now)
 
     def base_price(self, pid):
+        if self.mini_preset:
+            return self.pool[pid]['base']
         return MAX_BASE if self.pool[pid]['rating'] >= 65 else 1
 
     def join(self, name, team, now=None):
@@ -178,7 +193,7 @@ class AuctionRoom(GameRoom):
         self.touch(now)
 
     def start(self, now):
-        if self.phase == 'lobby' and self.mode != 'scratch':
+        if self.phase == 'lobby' and self.mode == 'mega':
             self.phase = 'retentions'
             return
         self.phase = "bidding"
@@ -242,10 +257,11 @@ class AuctionRoom(GameRoom):
         if not self.fits(squad, pid) or not self.can_fill(team, pid):
             return 0
         # Reserve the highest possible base price for every place still needed after this one.
-        return int(self.purse[team]) - MAX_BASE * self.needed({**squad, pid: 0})
+        available = self.purse[team] if self.mini_preset else int(self.purse[team])
+        return round(available - MAX_BASE * self.needed({**squad, pid: 0}), 2)
 
     def next_price(self):
-        return self.price + 1 if self.leader else self.base_price(self.lot)
+        return round(self.price + 1, 2) if self.leader else self.base_price(self.lot)
 
     def manual(self, team):
         return team in self.players and team not in self.automatic
@@ -294,17 +310,20 @@ class AuctionRoom(GameRoom):
                 interest = quality ** 2 * (0.4 + need) + (0.12 if card['former'] == team else 0)
                 if pid in self.unsold:
                     interest += 0.35
-                value = base + min(18, budget * 1.5) * quality ** 3 * (0.6 + 0.4 * need) * random.uniform(0.65, 1.1)
-                self.values[team] = min(limit, round(value)) if random.random() < interest else 0
+                premium = min(18, budget * 1.5) * quality ** 3 * (0.6 + 0.4 * need) * random.uniform(0.65, 1.1)
+                self.values[team] = min(limit, base + round(premium)) if random.random() < interest else 0
             return
 
         # Leftover players fill each squad to 18 at base price: keepers first where one is missing, then overseas players
         # while a squad has overseas places, which keeps the Indian players for squads that can only take them.
-        spare = [pid for pid in self.pool if pid not in set().union(*self.squads.values())]
+        owned = set().union(*self.squads.values())
+        spare = [pid for pid in self.pool if pid not in owned]
 
         def fill(team, wanted):
             squad = self.squads[team]
-            options = [pid for pid in spare if wanted(pid) and self.fits(squad, pid)]
+            # KKR entered 2023 with 7.05 Cr and four compulsory places, less than four top bases.
+            available = round(self.purse[team] - MAX_BASE * (self.needed(squad) - 1), 2)
+            options = [pid for pid in spare if wanted(pid) and self.fits(squad, pid) and self.base_price(pid) <= available]
             pid = min(options, key=lambda pid: (self.pool[pid]['country'] == 'India', -self.pool[pid]['rating']), default=None)
             if pid is None:
                 raise RuntimeError("The IPL auction pool cannot fill every squad.")
@@ -517,7 +536,7 @@ class AuctionRoom(GameRoom):
                 self.passed.add(team)
             else:
                 amount = message.get("amount")
-                if type(amount) is not int or amount != self.next_price():
+                if type(amount) not in (int, float) or amount != self.next_price():
                     raise MatchError("The price changed. Review the next bid.")
                 self.offer(team, amount, now)
             self.advance(now)
@@ -573,7 +592,8 @@ class AuctionRoom(GameRoom):
             }
         return {
             "type": "STATE", "game": "auction", "code": self.code, "seat": team, "matchId": self.match_id,
-            'year': self.year, 'mode': self.mode, 'carry': self.carry, 'retained': list(self.decisions),
+            'year': self.year, 'mode': self.mode, 'miniPreset': self.mini_preset,
+            'carry': self.carry, 'retained': list(self.decisions),
             'retention': self.retention_rules() if self.phase in ('retentions', 'season') else None,
             "phase": self.phase, "version": self.version, "turn": self.turn, "host": self.host, "solo": self.solo,
             "players": {key: {"name": player.name, "connected": player.connected, "auto": key in self.automatic}

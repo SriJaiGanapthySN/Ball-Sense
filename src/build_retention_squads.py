@@ -43,6 +43,7 @@ def tables(year):
     title = f'List_of_{year}_Indian_Premier_League_personnel_changes'
     path = CACHE / f'{title}.html'
     if not path.exists():
+        CACHE.mkdir(parents=True, exist_ok=True)
         response = requests.get('https://en.wikipedia.org/wiki/' + title, headers={'User-Agent': USER_AGENT}, timeout=25)
         response.raise_for_status()
         path.write_bytes(response.content)
@@ -56,10 +57,10 @@ CLUBS = {team['name']: key for key, team in IPL['teams'].items()}
 CLUBS['Royal Challengers Bangalore'] = 'rcb'
 
 
-def opening(year):
-    source = tables(year)
+def retained_players(year, source):
     retained = {2021: [6, 7], 2022: [3], 2023: [4], 2024: range(13, 23),
-                2025: [4, 5, 7, 8, 10, 11, 13, 14, 16, 17], 2026: [5, 6, 8, 9, 11, 12, 14, 15, 17, 18]}
+                2025: [4, 5, 7, 8, 10, 11, 13, 14, 16, 17],
+                2026: [5, 6, 8, 9, 11, 12, 14, 15, 17, 18], 2027: [5, 6, 8, 9, 11, 12, 14, 15, 17, 18]}
     for index, section in enumerate(retained[year]):
         team = TEAMS[index] if year >= 2024 else None
         for row in source[section][1:]:
@@ -72,7 +73,16 @@ def opening(year):
                     name, country = 'Ishant Sharma', 'India'
                 if year == 2024 and team == 'lsg' and name == 'Devdutt Padikkal':
                     price = 7.75
+                if year in (2026, 2027) and name == 'Vipraj Nigam':
+                    price = 0.5
+                if year == 2027 and name == 'Kuldeep Yadav':
+                    price = 13.25
                 yield 'csk' if year == 2021 and name == 'Robin Uthappa' else team, name, country, price, ''
+
+
+def opening(year):
+    source = tables(year)
+    yield from retained_players(year, source)
     if year == 2021:
         yield 'rcb', 'Daniel Sams', 'Australia', 0.3, 'All-rounder'
         yield 'rcb', 'Harshal Patel', 'India', 0.2, 'Bowler'
@@ -113,6 +123,11 @@ ALIASES = {
 }
 
 
+def contract_name(raw):
+    name = re.split(r'\s*(?:\(|\[|\u2020| REP$)', raw)[0].strip()
+    return ALIASES.get(name, name)
+
+
 def build():
     names = {card['name'].casefold(): pid for auction in IPL['auctions'].values() for pid, card in auction['pool'].items()}
     names.update({card['name'].casefold(): pid for pid, card in IPL['players'].items()})
@@ -132,8 +147,7 @@ def build():
     for year in range(2021, 2027):
         season = {}
         for team, raw, country, salary, role in opening(year):
-            name = re.split(r'\s*(?:\(|\[|\u2020| REP$)', raw)[0].strip()
-            name = ALIASES.get(name, name)
+            name = contract_name(raw)
             pid = names.get(name.casefold(), 'ipl-' + re.sub('[^a-z0-9]', '', name.lower()))
             if country in ('Barbados', 'Trinidad and Tobago', 'Guyana', 'Jamaica'):
                 country = 'West Indies'

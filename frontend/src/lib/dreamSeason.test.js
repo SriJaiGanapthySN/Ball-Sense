@@ -5,6 +5,7 @@ import { buildFixtures, buildLeague, computeTable, leagueFormat, seasonStory, si
 import { makeRng } from "./dreamMatch.js";
 import { loadFixture } from "./dreamFixtures.js";
 import { IPL } from "./iplGame.js";
+import minis from "../../../data/mini_auctions.json" with { type: "json" };
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const gamesPerTeam = (rounds, n) => Array.from({ length: n }, (_, team) => rounds.flat().filter(([a, b]) => a === team || b === team).length);
@@ -26,12 +27,31 @@ test("every historical auction pool supplies ten playable XIs", () => {
   }
 });
 
+test("mini auction retentions and shortlisted debutants play a full season together", () => {
+  const model = loadFixture("ipl");
+  for (const [year, { pool, squads: retained }] of Object.entries(minis)) {
+    const keepers = Object.keys(pool).filter((pid) => pool[pid].base && pool[pid].country === "India"
+      && pool[pid].role === "WK" && pool[pid].year === null);
+    const squads = {}, sheets = {};
+    for (const [team, contracts] of Object.entries(retained)) {
+      const captain = keepers.pop();
+      const players = Object.keys(contracts).sort((a, b) => Number(pool[b].country === "India") - Number(pool[a].country === "India"));
+      squads[team] = { ...contracts, [captain]: pool[captain].base };
+      sheets[team] = [{ from: 0, xi: [captain, ...players.slice(0, 10)], captain }];
+    }
+    const league = buildLeague(model, Math.min(year, IPL.year), null, { year, mode: "mini", carry: pool, squads, sheets, seat: "mi" });
+    const season = simulateSeason(league, { seed: `mini-${year}` });
+    assert.equal(season.matches.length, 74);
+    assert.equal(season.teams.find((team) => team.user).captain, `${pool[sheets.mi[0].captain].name} (c)`);
+  }
+});
+
 test("an auction XI change from the squad plays only in the matches after it", () => {
   const model = loadFixture("ipl");
   const domestic = Object.groupBy(Object.keys(IPL.players).filter((pid) => IPL.players[pid].country === "India"), (pid) => IPL.players[pid].slot);
   const squads = {}, captains = {};
   for (const key of model.season(IPL.year).teams) {
-    const ids = [domestic.WK.pop(), ...domestic.BAT.splice(0, 6), ...domestic.BOWL.splice(0, 6)];
+    const ids = [domestic.WK.pop(), ...domestic.BAT.splice(0, 6), ...domestic.BOWL.splice(0, 5)];
     squads[key] = Object.fromEntries(ids.map((pid) => [pid, 1]));
     captains[key] = ids[0];
   }

@@ -61,8 +61,10 @@ function FoursRound({ difficulty, setDifficulty }) {
   }, [record, storageKey, difficulty]);
 
   const saved = puzzle ? record.games[puzzle.number] : null;
-  const game = saved?.finished || saved?.solvedGroups?.every((group) =>
-    group.players.every((player) => puzzle.players.some(({ id }) => id === player.id))) ? saved : null;
+  const savedGroups = saved?.finished && saved.allGroups ? saved.allGroups : saved?.solvedGroups;
+  const sameBoard = savedGroups?.every((group) =>
+    group.players.every((player) => puzzle.players.some(({ id }) => id === player.id)));
+  const game = saved?.finished || sameBoard ? saved : null;
   const solvedGroups = useMemo(() => game?.solvedGroups || [], [game]);
   const misses = game?.misses || 0;
   const finished = Boolean(game?.finished);
@@ -161,7 +163,7 @@ function FoursRound({ difficulty, setDifficulty }) {
     } catch { /* ignore */ }
   }
 
-  const displayedGroups = finished && game?.allGroups ? game.allGroups : solvedGroups;
+  const displayedGroups = sameBoard ? savedGroups : [];
 
   return (
     <div className="fours">
@@ -191,6 +193,7 @@ function FoursRound({ difficulty, setDifficulty }) {
           {error} {!puzzle && <button type="button" className="text-button" onClick={() => setLoadAttempt((value) => value + 1)}>Try again</button>}
         </div>}
 
+        {finished && !sameBoard && <p className="fours-subtitle">This puzzle has changed. Your result still counts.</p>}
         {displayedGroups.length > 0 && (
           <div className="fours-solved">
             {displayedGroups.map((group) => (
@@ -272,7 +275,7 @@ function FoursRound({ difficulty, setDifficulty }) {
             <li><strong>Find four groups of four:</strong> Select 4 players who share a cricket connection and tap <strong>Submit</strong>.</li>
             <li><strong>Four misses spell BUST:</strong> After four misses the answers are revealed. Play as many rounds as you like.</li>
             <li><strong>One away:</strong> If 3 of your 4 selected players belong to the same group, you&apos;ll get a <em>&ldquo;One away!&rdquo;</em> hint.</li>
-            <li><strong>Test-playing nations only:</strong> Every player is a men&apos;s international from one of the 12 Test nations, shown by common name.</li>
+            <li><strong>Test-playing nations only:</strong> Players are shown by common name. Zimbabwe players appear only on Expert.</li>
             <li><strong>Finals:</strong> Think home World Cup winners, CSK runners-up or World Test Championship winners. Only players in the final XI count.</li>
             <li><strong>Levels:</strong> Your round, record and streak are saved separately for each difficulty.</li>
             <li><strong>Stats:</strong> Each board includes a runs, wickets or matches milestone. Figures come from the Cricsheet archive and may not cover a full career.</li>

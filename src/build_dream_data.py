@@ -580,6 +580,18 @@ def real_stats(frame: pd.DataFrame, matches: pd.DataFrame, innings: pd.DataFrame
 # ----------------------------------------------------------------------------------------------
 # Players
 # ----------------------------------------------------------------------------------------------
+# The name-indexed CSV can match an overseas namesake or miss an overseas player entirely.
+# Use the IPL profile for the exact Cricsheet ID, including no photo when there is no match.
+IPL_PROFILES = {
+    "12314277": {"c": "India", "r": "BOWL", "h": "L", "bs": "Left arm Fast medium"},
+    "9ca68676": {"c": "Afghanistan", "r": "BOWL", "h": "R", "bs": "Right arm Offbreak"},
+    "c33d8116": {"c": "India", "r": "BOWL", "h": "L", "bs": "Left arm Medium fast",
+                 "img": "https://a.espncdn.com/i/headshots/cricket/players/full/1132005.png"},
+    "28c78fb3": {"c": "India", "r": "BAT", "h": "L", "bs": "Right arm Medium", "f": "Harpreet Singh Bhatia",
+                 "img": "https://a.espncdn.com/i/headshots/cricket/players/full/340854.png"},
+}
+
+
 def role_of(career: dict, meta_role: str | None, keeper: bool, fmt: str) -> str:
     if keeper:
         return "WK"
@@ -610,6 +622,9 @@ def build_players(parsed: Parsed, pids: set[int], career: dict[int, dict], keepe
     for pid in sorted(pids, key=lambda p: hex_of[p]):
         name = parsed.names[pid]
         hexid = hex_of[pid]
+        if parsed.spec["short"] == "IPL" and hexid in IPL_PROFILES:
+            players[hexid] = {"n": name, **IPL_PROFILES[hexid]}
+            continue
         row = meta.loc[name] if meta is not None and name in meta.index else None
         country = team_country.get(pid) or country_of.get(hexid)
         if not country and row is not None and isinstance(row["country"], str):

@@ -20,6 +20,8 @@
 }
 .au-options button:hover { background: #ffffff0d; }
 .au-options button[aria-pressed="true"] { border-color: var(--accent); background: #71c9a01a; }
+.au-options button small { display: flex; flex-wrap: wrap; column-gap: 8px; margin-top: 4px; color: var(--accent-strong); font-size: 12px; }
+.au-options button small span { color: var(--text-soft); }
 .au-inputs label { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
 .au-inputs input { background: #091710; min-width: 0; border: 1px solid var(--line-strong); border-radius: 8px; padding: 12px; color: var(--text); }
 .au-guide { font-size: 13px; line-height: 1.55; color: var(--text-soft); }
@@ -119,7 +121,8 @@
   .au-profile { gap: 10px; }
   .au-lot .au-totals { padding-block: 8px; }
   .au-stats { padding: 8px; }
-  .au-options button { padding: 8px 5px; gap: 5px; font-size: 12px; }
+  .au-options button { padding: 8px 5px; gap: 5px; font-size: 12px; line-height: 1.3; }
+  .au-options button small { font-size: 11px; }
   .au-page .segmented-control button { padding-inline: 6px; font-size: 12px; }
   .au-page .btn { padding-inline: 10px; }
   .au-squads summary { gap: 8px; }
