@@ -1,30 +1,39 @@
 import { useState } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, Check, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, RotateCcw, X } from "lucide-react";
 import { int, ROLE_LABEL } from "../lib/dreamFormat.js";
 import { findPlayers } from "../lib/guessPlayer.js";
 import { bingoLines, dealBingo, dealHunt, playBingo, players, statDeck, STATS, through } from "../lib/statGames.js";
 import { Avatar } from "./DreamPrimitives.jsx";
 import BlindRanking from "./BlindRanking.jsx";
+import { ScoreBurst, StatBar, StatNumber } from "./StatMotion.jsx";
 import "./StatGames.css";
 
 function Heading({ title, progress, children }) {
   return (
     <header className="sg-heading">
       <div><h2>{title}</h2><p>{children}</p></div>
-      <strong className="sg-progress" role="status">{progress}</strong>
+      <strong key={progress} className="sg-progress" role="status">{progress}</strong>
     </header>
   );
 }
 
-function Player({ player, label, value }) {
+function Player({ player, label, value, maximum, reveal, correct }) {
   return (
     <article className="sg-player" aria-live="polite">
       <span className="kicker">{label}</span>
       <Avatar key={player.id} player={player} size={104} />
-      <h3>{player.name}</h3>
+      <h3 key={`name-${player.id}`}>{player.name}</h3>
       <span>{player.country} / {ROLE_LABEL[player.role]}</span>
       <small>IPL {player.first}{player.last !== player.first && ` - ${player.last}`}</small>
-      {value !== undefined && <strong className="sg-value">{value === null ? "?" : int(value)}</strong>}
+      {value !== undefined && (
+        <div className="sg-stat">
+          <strong key={`${player.id}-${value}`} className={`sg-value ${value === null ? "unknown" : reveal ? "revealed" : ""}`}>
+            {value === null ? "?" : reveal ? <StatNumber value={value} /> : int(value)}
+            {correct && <ScoreBurst />}
+          </strong>
+          {maximum && <StatBar value={value} maximum={maximum} />}
+        </div>
+      )}
     </article>
   );
 }
@@ -34,22 +43,24 @@ function HigherLower({ initial: { stat, deck } }) {
   const [call, setCall] = useState(null);
   const left = deck[index], right = deck[index + 1];
   const revealed = call !== null;
-  const correct = call === (right[stat] > left[stat]);
+  const higher = right[stat] > left[stat];
+  const correct = call === higher;
   const finished = revealed && (!correct || index === deck.length - 2);
+  const maximum = revealed ? Math.max(left[stat], right[stat]) : null;
   return (
     <>
       <Heading title={`IPL ${STATS[stat].toLowerCase()}`} progress={`Streak: ${index + Number(correct)}`}>
         Is {right.name}'s number higher or lower than {left.name}'s? A miss ends the streak.
       </Heading>
-      <div className="sg-duel">
-        <Player player={left} label="Benchmark" value={left[stat]} />
-        <span className="sg-vs">vs</span>
-        <Player player={right} label="Challenger" value={revealed ? right[stat] : null} />
+      <div className="sg-duel" data-verdict={!revealed ? undefined : correct ? "hit" : "miss"}>
+        <Player player={left} label="Benchmark" value={left[stat]} maximum={maximum} />
+        <span className="sg-vs" aria-hidden="true">{!revealed ? "vs" : higher ? <ArrowUp /> : <ArrowDown />}</span>
+        <Player player={right} label="Challenger" value={revealed ? right[stat] : null} maximum={maximum} reveal={revealed} correct={correct} />
       </div>
       {revealed ? (
         <div className="sg-actions">
           <strong role="status" className={correct ? "sg-hit" : "sg-miss"}>
-            {correct ? (finished ? "Perfect streak!" : "Correct!") : "Streak over."} {right.name}: {int(right[stat])} vs {int(left[stat])}.
+            {correct ? (finished ? "Perfect streak!" : "Correct!") : "Streak over."} {right.name} is {higher ? "higher" : "lower"} by {int(Math.abs(right[stat] - left[stat]))}.
           </strong>
           {!finished && <button className="btn" onClick={() => { setIndex(index + 1); setCall(null); }}>Next pair <ArrowRight size={16} /></button>}
         </div>
@@ -65,8 +76,10 @@ function HigherLower({ initial: { stat, deck } }) {
 
 function CricketBingo({ initial }) {
   const [card, setCard] = useState(initial);
-  const { tiles, player, lives, message } = card;
+  const { tiles, player, lives, message, last } = card;
   const lines = bingoLines(tiles);
+  const newLines = last ? lines.filter((line) => line.includes(last.index)) : [];
+  const lastTile = last && tiles[last.index];
   const filled = tiles.filter((t) => t.player).length;
   return (
     <>
@@ -77,21 +90,40 @@ function CricketBingo({ initial }) {
         <div className="sg-side">
           {player && <Player player={player} label="Find my tile" />}
           <div className="sg-counter" role="status">
-            <strong>{lives} {lives === 1 ? "life" : "lives"}</strong>
+            <strong className="sg-lives">
+              {[1, 2, 3].map((n) => <Heart key={n} size={16} fill="currentColor" data-lost={n > lives} aria-hidden="true" />)}
+              {lives} {lives === 1 ? "life" : "lives"}
+            </strong>
             <strong>{lines.length} {lines.length === 1 ? "line" : "lines"}</strong>
           </div>
-          <p className="sg-note" role="status">{message || "Complete a row, column or diagonal. Keep playing for the full card."}</p>
+          <p className="sg-note" role="status" key={last?.player.id}>
+            {newLines.length > 0 && <strong className="sg-bingo-call">Bingo! +{newLines.length} {newLines.length === 1 ? "line" : "lines"}</strong>}
+            {message || "Complete a row, column or diagonal. Keep playing for the full card."}
+            {lastTile?.stat && <> Actual: <b><StatNumber value={last.player[lastTile.stat]} /> {STATS[lastTile.stat].toLowerCase()}</b>.</>}
+          </p>
         </div>
         <div className="sg-grid" role="group" aria-label="Bingo card">
           {tiles.map((tile, i) => (
             <button type="button" key={tile.label} title={tile.name || tile.label}
               disabled={!player || !!tile.player} className={lines.some((line) => line.includes(i)) ? "sg-line" : ""}
-              onClick={() => setCard(playBingo(card, i))}>
+              onClick={() => setCard({ ...playBingo(card, i), last: { index: i, player } })}>
               {tile.player ? <Check size={15} /> : <small>{tile.name ? "Club" : "Stat"}</small>}
               <strong>{tile.label}</strong>
               {tile.player && <span>{tile.player.name}</span>}
+              {last?.index === i && !tile.player && <X className="sg-wrong" key={last.player.id} aria-hidden="true" />}
             </button>
           ))}
+          {newLines.length > 0 && (
+            <div className="sg-line-celebration" key={last.player.id} aria-hidden="true">
+              <svg viewBox="0 0 4 4" preserveAspectRatio="none">
+                {newLines.map(([from, , , to]) => (
+                  <line key={`${from}-${to}`} pathLength="1" x1={from % 4 + 0.5} y1={Math.floor(from / 4) + 0.5}
+                    x2={to % 4 + 0.5} y2={Math.floor(to / 4) + 0.5} />
+                ))}
+              </svg>
+              <ScoreBurst />
+            </div>
+          )}
         </div>
       </div>
     </>
@@ -105,6 +137,7 @@ function StatHunt({ initial: questions }) {
   const { club, target, answers: valid } = questions[index];
   const matches = findPlayers(players, query);
   const attempt = answers[index];
+  const shown = attempt && (attempt.player ?? valid[0]);
   const score = answers.filter((a) => a.correct).length;
   const finished = answers.length === questions.length;
 
@@ -118,15 +151,30 @@ function StatHunt({ initial: questions }) {
       <Heading title={finished ? "Hunt complete" : `Question ${index + 1} of ${questions.length}`} progress={`${score} / ${questions.length} correct`}>
         Pick one player who fits both clues. The stat counts their whole IPL career, not just this club.
       </Heading>
-      <div className="sg-clues">
-        <div><span className="kicker">Played for</span><strong>{club.name}</strong></div>
-        <div><span className="kicker">IPL milestone</span><strong>{target.label}</strong></div>
+      <div className="sg-innings" role="group" aria-label="Question progress">
+        {questions.map((question, i) => (
+          <span key={question.club.id} aria-current={i === index ? "step" : undefined} data-correct={answers[i]?.correct}>
+            {!answers[i] ? i + 1 : answers[i].correct ? <Check size={16} aria-label="Correct" /> : <X size={16} aria-label="Miss" />}
+          </span>
+        ))}
+      </div>
+      <div className="sg-clues" key={index}>
+        <div data-correct={attempt?.player ? club.fits(shown) : undefined}><span className="kicker">Played for</span><strong>{club.name}</strong></div>
+        <div data-correct={attempt?.player ? target.fits(shown) : undefined}><span className="kicker">IPL milestone</span><strong>{target.label}</strong></div>
       </div>
       {attempt ? (
         <div className="sg-answer">
-          <strong role="status" className={attempt.correct ? "sg-hit" : "sg-miss"}>
-            {!attempt.player ? "Skipped." : `${attempt.correct ? "Correct!" : "Not a match."} ${attempt.player.name}: ${int(attempt.player[target.stat])} / ${club.fits(attempt.player) ? "played" : "did not play"} for ${club.label}.`}
-          </strong>
+          <div className="sg-comparison" role="status">
+            <strong className={attempt.correct ? "sg-hit" : "sg-miss"}>
+              {!attempt.player ? "Skipped. Example:" : attempt.correct ? "Correct!" : "Not a match."} {shown.name} {club.fits(shown) ? "played" : "did not play"} for {club.label}.
+            </strong>
+            <div className="sg-stat-line">
+              <strong><StatNumber value={shown[target.stat]} /> {STATS[target.stat].toLowerCase()}</strong>
+              <span>Target: {int(target.minimum)}</span>
+            </div>
+            <StatBar value={shown[target.stat]} maximum={Math.max(target.minimum, shown[target.stat]) * 1.06} target={target.minimum} />
+            {attempt.correct && <ScoreBurst />}
+          </div>
           <details>
             <summary>Valid answers ({valid.length}): {valid.slice(0, 3).map((p) => p.name).join(", ")}{valid.length > 3 && "..."}</summary>
             <ul>{valid.map((p) => <li key={p.id}>{p.name} / {int(p[target.stat])}</li>)}</ul>

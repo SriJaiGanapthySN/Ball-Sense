@@ -80,6 +80,8 @@ test("Stat Hunt accepts all eligible players, using club appearances and full-ca
   assert.equal(new Set(round.map((q) => q.club.label)).size, 6);
   for (const { club, target, answers } of round) {
     assert.ok(answers.length >= 3);
-    assert.deepEqual(answers, players.filter((p) => club.fits(p) && target.fits(p)));
+    assert.deepEqual(answers, players.filter((p) => club.fits(p) && p[target.stat] >= target.minimum));
+    assert.ok(target.fits({ [target.stat]: target.minimum }));
+    assert.ok(!target.fits({ [target.stat]: target.minimum - 1 }));
   }
 });

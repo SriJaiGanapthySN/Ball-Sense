@@ -18,7 +18,7 @@ export const players = data.players.map((p) => ({ ...p, img: imgUrl(p.img) }));
 const regulars = players.filter((p) => p.matches >= 25);
 export const clubs = data.clubs.map((club) => ({ ...club, fits: (player) => player.clubs.includes(club.id) }));
 const milestones = MILESTONES.map(([stat, minimum]) => ({
-  stat, label: `${int(minimum)}+ ${stat === "highest" ? "in an innings" : STATS[stat].toLowerCase()}`,
+  stat, minimum, label: `${int(minimum)}+ ${stat === "highest" ? "in an innings" : STATS[stat].toLowerCase()}`,
   fits: (player) => player[stat] >= minimum,
 }));
 
