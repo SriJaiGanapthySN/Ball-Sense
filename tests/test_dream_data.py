@@ -251,7 +251,6 @@ class CaptainTests(unittest.TestCase):
         self.assertEqual(captains.captain_counts("ipl", {}, {}, {}, raw={"ipl": [], "national": {}}), ({}, []))
 
 
-@unittest.skipUnless(dream.source_path("ipl_json"), "IPL source (ipl_json.zip) not available")
 class CommonNameTests(unittest.TestCase):
     def test_everyday_names_replace_scorecard_names_but_namesakes_stay_apart(self):
         players = {"a": {"n": "TH David"}, "b": {"n": "D Salunkhe"}, "c": {"n": "A Khan"}, "d": {"n": "A Khan (2)"},
@@ -267,6 +266,7 @@ class CommonNameTests(unittest.TestCase):
         self.assertEqual([p["n"] for p in players.values()], ["Tim David", "Dinesh Salunkhe", "A Khan", "A Khan (2)", "Nobody"])
 
 
+@unittest.skipUnless(dream.source_path("ipl_json"), "IPL source (ipl_json.zip) not available")
 class RealDataAudit(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
