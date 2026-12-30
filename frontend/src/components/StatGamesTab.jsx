@@ -7,6 +7,8 @@ import { inviteCode, readRoomSession, roomInviteUrl } from "../lib/handMultiplay
 import { bingoLines, bingoTile, dealBingo, dealHunt, playBingo, playerById, players, statDeck, STATS, through } from "../lib/statGames.js";
 import { Avatar } from "./DreamPrimitives.jsx";
 import StatRanking from "./StatRanking.jsx";
+import FindTheGap from "./FindTheGap.jsx";
+import { dealOver } from "../lib/findTheGap.js";
 import { ScoreBurst, StatBar, StatNumber } from "./StatMotion.jsx";
 import "./StatGames.css";
 
@@ -407,7 +409,7 @@ function hasBingoRoom() {
 
 const GAMES = {
   blind: [(stat) => statDeck(Math.random, stat), StatRanking], higherlower: [statDeck, HigherLower],
-  bingo: [dealBingo, CricketBingo], stathunt: [dealHunt, StatHunt],
+  bingo: [dealBingo, CricketBingo], stathunt: [dealHunt, StatHunt], gap: [() => dealOver(), FindTheGap],
 };
 
 export default function StatGamesTab({ mode, active }) {
