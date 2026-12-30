@@ -17,6 +17,9 @@ const MILESTONES = [
 export const through = data.through;
 export const players = data.players.map((p) => ({ ...p, img: imgUrl(p.img) }));
 const regulars = players.filter((p) => p.matches >= 25);
+const BAT_STATS = new Set(["runs", "sixes", "fours", "fifties", "highest"]);
+const statPool = (stat) => BAT_STATS.has(stat) ? regulars.filter((p) => p.role !== "BOWL")
+  : stat === "wickets" ? regulars.filter((p) => p.role === "BOWL" || p.role === "AR") : regulars;
 export const clubs = data.clubs.map((club) => ({ ...club, fits: (player) => player.clubs.includes(club.id) }));
 const milestones = MILESTONES.map(([stat, minimum]) => ({
   stat, minimum, label: `${int(minimum)}+ ${stat === "highest" ? "in an innings" : STATS[stat].toLowerCase()}`,
@@ -29,7 +32,7 @@ export function statDeck(random = Math.random, selected) {
   const stat = selected ?? keys[Math.floor(random() * keys.length)];
   if (!Object.hasOwn(STATS, stat)) throw new Error("Choose a valid IPL stat.");
   const seen = new Set();
-  const deck = shuffleArray(regulars, random).filter((p) => {
+  const deck = shuffleArray(statPool(stat), random).filter((p) => {
     if (!p[stat] || seen.has(p[stat])) return false;
     seen.add(p[stat]);
     return true;

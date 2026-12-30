@@ -156,7 +156,7 @@ export default function BlindRanking({ initial: { stat, deck }, active, onNewRou
   return (
     <>
       {finished ? (
-        <RoundResults places={places} stat={stat} onReplay={() => start(stat)} onChoose={() => picker.current.showModal()} />
+        <RoundResults places={places} stat={stat} onReplay={() => start()} onChoose={() => picker.current.showModal()} />
       ) : (
         <>
           <header className="br-header">

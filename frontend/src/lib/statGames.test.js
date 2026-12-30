@@ -16,6 +16,13 @@ test("every comparison and blind ranking has enough distinct, unambiguous scores
   }
 });
 
+test("batting stats skip specialist bowlers and wickets skip pure batters", () => {
+  const batting = statDeck(seedrandom("pool"), "highest").deck;
+  assert.ok(batting.every((p) => p.role !== "BOWL"));
+  const bowling = statDeck(seedrandom("pool"), "wickets").deck;
+  assert.ok(bowling.every((p) => p.role === "BOWL" || p.role === "AR"));
+});
+
 test("six locked ranks complete the board and a repeated slot cannot consume the next player", () => {
   const { stat, deck } = statDeck(seedrandom("ranking"), "wickets");
   assert.equal(stat, "wickets");
