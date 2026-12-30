@@ -4,6 +4,7 @@ Unit tests feed tiny hand-made Cricsheet matches through the parser and aggregat
 bottom runs only when the IPL zip is available (see source_path), so a fresh checkout without the sources passes.
 """
 import unittest
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -251,6 +252,21 @@ class CaptainTests(unittest.TestCase):
 
 
 @unittest.skipUnless(dream.source_path("ipl_json"), "IPL source (ipl_json.zip) not available")
+class CommonNameTests(unittest.TestCase):
+    def test_everyday_names_replace_scorecard_names_but_namesakes_stay_apart(self):
+        players = {"a": {"n": "TH David"}, "b": {"n": "D Salunkhe"}, "c": {"n": "A Khan"}, "d": {"n": "A Khan (2)"},
+                   "e": {"n": "Nobody"}}
+        register = {"a": "1", "b": "2", "c": "3", "d": "4"}
+        bios = '{"TH David (AUS)": {"cricinfo": "1", "name": "Tim David"}, "A Khan (UAE)": {"cricinfo": "3", "name": "Amir Khan"}}'
+        espn = {"2": {"name": "Dinesh Salunkhe"}, "4": {"name": "Amir Khan"}}
+        with mock.patch.object(dream.build_guess_players, "load_register", return_value=register), \
+                mock.patch.object(dream.build_guess_players, "espn_players", return_value=espn) as fetch, \
+                mock.patch.object(dream, "BIOS_PATH", mock.Mock(**{"read_text.return_value": bios})):
+            dream.add_common_names(players)
+        fetch.assert_called_once_with(["2", "4"])
+        self.assertEqual([p["n"] for p in players.values()], ["Tim David", "Dinesh Salunkhe", "A Khan", "A Khan (2)", "Nobody"])
+
+
 class RealDataAudit(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

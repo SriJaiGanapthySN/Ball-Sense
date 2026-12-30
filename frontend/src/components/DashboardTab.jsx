@@ -91,9 +91,9 @@ export default function DashboardTab() {
     };
   }, []);
 
-  const runScorersData = (leaderboards?.top_run_scorers || []).map((r) => ({ ...r, label: shortName(r.player) }));
-  const wicketTakersData = (leaderboards?.top_wicket_takers || []).map((r) => ({ ...r, label: shortName(r.player) }));
-  const economyData = (leaderboards?.economy_leaders || []).map((r) => ({ ...r, label: shortName(r.player) }));
+  const runScorersData = (leaderboards?.top_run_scorers || []).map((r) => ({ ...r, label: r.name || shortName(r.player) }));
+  const wicketTakersData = (leaderboards?.top_wicket_takers || []).map((r) => ({ ...r, label: r.name || shortName(r.player) }));
+  const economyData = (leaderboards?.economy_leaders || []).map((r) => ({ ...r, label: r.name || shortName(r.player) }));
   const runsByYearData = runsByYear?.runs_by_year || [];
 
   const winPctData = (teamPerformance?.win_pct_by_format?.[format] || []).map((r) => ({

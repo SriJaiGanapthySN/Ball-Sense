@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import test from "node:test";
 import {
   captainCandidates, draftCards, draftPlayer, draftRules, emptyDraft, isComplete, moveSlot, pickProblem, REEL_LAND, REEL_LENGTH, reelStrip, slotFor, slotLabels, spin,
@@ -192,9 +192,9 @@ test("every draft starts from scratch: a new game is empty, and the reel stops o
 test("captain suggestions: most matches captained first, ties by rating, zero-record XIs still get a suggestion", () => {
   const model = loadFixture("ipl");
   const id = (name) => Object.values(model.players).find((p) => p.name === name).id;
-  const cards = ["MS Dhoni", "V Kohli", "JJ Bumrah"].map((name) => model.careers.get(id(name)));
+  const cards = ["MS Dhoni", "Virat Kohli", "Jasprit Bumrah"].map((name) => model.careers.get(id(name)));
   const ranked = captainCandidates(model, cards);
-  assert.deepEqual(ranked.map((r) => r.card.player.name), ["MS Dhoni", "V Kohli", "JJ Bumrah"]);
+  assert.deepEqual(ranked.map((r) => r.card.player.name), ["MS Dhoni", "Virat Kohli", "Jasprit Bumrah"]);
   assert.deepEqual(ranked.map((r) => r.suggested), [true, false, false]);
   assert.ok(ranked[0].matches > ranked[1].matches && ranked[1].matches > ranked[2].matches);
   const nobody = model.seasonCards(2024).filter((card) => !card.limited && model.captained(card.pid) === 0).slice(0, 5);

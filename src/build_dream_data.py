@@ -11,6 +11,7 @@ frontend/src/lib/dreamModel.js, so the model has a single implementation.
     python -m src.build_dream_data              # every competition whose sources are present
     python -m src.build_dream_data ipl bbl sa20 # playable leagues
     python -m src.build_dream_data --download   # fetch missing Cricsheet zips and the captain lists first
+    python -m src.build_dream_data --names-only # refresh player names ("Tim David", not "TH David") in built files
 
 Matches captained per player come from Wikipedia lists (see dream_captains.py), because Cricsheet has no captain data.
 """
@@ -36,6 +37,7 @@ LEAGUES = json.loads((ROOT / "data" / "leagues.json").read_text(encoding="utf-8"
 RAW_DIR = ROOT / "dataset" / "cricsheet"
 OUT_DIR = ROOT / "frontend" / "src" / "lib" / "dream"
 CSV_PATH = ROOT / "dataset" / "ball_by_ball_data.csv"
+BIOS_PATH = ROOT / "data" / "player_bios.json"
 DOWNLOAD_URL = "https://cricsheet.org/downloads/{}.zip"
 IMG_PREFIX = "https://img1.hscicdn.com/image/upload/f_auto,t_ds_square_w_320,q_50/lsci/db/PICTURES/CMS/"
 VERSION = 1
@@ -891,8 +893,6 @@ def add_player_profiles(players: dict) -> None:
         if not profile:
             continue
         player = players[pid]
-        if profile.get("name"):
-            player["n"] = profile["name"]
         hand = build_guess_players.batting_hand(profile.get("bat"))
         if hand:
             player["h"] = hand[0]
@@ -904,13 +904,59 @@ def add_player_profiles(players: dict) -> None:
     print(f"  matched {len(profiles)} public profiles for {len(players)} players")
 
 
+def add_common_names(players: dict) -> None:
+    """Show players as fans know them ("Tim David", not Cricsheet's "TH David"), via their Cricinfo id.
+
+    Names come from data/player_bios.json, then ESPNcricinfo (cached). A name two players would share keeps
+    Cricsheet's form, so namesakes stay apart.
+    """
+    register = build_guess_players.load_register()
+    try:
+        bios = json.loads(BIOS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        bios = {}
+    known = {bio["cricinfo"]: bio["name"] for bio in bios.values() if bio.get("cricinfo") and bio.get("name")}
+    missing = sorted({register[pid] for pid in players if pid in register and register[pid] not in known})
+    if missing:
+        known |= {cid: p["name"] for cid, p in build_guess_players.espn_players(missing).items() if p and p.get("name")}
+    names = {pid: known.get(register.get(pid)) or player["n"] for pid, player in players.items()}
+    taken = Counter(names.values())
+    renamed = 0
+    for pid, name in names.items():
+        if taken[name] == 1 and players[pid]["n"] != name:
+            players[pid]["n"] = name
+            renamed += 1
+    print(f"  common names: renamed {renamed} of {len(players)} players")
+
+
+def rename_existing(cid: str) -> None:
+    """Apply common names to an already built dataset, without re-reading Cricsheet."""
+    path = OUT_DIR / f"{cid}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    add_common_names(data["players"])
+    write(cid, data)
+    stats_path = OUT_DIR / "iplStats.json"
+    if cid == "ipl" and stats_path.exists():
+        stats = json.loads(stats_path.read_text(encoding="utf-8"))
+        for player in stats["players"]:
+            player["name"] = re.sub(r" \(\d+\)$", "", data["players"][player["id"]]["n"])
+        write("iplStats", stats)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("competitions", nargs="*", choices=list(COMPETITIONS), help="default: all with sources present")
     parser.add_argument("--download", action="store_true", help="fetch missing Cricsheet zips first")
     parser.add_argument("--no-meta", action="store_true", help="skip the optional CSV player metadata")
+    parser.add_argument("--names-only", action="store_true", help="only refresh player names in the built files")
     args = parser.parse_args(argv)
     wanted = args.competitions or list(COMPETITIONS)
+    if args.names_only:
+        for cid in wanted:
+            if (OUT_DIR / f"{cid}.json").exists():
+                print(f"renaming {cid} ...", flush=True)
+                rename_existing(cid)
+        return 0
     needs_captains = bool(set(wanted) - {"wpl", "bbl", "sa20"})
     needed = {name for cid in wanted for name in COMPETITIONS[cid]["sources"]}
     for cid in wanted:
@@ -933,6 +979,7 @@ def main(argv=None) -> int:
         print(f"building {cid} ...", flush=True)
         parsed = parse_competition(cid) if cid == "ipl" else None
         data = build(cid, meta, parsed)
+        add_common_names(data["players"])
         if parsed is not None:
             write("iplStats", ipl_game_stats(parsed, data))
         if args.download and cid in ("bbl", "sa20"):

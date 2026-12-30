@@ -82,7 +82,7 @@ test("three wrong bingo choices end play without awarding a tile", () => {
 test("Stat Hunt accepts all eligible players, using club appearances and full-career totals", () => {
   const model = loadFixture("ipl");
   const [kohli] = findPlayers(players, "virat koh");
-  assert.equal(kohli.name, "V Kohli");
+  assert.equal(kohli.name, "Virat Kohli");
   assert.equal(kohli.sixes, model.careers.get(kohli.id).bat.sixes);
   assert.deepEqual(kohli.clubs, ["rcb"]);
   const [chahal] = findPlayers(players, "chahal");

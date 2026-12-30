@@ -84,7 +84,7 @@ def available_teams() -> list[str]:
 def top_run_scorers(fmt: str, limit: int = 10, team: str | None = None) -> list[dict]:
     df = _team_players(_merged_batting(fmt), team).sort_values("runs", ascending=False).head(limit)
     return [
-        {"player": row.player, "runs": int(row.runs), "average": float(row.average) if pd.notna(row.average) else None}
+        {"player": row.player, "name": player_stats.display_name(row.player), "runs": int(row.runs), "average": float(row.average) if pd.notna(row.average) else None}
         for row in df.itertuples()
     ]
 
@@ -92,7 +92,7 @@ def top_run_scorers(fmt: str, limit: int = 10, team: str | None = None) -> list[
 def top_wicket_takers(fmt: str, limit: int = 10, team: str | None = None) -> list[dict]:
     df = _team_players(_merged_bowling(fmt), team).sort_values("wickets", ascending=False).head(limit)
     return [
-        {"player": row.player, "wickets": int(row.wickets), "economy": float(row.economy) if pd.notna(row.economy) else None}
+        {"player": row.player, "name": player_stats.display_name(row.player), "wickets": int(row.wickets), "economy": float(row.economy) if pd.notna(row.economy) else None}
         for row in df.itertuples()
     ]
 
@@ -104,7 +104,7 @@ def economy_leaders(fmt: str, limit: int = 10, min_balls: int = 1000, team: str 
     df = _team_players(_merged_bowling(fmt), team)
     df = df[pd.notna(df["economy"]) & (df["balls"].fillna(0) >= min_balls)]
     df = df.sort_values("economy", ascending=True).head(limit)
-    return [{"player": row.player, "economy": float(row.economy), "wickets": int(row.wickets)} for row in df.itertuples()]
+    return [{"player": row.player, "name": player_stats.display_name(row.player), "economy": float(row.economy), "wickets": int(row.wickets)} for row in df.itertuples()]
 
 
 def runs_by_year(fmt: str, team: str | None = None) -> list[dict]:

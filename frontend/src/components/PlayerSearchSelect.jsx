@@ -69,7 +69,7 @@ export default function PlayerSearchSelect({ label, value, onChange, excludePlay
               type="button"
               className="player-select-option"
               onClick={() => {
-                onChange(p);
+                onChange(p, nameOf(p));
                 setQuery(nameOf(p));
                 setOpen(false);
               }}

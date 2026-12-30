@@ -14,6 +14,7 @@ class ComparePlayersRequest(BaseModel):
 
 class PlayerProfile(BaseModel):
     player: str
+    name: str | None = None
     image_url: str | None = None
     batting: dict
     bowling: dict

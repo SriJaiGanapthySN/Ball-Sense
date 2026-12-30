@@ -99,11 +99,13 @@ function StatBlock({ title, statsByFormat, fields }) {
   );
 }
 
+const profileName = (profile) => profile.name || profile.player;
+
 function buildChartData(profileA, profileB, kind, metricKey) {
   return FORMATS.filter((f) => profileA?.[kind]?.[f] || profileB?.[kind]?.[f]).map((fmt) => ({
     format: fmt,
-    [profileA.player]: profileA?.[kind]?.[fmt]?.[metricKey] ?? 0,
-    [profileB.player]: profileB?.[kind]?.[fmt]?.[metricKey] ?? 0,
+    [profileName(profileA)]: profileA?.[kind]?.[fmt]?.[metricKey] ?? 0,
+    [profileName(profileB)]: profileB?.[kind]?.[fmt]?.[metricKey] ?? 0,
   }));
 }
 
@@ -133,6 +135,11 @@ function ComparisonChart({ title, caption, data, playerA, playerB, colorA, color
 export default function PlayerComparisonTab() {
   const [playerA, setPlayerA] = useState("");
   const [playerB, setPlayerB] = useState("");
+  const [picked, setPicked] = useState({});
+  const pick = (setPlayer) => (key, name) => {
+    setPlayer(key);
+    if (name) setPicked((previous) => ({ ...previous, [key]: name }));
+  };
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -210,9 +217,9 @@ export default function PlayerComparisonTab() {
             <li key={entry.id}>
               <button className="notebook-open" onClick={() => restoreMatchup(entry)} disabled={loading}>
                 <RotateCcw size={16} />
-                <span>{entry.result.player_a.player} vs {entry.result.player_b.player}<small>{new Date(entry.savedAt).toLocaleString()}</small></span>
+                <span>{profileName(entry.result.player_a)} vs {profileName(entry.result.player_b)}<small>{new Date(entry.savedAt).toLocaleString()}</small></span>
               </button>
-              <button className="icon-btn" aria-label={`Remove ${entry.result.player_a.player} vs ${entry.result.player_b.player}`} title="Remove saved matchup" disabled={loading}
+              <button className="icon-btn" aria-label={`Remove ${profileName(entry.result.player_a)} vs ${profileName(entry.result.player_b)}`} title="Remove saved matchup" disabled={loading}
                 onClick={() => updateNotebook(notebook.filter((saved) => saved.id !== entry.id), "Matchup removed.")}><Trash2 size={16} /></button>
             </li>
           ))}
@@ -221,21 +228,21 @@ export default function PlayerComparisonTab() {
       </section>
 
       <div className="field-row">
-        <PlayerSearchSelect label="Player A" value={playerA} onChange={setPlayerA} excludePlayer={playerB} />
-        <PlayerSearchSelect label="Player B" value={playerB} onChange={setPlayerB} excludePlayer={playerA} />
+        <PlayerSearchSelect label="Player A" value={playerA} onChange={pick(setPlayerA)} excludePlayer={playerB} />
+        <PlayerSearchSelect label="Player B" value={playerB} onChange={pick(setPlayerB)} excludePlayer={playerA} />
       </div>
 
       <div className="vs-widget">
         <div className="team-badge">
           <PlayerAvatar key={playerA} name={playerA} imageUrl={result?.player_a?.player === playerA ? result.player_a.image_url : null} />
-          <span>{playerA || "Player A"}</span>
+          <span>{picked[playerA] || playerA || "Player A"}</span>
         </div>
         <div className="vs-circle">
           <Swords size={18} />
         </div>
         <div className="team-badge">
           <PlayerAvatar key={playerB} name={playerB} imageUrl={result?.player_b?.player === playerB ? result.player_b.image_url : null} />
-          <span>{playerB || "Player B"}</span>
+          <span>{picked[playerB] || playerB || "Player B"}</span>
         </div>
       </div>
 
@@ -262,13 +269,13 @@ export default function PlayerComparisonTab() {
             <div className="ai-summary-box key-edges">
               <div className="ai-summary-head">
                 <Scale size={16} /> Key edges
-                <span>{result.player_a.player} {edgeCounts[0]} / {edgeCounts[1]} {result.player_b.player}</span>
+                <span>{profileName(result.player_a)} {edgeCounts[0]} / {edgeCounts[1]} {profileName(result.player_b)}</span>
               </div>
               <ul>
                 {edges.map((edge) => (
                   <li key={`${edge.format}-${edge.label}`}>
                     <small>{edge.format}</small>
-                    <span><strong>{edge.leader}</strong> leads on {edge.label}</span>
+                    <span><strong>{profileName(edge.leader === result.player_a.player ? result.player_a : result.player_b)}</strong> leads on {edge.label}</span>
                     <em>{formatStat(edge.leaderValue)} vs {formatStat(edge.otherValue)}</em>
                   </li>
                 ))}
@@ -280,8 +287,8 @@ export default function PlayerComparisonTab() {
             title="Runs by Format"
             caption="Total career runs scored in each format — shows overall batting output/volume."
             data={runsChart}
-            playerA={result.player_a.player}
-            playerB={result.player_b.player}
+            playerA={profileName(result.player_a)}
+            playerB={profileName(result.player_b)}
             colorA="var(--accent)"
             colorB="var(--accent-3)"
           />
@@ -289,8 +296,8 @@ export default function PlayerComparisonTab() {
             title="Batting Average by Format"
             caption="Runs scored per dismissal — measures batting consistency rather than total runs."
             data={avgChart}
-            playerA={result.player_a.player}
-            playerB={result.player_b.player}
+            playerA={profileName(result.player_a)}
+            playerB={profileName(result.player_b)}
             colorA="var(--accent)"
             colorB="var(--accent-3)"
           />
@@ -298,8 +305,8 @@ export default function PlayerComparisonTab() {
             title="Wickets by Format"
             caption="Total career wickets taken in each format — shows overall bowling output/impact."
             data={wicketsChart}
-            playerA={result.player_a.player}
-            playerB={result.player_b.player}
+            playerA={profileName(result.player_a)}
+            playerB={profileName(result.player_b)}
             colorA="var(--accent)"
             colorB="var(--accent-3)"
           />
@@ -308,7 +315,7 @@ export default function PlayerComparisonTab() {
             <div className="card team-card">
               <div className="team-card-head">
                 <PlayerAvatar name={result.player_a.player} imageUrl={result.player_a.image_url} size={40} />
-                <h4>{result.player_a.player}</h4>
+                <h4>{profileName(result.player_a)}</h4>
               </div>
               <StatBlock title="Batting" statsByFormat={result.player_a.batting} fields={BATTING_FIELDS} />
               <StatBlock title="Bowling" statsByFormat={result.player_a.bowling} fields={BOWLING_FIELDS} />
@@ -316,7 +323,7 @@ export default function PlayerComparisonTab() {
             <div className="card team-card">
               <div className="team-card-head">
                 <PlayerAvatar name={result.player_b.player} imageUrl={result.player_b.image_url} size={40} />
-                <h4>{result.player_b.player}</h4>
+                <h4>{profileName(result.player_b)}</h4>
               </div>
               <StatBlock title="Batting" statsByFormat={result.player_b.batting} fields={BATTING_FIELDS} />
               <StatBlock title="Bowling" statsByFormat={result.player_b.bowling} fields={BOWLING_FIELDS} />

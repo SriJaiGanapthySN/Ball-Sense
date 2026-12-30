@@ -405,4 +405,4 @@ def get_player_profile(player: str) -> Optional[dict]:
             bowling[fmt] = merged
     if not batting and not bowling:
         return None
-    return {"player": player, "image_url": _player_image(player), "batting": batting, "bowling": bowling}
+    return {"player": player, "name": display_name(player), "image_url": _player_image(player), "batting": batting, "bowling": bowling}

@@ -62,7 +62,7 @@ test("IPL model: indices are positive, ratings in range, ids unique and careers 
     assert.ok(card.rating.ovr >= 1 && card.rating.ovr <= 99 && card.rating.bat >= 1 && card.rating.bowl <= 99, card.id);
     assert.equal(card.price, priceOf(card.rating.ovr));
   }
-  const kohli = Object.values(model.players).find((player) => player.name === "V Kohli").id;
+  const kohli = Object.values(model.players).find((player) => player.name === "Virat Kohli").id;
   const seasons = model.playerCards(kohli);
   const career = model.careers.get(kohli);
   assert.equal(career.bat.runs, seasons.reduce((total, card) => total + card.bat.runs, 0));
@@ -93,20 +93,20 @@ test("league-average usage reproduces each season's totals (indices are drift-co
 test("ratings separate role and quality sensibly", () => {
   const model = loadFixture("ipl");
   const by = (name) => model.careers.get(Object.values(model.players).find((player) => player.name === name).id);
-  assert.ok(by("V Kohli").rating.bat > 70 && by("V Kohli").rating.bowl < 30);
-  assert.ok(by("JJ Bumrah").rating.bowl > 70 && by("JJ Bumrah").rating.bat < 30);
-  assert.ok(by("AD Russell").rating.bat > 60 && by("AD Russell").rating.bowl > 60);
-  assert.ok(by("JJ Bumrah").capacity === CONFIG.T20.maxOvers);
+  assert.ok(by("Virat Kohli").rating.bat > 70 && by("Virat Kohli").rating.bowl < 30);
+  assert.ok(by("Jasprit Bumrah").rating.bowl > 70 && by("Jasprit Bumrah").rating.bat < 30);
+  assert.ok(by("Andre Russell").rating.bat > 60 && by("Andre Russell").rating.bowl > 60);
+  assert.ok(by("Jasprit Bumrah").capacity === CONFIG.T20.maxOvers);
 });
 
 test("captaincy records come from the captain lists and match real figures", () => {
   const ipl = loadFixture("ipl");
   const id = (model, name) => Object.values(model.players).find((player) => player.name === name).id;
-  assert.ok(ipl.captained(id(ipl, "MS Dhoni")) > 200 && ipl.captained(id(ipl, "V Kohli")) > 130);
+  assert.ok(ipl.captained(id(ipl, "MS Dhoni")) > 200 && ipl.captained(id(ipl, "Virat Kohli")) > 130);
   const never = Object.values(ipl.players).find((player) => !(player.id in ipl.data.captains));
   assert.strictEqual(ipl.captained(never.id), 0, "never captained: zero, not undefined");
   const test = loadFixture("test");
-  assert.ok(test.captained(id(test, "RT Ponting")) === 77 && test.captained(id(test, "GC Smith")) > 100);
+  assert.ok(test.captained(id(test, "Ricky Ponting")) === 77 && test.captained(id(test, "Graeme Smith")) > 100);
   for (const name of ["ipl", "wpl", "t20i", "odi", "test"]) {
     const model = loadFixture(name);
     const entries = Object.entries(model.data.captains);
