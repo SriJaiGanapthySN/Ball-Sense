@@ -121,5 +121,7 @@ test("outdated backends report an actionable error instead of offering unsupport
   assert.match(roomProtocolError({ ...oldState, toss: { stage: "call" } }), /out of date/);
   assert.equal(roomProtocolError({ ...oldState, context: initialHandContext(), toss: { stage: "call", caller: "computer" } }), "");
   assert.equal(roomProtocolError({ type: "PONG" }), "");
+  assert.equal(roomProtocolError({ type: "STATE", game: "bingo" }, "bingo"), "");
+  assert.match(roomProtocolError({ ...oldState, toss: { stage: "call" } }, "bingo"), /not a bingo room/);
   assert.equal(roomProtocolError(null), "");
 });

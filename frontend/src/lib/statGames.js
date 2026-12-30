@@ -1,6 +1,6 @@
 import { int } from "./dreamFormat.js";
 import { imgUrl } from "./dreamModel.js";
-import data from "./dream/iplStats.json" with { type: "json" };
+import data from "../../../data/ipl_stats.json" with { type: "json" };
 import { shuffleArray } from "./fours.js";
 
 export const STATS = {
@@ -9,10 +9,6 @@ export const STATS = {
 };
 export const RANK_COUNT = 6;
 const EXACT_POINTS = 10;
-const MILESTONES = [
-  ["runs", 1000], ["runs", 3000], ["sixes", 50], ["sixes", 100], ["wickets", 50],
-  ["wickets", 100], ["fours", 150], ["matches", 75], ["catches", 40], ["fifties", 10], ["highest", 100],
-];
 
 export const through = data.through;
 export const players = data.players.map((p) => ({ ...p, img: imgUrl(p.img) }));
@@ -21,7 +17,7 @@ const BAT_STATS = new Set(["runs", "sixes", "fours", "fifties", "highest"]);
 const statPool = (stat) => BAT_STATS.has(stat) ? regulars.filter((p) => p.role !== "BOWL")
   : stat === "wickets" ? regulars.filter((p) => p.role === "BOWL" || p.role === "AR") : regulars;
 export const clubs = data.clubs.map((club) => ({ ...club, fits: (player) => player.clubs.includes(club.id) }));
-const milestones = MILESTONES.map(([stat, minimum]) => ({
+const milestones = data.milestones.map(([stat, minimum]) => ({
   stat, minimum, label: `${int(minimum)}+ ${stat === "highest" ? "in an innings" : STATS[stat].toLowerCase()}`,
   fits: (player) => player[stat] >= minimum,
 }));
@@ -41,11 +37,14 @@ export function statDeck(random = Math.random, selected) {
   return { stat, deck };
 }
 
-export function lockRank(places, deck, slot) {
+/** Puts a player on a rank. Whoever held that rank takes the player's old rank, or goes back to the pool. */
+export function placeRank(places, player, slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= places.length) throw new RangeError("Choose a rank on the board.");
-  if (places[slot]) return places;
-  const player = deck[places.filter(Boolean).length];
-  return places.map((picked, index) => index === slot ? player : picked);
+  const next = [...places];
+  const from = places.indexOf(player);
+  if (from >= 0) next[from] = places[slot];
+  next[slot] = player;
+  return next;
 }
 
 export function rankingResult(placed, stat) {
@@ -65,6 +64,15 @@ const BINGO_LINES = [
 ];
 
 export const bingoLines = (tiles) => BINGO_LINES.filter((line) => line.every((i) => tiles[i].player));
+
+const playerIndex = new Map(players.map((player) => [player.id, player]));
+export const playerById = (id) => playerIndex.get(id);
+
+/** The clue for a tile dealt by an online bingo room ({club} or {stat, minimum}). */
+export function bingoTile(tile) {
+  return tile.club ? clubs.find((club) => club.id === tile.club)
+    : milestones.find((clue) => clue.stat === tile.stat && clue.minimum === tile.minimum);
+}
 
 function drawBingo(tiles, deck, lives, message = "") {
   const finished = !lives || tiles.every((t) => t.player);

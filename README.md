@@ -62,11 +62,12 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 ### 7. IPL quick games
 Open a game from **The Pavilion** or use **Find a page** (Ctrl+K or Cmd+K). Rounds stay in progress when you switch tabs within the site. The games use IPL match lineups and career totals, not the auction squads. Renamed franchises count as the same club. Ranking, comparisons and Bingo draw from players with at least 25 appearances.
 
-Stats count up on reveal, not while you are guessing. Blind Ranking moves your picks into their actual order, Higher or Lower compares both totals with bars, Bingo traces completed lines, and Stat Hunt marks the target on the player's bar. Turn on reduced motion in your device settings to see the final values immediately. No animation changes a score or delays the next action.
+Stats count up on reveal, not while you are guessing. Stat Ranking moves your picks into their actual order, Higher or Lower compares both totals with bars, Bingo traces completed lines, and Stat Hunt marks the target on the player's bar. Turn on reduced motion in your device settings to see the final values immediately. No animation changes a score or delays the next action.
 
-* **Blind Ranking**: Start with a surprise stat or use **New round** to choose one of eight stats. Tap an open rank or press **1-6**. No. 1 is highest. Each choice locks before the next player appears; the numbers stay hidden until pick six. Earn 10 points per exact rank and 5 if one place away, for a maximum of 60. Compare **Actual order** and **Your order**, then replay the category or choose another.
+* **Stat Ranking**: Start with a surprise stat or use **New round** to choose one of eight stats. All six players are shown at once. Tap a player, then a rank (or press **1-6**). No. 1 is highest. Tap a ranked player to move or swap them; the numbers stay hidden until you press **Reveal the order**. Earn 10 points per exact rank and 5 if one place away, for a maximum of 60. Compare **Actual order** and **Your order**, then replay the category or choose another.
 * **Higher or Lower**: Predict whether the next player's hidden stat beats the visible number. After a correct call, the revealed player automatically becomes the next benchmark after a brief pause. A miss ends the streak. Ties are excluded.
 * **Cricket Bingo**: Fill a 4-by-4 board of clubs and milestones. Each player fits at least one open tile. Rows, columns and diagonals count as lines. Fill the card before three misses.
+  * **Online race** (needs the API): Choose **Online race**, enter a name and **Create room**, then share the code or invite link with 1-3 friends. The host starts when everyone is connected. Everyone gets the same card and the same players in the same order, at their own pace; the server checks every tap. Rivals see how full your card is (not your answers). The first line wins; if nobody makes one, the fullest card wins. The host can start a rematch with a fresh card.
 * **Stat Hunt**: Six different clubs, each paired with a career milestone. Search by name and choose any player who meets both clues. Skip to reveal the answers.
 
 ---
@@ -75,7 +76,7 @@ Stats count up on reveal, not while you are guessing. Blind Ranking moves your p
 
 | Tab | Feature | Highlights |
 |---|---|---|
-| **Home / Overview** | **Match Centre** | Switch the spotlight between matches, Blind Ranking and Dream XI. Filter the Pavilion by game type or jump directly to a page with the navigation search. Motion effects respect the device's reduced-motion preference. |
+| **Home / Overview** | **Match Centre** | Switch the spotlight between matches, Stat Ranking and Dream XI. Filter the Pavilion by game type or jump directly to a page with the navigation search. Motion effects respect the device's reduced-motion preference. |
 | **Series Predictor** | **ML Matchup Predictor** | Win probability predictions with custom team kit color mapping and historical stats breakdown. |
 | **Live Matches** | **Real-Time Tracker** | Scores, logos, full scorecards, toss, filters and What-If cloning. Open matches check for new deliveries every 3 seconds; the fixture list refreshes every minute. |
 | **Analytics** | **Global & Team Analytics** | Filterable career leaderboards across formats, team yearly trends, economy leaders, and series win rates. |
@@ -357,7 +358,7 @@ node .\frontend\scripts\buildIplGame.js
 python -m src.build_retention_squads
 python -m src.build_mini_auctions
 ```
-*Output*: Generates `frontend/src/lib/dream/{ipl,bbl,sa20}.json` from the `ipl_json`, `bbl_json` and `sat_json` archives. Building IPL also writes `frontend/src/lib/dream/iplStats.json`, the smaller quick-game catalog. Ship it with the IPL data. Raw downloads land in `dataset/cricsheet/` (git-ignored). Cricsheet data is licensed ODC-BY. Only the three leagues in `data/leagues.json` are offered in the app; older competition fixtures remain available for engine tests.
+*Output*: Generates `frontend/src/lib/dream/{ipl,bbl,sa20}.json` from the `ipl_json`, `bbl_json` and `sat_json` archives. Building IPL also writes `data/ipl_stats.json`, the smaller quick-game catalog (with the Bingo milestones). Ship it with both the API (online Bingo rooms) and the frontend. `--names-only` refreshes player names in the built files without re-reading Cricsheet. Raw downloads land in `dataset/cricsheet/` (git-ignored). Cricsheet data is licensed ODC-BY. Only the three leagues in `data/leagues.json` are offered in the app; older competition fixtures remain available for engine tests.
 
 Ship `data/ipl_game.json`, `data/league_rosters.json` and `data/mini_auctions.json` with both the API and frontend. The API also needs `data/retention_squads.json`. The offline PDF reader (`pypdf`) is not needed at runtime. The league roster file adds BBL and SA20 teams without adding anyone to the IPL auction. When changing seasons, refresh the generator's IPL former-club entries for players outside the 16-player Dream XI rosters against Cricsheet match XIs. Check missing hands and portraits against profiles linked by the Cricsheet register.
 

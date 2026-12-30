@@ -24,7 +24,7 @@ const FILTERS = ["All games", ...new Set(GAMES.map((game) => game.group))];
 const FEATURES = [
   { id: "live", label: "Matches", icon: Radio, title: <><em>Three</em> leagues.<br />One scoreboard.</>,
     blurb: "Follow the IPL, Big Bash League and SA20 with live scores, ball-by-ball commentary and full scorecards.", action: "Match centre" },
-  { ...GAMES.find((game) => game.id === "blind"), label: "Blind Ranking", title: <><em>Six</em> players.<br />Trust your gut.</>, action: "Play Blind Ranking" },
+  { ...GAMES.find((game) => game.id === "blind"), label: "Stat Ranking", title: <><em>Six</em> players.<br />Put them in order.</>, action: "Play Stat Ranking" },
   { ...GAMES.find((game) => game.id === "dream"), label: "Dream XI", title: <>Your <em>eleven.</em><br />A whole season.</>, action: "Draft your XI" },
 ];
 

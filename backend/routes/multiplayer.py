@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.bingo_room import BingoRoom
 from src.game_room import MatchError, ROOM_SECONDS
 from src.hand_multiplayer import Room
 from src.ipl_auction import AuctionRoom
@@ -19,7 +20,7 @@ from src.ipl_auction import AuctionRoom
 
 @dataclass
 class Channel:
-    room: Room | AuctionRoom
+    room: Room | AuctionRoom | BingoRoom
     sockets: dict = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -86,6 +87,10 @@ class JoinRoom(BaseModel):
     name: str = Field(min_length=1, max_length=24)
 
 
+class CreateBingo(JoinRoom):
+    pass
+
+
 class JoinAuction(JoinRoom):
     team: str = Field(min_length=1, max_length=4)
 
@@ -109,7 +114,7 @@ def allow_attempt(address):
 def find_channel(code, game):
     normalized = code.strip().upper()
     channel = channels.get(normalized)
-    expected = {"hand": Room, "auction": AuctionRoom}.get(game)
+    expected = {"hand": Room, "auction": AuctionRoom, "bingo": BingoRoom}.get(game)
     if not re.fullmatch(r"[A-Z2-9]{6}", normalized) or not channel or not expected or not isinstance(channel.room, expected):
         raise HTTPException(404, "Room not found or expired. Check the code.")
     return channel
@@ -130,7 +135,12 @@ async def create_auction(payload: CreateAuction, request: Request):
     return open_room(payload, request)
 
 
-def open_room(payload: CreateRoom | CreateAuction, request: Request):
+@router.post("/bingo/rooms", status_code=201)
+async def create_bingo(payload: CreateBingo, request: Request):
+    return open_room(payload, request)
+
+
+def open_room(payload: CreateRoom | CreateAuction | CreateBingo, request: Request):
     check_rate(request)
     if len(channels) >= 200:
         raise HTTPException(503, "All rooms are busy. Please try again shortly.")
@@ -144,6 +154,9 @@ def open_room(payload: CreateRoom | CreateAuction, request: Request):
             if payload.year is not None:
                 room.select_year(payload.year)
             seat = payload.team
+        elif isinstance(payload, CreateBingo):
+            room = BingoRoom(code, payload.name)
+            seat = room.host
         else:
             room = Room(code, payload.name, payload.overs, payload.wicketLimit,
                         you=payload.you, computer=payload.computer, venue=payload.venue)
@@ -156,22 +169,27 @@ def open_room(payload: CreateRoom | CreateAuction, request: Request):
 
 @router.post("/hand/rooms/{code}/join")
 async def join_room(code: str, payload: JoinRoom, request: Request):
-    return await join_channel(code, payload, request)
+    return await join_channel(code, payload, request, "hand")
 
 
 @router.post("/auction/rooms/{code}/join")
 async def join_auction(code: str, payload: JoinAuction, request: Request):
-    return await join_channel(code, payload, request)
+    return await join_channel(code, payload, request, "auction")
 
 
-async def join_channel(code: str, payload: JoinRoom, request: Request):
+@router.post("/bingo/rooms/{code}/join")
+async def join_bingo(code: str, payload: JoinRoom, request: Request):
+    return await join_channel(code, payload, request, "bingo")
+
+
+async def join_channel(code: str, payload: JoinRoom, request: Request, game: str):
     check_rate(request)
-    channel = find_channel(code, "auction" if isinstance(payload, JoinAuction) else "hand")
+    channel = find_channel(code, game)
     async with channel.lock:
         try:
             if isinstance(channel.room, AuctionRoom) and isinstance(payload, JoinAuction):
                 player = channel.room.join(payload.name, payload.team)
-            elif isinstance(channel.room, Room):
+            elif isinstance(channel.room, (Room, BingoRoom)):
                 player = channel.room.join(payload.name)
             else:
                 raise MatchError("Choose an auction franchise.")

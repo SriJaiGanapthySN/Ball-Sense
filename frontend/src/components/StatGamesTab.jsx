@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, RotateCcw, Trophy, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, Link2, Play, RotateCcw, Trophy, Users, X } from "lucide-react";
+import useGameRoom from "../hooks/useGameRoom.js";
 import { int, ROLE_LABEL } from "../lib/dreamFormat.js";
 import { findPlayers } from "../lib/guessPlayer.js";
-import { bingoLines, dealBingo, dealHunt, playBingo, players, statDeck, STATS, through } from "../lib/statGames.js";
+import { inviteCode, readRoomSession, roomInviteUrl } from "../lib/handMultiplayer.js";
+import { bingoLines, bingoTile, dealBingo, dealHunt, playBingo, playerById, players, statDeck, STATS, through } from "../lib/statGames.js";
 import { Avatar } from "./DreamPrimitives.jsx";
-import BlindRanking from "./BlindRanking.jsx";
+import StatRanking from "./StatRanking.jsx";
 import { ScoreBurst, StatBar, StatNumber } from "./StatMotion.jsx";
 import "./StatGames.css";
 
@@ -253,8 +255,158 @@ function StatHunt({ initial: questions }) {
   );
 }
 
+const BINGO_ROOM_KEY = "ballsense-bingo-room-v1";
+
+function Rivals({ room }) {
+  return (
+    <ul className="sg-rivals" aria-label="Rivals">
+      {Object.entries(room.players).filter(([seat]) => seat !== room.seat).map(([seat, rival]) => (
+        <li key={seat} data-done={Boolean(rival.done)}>
+          <span className="sg-mini" aria-hidden="true">{(rival.board || []).map((on, i) => <i key={i} data-on={on} />)}</span>
+          <span>
+            <strong>{rival.name}</strong>
+            <small>{rival.filled ?? 0} / 16 / {rival.lives ?? 0} {rival.lives === 1 ? "life" : "lives"}{!rival.connected && " / offline"}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function BingoOnline() {
+  const { room, session, connection, error, busy, send, leave, create, join, reconnect } = useGameRoom("bingo");
+  const [name, setName] = useState("");
+  const [code, setCode] = useState(() => inviteCode(window.location.search));
+  const [copied, setCopied] = useState(false);
+  const [pending, setPending] = useState(null);
+  useEffect(() => setPending(null), [error]);
+
+  if (!session) {
+    return (
+      <>
+        <Heading title="Bingo race" progress="2-4 players">
+          Everyone gets the same card and the same players, in the same order. Each one fits at least one of your open tiles. First to complete a line wins.
+        </Heading>
+        <div className="sg-room-entry">
+          <label>Your name
+            <input value={name} maxLength={24} autoComplete="nickname" onChange={(event) => setName(event.target.value)} />
+          </label>
+          <button className="btn" disabled={busy || !name.trim()} onClick={() => create({ name })}><Users size={16} />Create room</button>
+          <label>Room code
+            <input value={code} maxLength={6} placeholder="ABC234" autoCapitalize="characters"
+              onChange={(event) => setCode(event.target.value.toUpperCase())}
+              onKeyDown={(event) => { if (event.key === "Enter" && name.trim() && code.length === 6) join(code, { name }); }} />
+          </label>
+          <button className="btn btn-secondary" disabled={busy || !name.trim() || code.length !== 6} onClick={() => join(code, { name })}>Join room</button>
+        </div>
+        {error && <p className="sg-miss" role="alert">{error}</p>}
+      </>
+    );
+  }
+
+  if (!room) {
+    return (
+      <div className="sg-room-entry" role="status">
+        <p>{error || (connection === "reconnecting" ? "Reconnecting to the room..." : "Connecting to the room...")}</p>
+        {connection === "offline" && <button className="btn" onClick={reconnect}>Reconnect</button>}
+        <button className="text-button" onClick={leave}>Leave room</button>
+      </div>
+    );
+  }
+
+  const names = (seats) => seats.map((seat) => room.players[seat]?.name).filter(Boolean).join(" & ");
+
+  if (room.phase !== "race") {
+    const finished = room.phase === "finished";
+    const won = room.winners.includes(room.seat);
+    const ready = Object.keys(room.players).length >= 2 && Object.values(room.players).every((player) => player.connected);
+    const title = !finished ? "Waiting room" : won ? (room.winners.length > 1 ? "Shared win!" : "You win!")
+      : room.winners.length ? `${names(room.winners)} ${room.winners.length > 1 ? "win" : "wins"}` : "Race over";
+    return (
+      <>
+        <Heading title={title} progress={`Room ${room.code}`}>
+          {finished ? "A line wins outright. If nobody makes one, the fullest card wins." : "Share the code or link. The host starts when 2-4 players are connected."}
+        </Heading>
+        <div className="sg-room" data-won={won}>
+          {won && <ScoreBurst />}
+          <ul className="sg-room-players">
+            {Object.entries(room.players).map(([seat, player]) => (
+              <li key={seat} data-connected={player.connected} data-winner={room.winners.includes(seat)}>
+                <i aria-hidden="true" />
+                <strong>{player.name}</strong>
+                {seat === room.host && <small>Host</small>}
+                {seat === room.seat && <small>You</small>}
+                {finished && player.filled !== undefined && <b>{player.lines ? `${player.lines} ${player.lines === 1 ? "line" : "lines"}` : `${player.filled} / 16`}</b>}
+              </li>
+            ))}
+          </ul>
+          <div className="sg-room-actions">
+            <button className="btn btn-secondary" onClick={() => navigator.clipboard?.writeText(roomInviteUrl(window.location, room.code))?.then(() => setCopied(true), () => {})}>
+              <Link2 size={16} />{copied ? "Link copied" : "Copy invite link"}
+            </button>
+            {room.seat === room.host
+              ? <button className="btn" disabled={!ready} onClick={() => send("START")}><Play size={16} />{finished ? "Rematch" : "Start race"}</button>
+              : <span>Waiting for the host to start.</span>}
+            <button className="text-button" onClick={leave}>Leave room</button>
+          </div>
+        </div>
+        {error && <p className="sg-miss" role="alert">{error}</p>}
+      </>
+    );
+  }
+
+  const { card } = room;
+  const tiles = room.tiles.map(bingoTile);
+  const current = card.current && playerById(card.current);
+  const last = card.last && { clue: tiles[card.last.tile], player: playerById(card.last.pid) };
+  return (
+    <>
+      <Heading title={current ? "Race to a line" : "Card finished"} progress={`${card.tiles.filter(Boolean).length} / 16 filled`}>
+        Same card and players for everyone. First line wins. Three misses and you are out. Rivals only see how full your card is.
+      </Heading>
+      <div className="sg-board sg-bingo">
+        <div className="sg-side">
+          {current ? <Player player={current} label="Find my tile" /> : <p className="sg-note">Waiting for the others to finish.</p>}
+          <div className="sg-counter" role="status">
+            <strong className="sg-lives">
+              {[1, 2, 3].map((n) => <Heart key={n} size={16} fill="currentColor" data-lost={n > card.lives} aria-hidden="true" />)}
+              {card.lives} {card.lives === 1 ? "life" : "lives"}
+            </strong>
+            <strong>{card.lines.length} {card.lines.length === 1 ? "line" : "lines"}</strong>
+          </div>
+          <p className="sg-note" role="status" key={card.last?.pid}>
+            {!last ? "Tap the tile this player fits." : card.last.hit ? `${last.player.name} claimed ${last.clue.label}.` : `Miss! ${last.player.name} does not fit ${last.clue.label}.`}
+          </p>
+          <Rivals room={room} />
+          <button className="text-button" onClick={leave}>Leave race</button>
+        </div>
+        <div className="sg-grid" role="group" aria-label="Bingo card">
+          {tiles.map((tile, i) => {
+            const owner = card.tiles[i] && playerById(card.tiles[i]);
+            return (
+              <button type="button" key={tile.label} title={tile.name || tile.label} disabled={!current || Boolean(owner) || pending === card.current}
+                className={card.lines.some((line) => line.includes(i)) ? "sg-line" : ""}
+                onClick={() => { if (send("PLACE", { tile: i, pid: card.current })) setPending(card.current); }}>
+                {owner ? <Check size={15} /> : <small>{tile.name ? "Club" : "Stat"}</small>}
+                <strong>{tile.label}</strong>
+                {owner && <span>{owner.name}</span>}
+                {card.last?.tile === i && !card.last.hit && <X className="sg-wrong" key={card.last.pid} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {error && <p className="sg-miss" role="alert">{error}</p>}
+    </>
+  );
+}
+
+function hasBingoRoom() {
+  try { return Boolean(inviteCode(window.location.search) || readRoomSession(window.sessionStorage, BINGO_ROOM_KEY)); } catch { return false; }
+}
+
 const GAMES = {
-  blind: [(stat) => statDeck(Math.random, stat), BlindRanking], higherlower: [statDeck, HigherLower],
+  blind: [(stat) => statDeck(Math.random, stat), StatRanking], higherlower: [statDeck, HigherLower],
   bingo: [dealBingo, CricketBingo], stathunt: [dealHunt, StatHunt],
 };
 
@@ -265,14 +417,22 @@ export default function StatGamesTab({ mode, active }) {
     catch (error) { return { round, error: error.message }; }
   }
   const [state, setState] = useState(() => start(0));
+  const [online, setOnline] = useState(() => mode === "bingo" && hasBingoRoom());
   const restart = (stat) => setState(start(state.round + 1, stat));
   if (state.error) return <div className="error-banner" role="alert">{state.error}<button className="text-button" onClick={() => restart()}>Try again</button></div>;
   return (
     <section className={`sg sg-${mode}`}>
-      <Game key={state.round} initial={state.initial} active={active} onNewRound={restart} />
+      {mode === "bingo" && (
+        <div className="segmented-control sg-modes" role="group" aria-label="Bingo mode">
+          {[["Solo", false], ["Online race", true]].map(([label, value]) => (
+            <button key={label} aria-pressed={online === value} className={online === value ? "selected" : ""} onClick={() => setOnline(value)}>{label}</button>
+          ))}
+        </div>
+      )}
+      {online ? <BingoOnline /> : <Game key={state.round} initial={state.initial} active={active} onNewRound={restart} />}
       <footer className="sg-footer">
         <span>IPL records through {through} / Cricsheet (ODC-BY)</span>
-        {mode !== "blind" && <button className="btn btn-secondary" onClick={() => restart()}><RotateCcw size={15} />New round</button>}
+        {mode !== "blind" && !online && <button className="btn btn-secondary" onClick={() => restart()}><RotateCcw size={15} />New round</button>}
       </footer>
     </section>
   );

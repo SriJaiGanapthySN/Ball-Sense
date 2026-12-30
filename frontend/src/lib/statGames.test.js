@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import seedrandom from "seedrandom";
 import { loadFixture } from "./dreamFixtures.js";
 import { findPlayers } from "./guessPlayer.js";
-import { bingoLines, dealBingo, dealHunt, lockRank, playBingo, players, RANK_COUNT, rankingResult, statDeck, STATS } from "./statGames.js";
+import { bingoLines, dealBingo, dealHunt, placeRank, playBingo, players, RANK_COUNT, rankingResult, statDeck, STATS } from "./statGames.js";
 
 test("every comparison and blind ranking has enough distinct, unambiguous scores", () => {
   for (const [i, key] of Object.keys(STATS).entries()) {
@@ -23,20 +23,20 @@ test("batting stats skip specialist bowlers and wickets skip pure batters", () =
   assert.ok(bowling.every((p) => p.role === "BOWL" || p.role === "AR"));
 });
 
-test("six locked ranks complete the board and a repeated slot cannot consume the next player", () => {
+test("placing a ranked player swaps ranks, and a bumped player returns to the pool", () => {
   const { stat, deck } = statDeck(seedrandom("ranking"), "wickets");
-  assert.equal(stat, "wickets");
-  const placements = [5, 1, 4, 2, 3, 0];
-  let places = Array(RANK_COUNT).fill(null);
-  for (const [turn, slot] of placements.entries()) {
-    places = lockRank(places, deck, slot);
-    assert.equal(places[slot], deck[turn]);
-    assert.equal(lockRank(places, deck, slot), places);
-  }
-  assert.equal(new Set(places).size, 6);
-  assert.throws(() => lockRank(places, deck, 6), RangeError);
-  const { rows } = rankingResult(places, stat);
-  assert.equal(rows[0].player.wickets, Math.max(...places.map((p) => p.wickets)));
+  const [a, b, c] = deck;
+  let places = placeRank(Array(RANK_COUNT).fill(null), a, 0);
+  places = placeRank(places, b, 1);
+  places = placeRank(places, a, 1);
+  assert.deepEqual(places.slice(0, 2), [b, a]);
+  places = placeRank(places, c, 0);
+  assert.deepEqual(places.slice(0, 2), [c, a]);
+  assert.ok(!places.includes(b));
+  assert.throws(() => placeRank(places, b, RANK_COUNT), RangeError);
+  const full = deck.slice(0, RANK_COUNT);
+  const { rows } = rankingResult(full, stat);
+  assert.equal(rows[0].player.wickets, Math.max(...full.map((p) => p.wickets)));
   const perfect = rankingResult(rows.map((row) => row.player), stat);
   assert.equal(perfect.score, 60);
   assert.equal(perfect.maxScore, perfect.score);

@@ -42,7 +42,7 @@ export function roomInviteUrl(location, code) {
 export function mergeRoomState(previous, incoming) {
   if (incoming?.type !== "STATE") return previous;
   if (previous && incoming.version < previous.version) return previous;
-  if (incoming.game === "auction") return incoming;
+  if (incoming.game) return incoming;
   if (previous?.matchId === incoming.matchId && previous.turn === incoming.turn) {
     return { ...incoming, context: { ...incoming.context, lastBall: incoming.context.lastBall ? previous.context.lastBall : null, history: previous.context.history } };
   }
@@ -56,6 +56,7 @@ export function roomAction(state, type, values = {}) {
 
 export function roomProtocolError(message, game = "hand") {
   if (message?.type !== "STATE") return "";
+  if (game === "bingo") return message.game === "bingo" ? "" : "This is not a bingo room.";
   if (game === "auction" && message.game !== "auction") return "This is not an IPL auction room.";
   const outdated = game === "auction" ? !message.rtm || (message.phase === "bidding" && !message.lot?.stage)
     : !message.toss || !message.context?.lineups;

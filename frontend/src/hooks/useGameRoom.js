@@ -3,7 +3,7 @@ import { apiUrl } from "../api.js";
 import { mergeRoomState, readRoomResponse, readRoomSession, ROOM_SESSION_KEY, roomAction, roomProtocolError, roomSocketUrl } from "../lib/handMultiplayer.js";
 
 export default function useGameRoom(game) {
-  const storageKey = game === "auction" ? "ballsense-auction-room-v1" : ROOM_SESSION_KEY;
+  const storageKey = game === "hand" ? ROOM_SESSION_KEY : `ballsense-${game}-room-v1`;
   const rooms = `/${game}/rooms`;
   const [session, setSession] = useState(() => {
     try { return readRoomSession(window.sessionStorage, storageKey); } catch { return null; }

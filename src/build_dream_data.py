@@ -38,6 +38,11 @@ RAW_DIR = ROOT / "dataset" / "cricsheet"
 OUT_DIR = ROOT / "frontend" / "src" / "lib" / "dream"
 CSV_PATH = ROOT / "dataset" / "ball_by_ball_data.csv"
 BIOS_PATH = ROOT / "data" / "player_bios.json"
+# The IPL quick games read this on the site and in multiplayer Bingo rooms, so it lives with the API data.
+STATS_PATH = ROOT / "data" / "ipl_stats.json"
+# Bingo milestone tiles: (stat, minimum).
+MILESTONES = [["runs", 1000], ["runs", 3000], ["sixes", 50], ["sixes", 100], ["wickets", 50], ["wickets", 100],
+              ["fours", 150], ["matches", 75], ["catches", 40], ["fifties", 10], ["highest", 100]]
 DOWNLOAD_URL = "https://cricsheet.org/downloads/{}.zip"
 IMG_PREFIX = "https://img1.hscicdn.com/image/upload/f_auto,t_ds_square_w_320,q_50/lsci/db/PICTURES/CMS/"
 VERSION = 1
@@ -872,7 +877,7 @@ def ipl_game_stats(parsed: Parsed, data: dict) -> dict:
             "first": min(seasons), "last": max(seasons), **totals[pid],
         })
     clubs = [{"id": key, "label": team["c"], "name": team["n"]} for key, team in data["teams"].items()]
-    return {"through": data["source"]["to"], "clubs": clubs, "players": players}
+    return {"through": data["source"]["to"], "clubs": clubs, "milestones": MILESTONES, "players": players}
 
 
 def write(cid: str, data: dict) -> Path:
@@ -880,6 +885,10 @@ def write(cid: str, data: dict) -> Path:
     target = OUT_DIR / f"{cid}.json"
     target.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     return target
+
+
+def write_stats(stats: dict) -> None:
+    STATS_PATH.write_text(json.dumps(stats, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 
 def add_player_profiles(players: dict) -> None:
@@ -935,12 +944,11 @@ def rename_existing(cid: str) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
     add_common_names(data["players"])
     write(cid, data)
-    stats_path = OUT_DIR / "iplStats.json"
-    if cid == "ipl" and stats_path.exists():
-        stats = json.loads(stats_path.read_text(encoding="utf-8"))
+    if cid == "ipl" and STATS_PATH.exists():
+        stats = json.loads(STATS_PATH.read_text(encoding="utf-8"))
         for player in stats["players"]:
             player["name"] = re.sub(r" \(\d+\)$", "", data["players"][player["id"]]["n"])
-        write("iplStats", stats)
+        write_stats(stats)
 
 
 def main(argv=None) -> int:
@@ -981,7 +989,7 @@ def main(argv=None) -> int:
         data = build(cid, meta, parsed)
         add_common_names(data["players"])
         if parsed is not None:
-            write("iplStats", ipl_game_stats(parsed, data))
+            write_stats(ipl_game_stats(parsed, data))
         if args.download and cid in ("bbl", "sa20"):
             add_player_profiles(data["players"])
         target = write(cid, data)

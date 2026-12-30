@@ -1,32 +1,28 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, EyeOff, Lock, Plus, RotateCcw, Shuffle, Trophy, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, Eye, RotateCcw, Shuffle, Trophy, X } from "lucide-react";
 import { ROLE_LABEL } from "../lib/dreamFormat.js";
-import { clubs, lockRank, RANK_COUNT, rankingResult, STATS } from "../lib/statGames.js";
+import { clubs, placeRank, RANK_COUNT, rankingResult, STATS } from "../lib/statGames.js";
 import { Avatar, TeamChip } from "./DreamPrimitives.jsx";
 import { ScoreBurst, StatBar, StatNumber } from "./StatMotion.jsx";
-import "./BlindRanking.css";
+import "./StatRanking.css";
 
 const IPL = { id: "ipl" };
 
-function PlayerCard({ player, number }) {
+function PlayerChip({ player, rank, selected, onSelect }) {
   return (
-    <article className="br-card" aria-live="polite" aria-atomic="true">
-      <span className="br-card-label" key={number}>Player {number} / {RANK_COUNT}</span>
-      <div className="br-portrait" key={player.id}>
-        <Avatar player={player} size={134} eager />
-      </div>
-      <div className="br-identity">
-        <h3 title={player.full}>{player.name}</h3>
-        <span>{player.country} / {ROLE_LABEL[player.role]}</span>
-        <small>IPL {player.first}{player.last !== player.first && ` - ${player.last}`}</small>
-      </div>
-      <div className="br-clubs" aria-label="IPL franchises">
+    <button type="button" className="br-chip" aria-pressed={selected} data-placed={rank >= 0} onClick={onSelect}
+      aria-label={`${player.name}${rank >= 0 ? `, ranked ${rank + 1}` : ""}`}>
+      <Avatar player={player} size={58} eager />
+      <span className="br-chip-name" title={player.full}>{player.name}</span>
+      <small>{player.country} / {ROLE_LABEL[player.role]}</small>
+      <small>IPL {player.first}{player.last !== player.first && ` - ${player.last}`}</small>
+      <span className="br-clubs" aria-hidden="true">
         {clubs.filter((club) => club.fits(player)).map((club) => (
-          <TeamChip key={club.id} model={IPL} teamKey={club.id} code={club.label} name={club.name} size={21} />
+          <TeamChip key={club.id} model={IPL} teamKey={club.id} code={club.label} name={club.name} size={17} />
         ))}
-      </div>
-      <span className="br-hidden"><EyeOff size={14} /> Stat hidden <b aria-hidden="true">?</b></span>
-    </article>
+      </span>
+      {rank >= 0 && <b className="br-chip-rank" aria-hidden="true">#{rank + 1}</b>}
+    </button>
   );
 }
 
@@ -115,26 +111,28 @@ function RoundResults({ places, stat, onReplay, onChoose }) {
   );
 }
 
-export default function BlindRanking({ initial: { stat, deck }, active, onNewRound }) {
+export default function StatRanking({ initial: { stat, deck }, active, onNewRound }) {
+  const round = deck.slice(0, RANK_COUNT);
   const [places, setPlaces] = useState(() => Array(RANK_COUNT).fill(null));
+  const [selected, setSelected] = useState(() => round[0]);
+  const [revealed, setRevealed] = useState(false);
   const picker = useRef(null);
-  const board = useRef(null);
   const count = places.filter(Boolean).length;
-  const finished = count === RANK_COUNT;
-  const last = deck[count - 1];
-  const place = useCallback((slot) => setPlaces((current) => lockRank(current, deck, slot)), [deck]);
 
-  useLayoutEffect(() => {
-    if (!last || finished || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const ball = board.current.querySelector(".br-ball");
-    const card = board.current.querySelector(".br-card").getBoundingClientRect();
-    const rank = board.current.querySelector(".br-latest strong").getBoundingClientRect();
-    ball.style.setProperty("--dx", `${card.left + card.width / 2 - rank.left - rank.width / 2}px`);
-    ball.style.setProperty("--dy", `${card.bottom - 30 - rank.top - rank.height / 2}px`);
-  }, [last, finished]);
+  function place(slot) {
+    const occupant = places[slot];
+    if (!selected) {
+      if (occupant) setSelected(occupant);
+      return;
+    }
+    const next = placeRank(places, selected, slot);
+    setPlaces(next);
+    // A bumped player is picked up next; otherwise the next unranked player is, so six taps fill the board.
+    setSelected(occupant && !next.includes(occupant) ? occupant : round.find((player) => !next.includes(player)) || null);
+  }
 
   useEffect(() => {
-    if (!active || finished) return;
+    if (!active || revealed) return;
     function onKey(event) {
       if (event.repeat || event.defaultPrevented || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
       const rank = Number(event.key);
@@ -145,7 +143,7 @@ export default function BlindRanking({ initial: { stat, deck }, active, onNewRou
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, finished, place]);
+  });
 
   function start(category) {
     picker.current.close();
@@ -155,43 +153,45 @@ export default function BlindRanking({ initial: { stat, deck }, active, onNewRou
 
   return (
     <>
-      {finished ? (
+      {revealed ? (
         <RoundResults places={places} stat={stat} onReplay={() => start()} onChoose={() => picker.current.showModal()} />
       ) : (
         <>
           <header className="br-header">
             <h2>Rank by IPL <em>{STATS[stat].toLowerCase()}</em></h2>
-            <p>Highest at #1. Each pick locks. Stats are revealed after all {RANK_COUNT} picks.</p>
+            <p>Tap a player, then a rank. Highest at #1. Move anyone you like until you reveal.</p>
             <button className="br-new" onClick={() => picker.current.showModal()} aria-haspopup="dialog" title="Choose a stat or get a surprise">
               <Shuffle size={16} />New round
             </button>
           </header>
-          <div className="br-board" ref={board}>
-            <PlayerCard player={deck[count]} number={count + 1} />
+          <div className="br-board">
+            <div className="br-pool" role="group" aria-label="Players to rank">
+              {round.map((player) => (
+                <PlayerChip key={player.id} player={player} rank={places.indexOf(player)} selected={selected === player}
+                  onSelect={() => setSelected(selected === player ? null : player)} />
+              ))}
+            </div>
             <div className="br-choices">
-              <div className="br-track">
-                <strong>{count} / {RANK_COUNT} locked</strong>
-                <div role="progressbar" aria-label="Ranks locked" aria-valuemin={0} aria-valuemax={RANK_COUNT} aria-valuenow={count}>
-                  {places.map((_, i) => <i key={i} data-filled={i < count} />)}
-                </div>
-              </div>
-              <div className="sg-ranks" role="group" aria-label="Choose a rank">
+              <div className="sg-ranks" role="group" aria-label="Ranks">
                 {places.map((picked, i) => (
-                  <button key={i} type="button" disabled={!!picked} className={picked && picked === last ? "br-latest" : ""}
+                  <button key={i} type="button" data-filled={Boolean(picked)} className={picked && picked === selected ? "br-selected" : ""}
                     aria-label={`Rank ${i + 1}: ${picked ? picked.name : "open"}`} aria-keyshortcuts={String(i + 1)} onClick={() => place(i)}>
-                    <strong>{i + 1}{picked && picked === last && <i className="br-ball" aria-hidden="true" />}</strong>
-                    {picked ? (
-                      <><Avatar player={picked} size={30} /><span>{picked.name}</span><Lock size={14} /></>
-                    ) : (
-                      <><span>{i === 0 ? "Highest" : i === RANK_COUNT - 1 ? "Lowest" : "Place here"}</span><Plus size={17} /></>
-                    )}
+                    <strong>{i + 1}</strong>
+                    {picked
+                      ? <><Avatar player={picked} size={30} /><span>{picked.name}</span></>
+                      : <span>{i === 0 ? "Highest" : i === RANK_COUNT - 1 ? "Lowest" : "Open"}</span>}
                   </button>
                 ))}
               </div>
               <div className="br-feedback" role="status">
-                {last ? <span key={last.id}><Check size={15} />{last.name} locked at #{places.indexOf(last) + 1}</span> : "Pick an open rank to begin."}
+                <span key={selected?.id}>
+                  {selected ? <>Place <b>{selected.name}</b></> : count === RANK_COUNT ? <><Check size={15} />All six ranked</> : "Tap a player to move"}
+                </span>
                 <small>Press <kbd>1</kbd> - <kbd>{RANK_COUNT}</kbd> to rank</small>
               </div>
+              <button className="btn br-reveal" disabled={count < RANK_COUNT} onClick={() => setRevealed(true)}>
+                <Eye size={16} />Reveal the order
+              </button>
             </div>
           </div>
         </>
@@ -203,7 +203,7 @@ export default function BlindRanking({ initial: { stat, deck }, active, onNewRou
           <button className="square-button" aria-label="Close stat picker" onClick={() => picker.current.close()}><X size={16} /></button>
           <span className="kicker">New round</span>
           <h2 id="br-pick-title">What will you rank?</h2>
-          {count > 0 && !finished && <p>Starting a new round clears your {count} locked {count === 1 ? "pick" : "picks"}.</p>}
+          {count > 0 && !revealed && <p>Starting a new round clears your {count} ranked {count === 1 ? "player" : "players"}.</p>}
           <button className="btn" onClick={() => start()}><Shuffle size={16} />Surprise me</button>
           <div className="br-stats">
             {Object.entries(STATS).map(([key, label]) => (
