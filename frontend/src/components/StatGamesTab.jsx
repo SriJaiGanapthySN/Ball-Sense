@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, RotateCcw, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, RotateCcw, Trophy, X } from "lucide-react";
 import { int, ROLE_LABEL } from "../lib/dreamFormat.js";
 import { findPlayers } from "../lib/guessPlayer.js";
 import { bingoLines, dealBingo, dealHunt, playBingo, players, statDeck, STATS, through } from "../lib/statGames.js";
@@ -38,7 +38,48 @@ function Player({ player, label, value, maximum, reveal, correct }) {
   );
 }
 
-function HigherLower({ initial: { stat, deck }, active }) {
+const TIERS = [[50, "Hall of Fame"], [20, "Centurion"], [10, "Half-century form"], [6, "Set at the crease"],
+  [3, "Finding the gaps"], [1, "Off the mark"], [0, "Golden duck"]];
+const BEST_KEY = "ballsense-higher-lower-best";
+const TRAIL = 10;
+
+function StreakOver({ streak, perfect, run, label, onReplay }) {
+  const [best] = useState(() => {
+    try { return Number(window.localStorage.getItem(BEST_KEY)) || 0; } catch { return 0; }
+  });
+  const record = streak > best;
+  useEffect(() => {
+    if (!record) return;
+    try { window.localStorage.setItem(BEST_KEY, String(streak)); } catch { /* storage unavailable */ }
+  }, [record, streak]);
+  const tier = TIERS.find(([minimum]) => streak >= minimum)[1];
+  return (
+    <section className="sg-over" data-perfect={perfect} data-record={record} aria-labelledby="sg-over-title">
+      <span className="sg-stamp" aria-hidden="true">{perfect ? "Not out" : "Out!"}</span>
+      <div className="sg-over-score">
+        <span className="kicker">{perfect ? "Deck cleared" : "Final streak"}</span>
+        <strong><StatNumber value={streak} duration={1100} delay={900} /></strong>
+        <h3 id="sg-over-title">{tier}</h3>
+        <p>{record ? <><Trophy size={15} />New personal best{best ? `, beating ${best}` : ""}</> : `Personal best: ${best}`}</p>
+        {record && <ScoreBurst />}
+      </div>
+      <div className="sg-run">
+        <span className="kicker">Your run / IPL {label}</span>
+        <ol className="sg-trail">
+          {run.length > TRAIL && <li className="sg-trail-more">+{run.length - TRAIL}</li>}
+          {run.slice(-TRAIL).map(({ player, hit }, i) => (
+            <li key={player.id} data-hit={hit} style={{ "--step": i }} title={player.name}>
+              <Avatar player={player} size={42} />{hit ? <Check /> : <X />}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <button className="btn" onClick={onReplay}><RotateCcw size={16} />Play again</button>
+    </section>
+  );
+}
+
+function HigherLower({ initial: { stat, deck }, active, onNewRound }) {
   const [index, setIndex] = useState(0);
   const [call, setCall] = useState(null);
   const left = deck[index], right = deck[index + 1];
@@ -78,6 +119,10 @@ function HigherLower({ initial: { stat, deck }, active }) {
           <button className="btn" onClick={() => setCall(true)}><ArrowUp size={17} />Higher</button>
           <button className="btn btn-secondary" onClick={() => setCall(false)}><ArrowDown size={17} />Lower</button>
         </div>
+      )}
+      {finished && (
+        <StreakOver streak={index + Number(correct)} perfect={correct} label={STATS[stat].toLowerCase()} onReplay={() => onNewRound()}
+          run={deck.slice(1, index + 2).map((player, i) => ({ player, hit: i < index || correct }))} />
       )}
     </>
   );
