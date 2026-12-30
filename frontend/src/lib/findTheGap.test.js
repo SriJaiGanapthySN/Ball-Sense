@@ -1,20 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import seedrandom from "seedrandom";
-import { BALLS, dealOver, pace, playShot, realOutcome, setField } from "./findTheGap.js";
+import { BALLS, chaseState, dealChase, dealOver, pace, playShot, PURE, readShot, realOutcome, recordOver, setField, shareText, suits } from "./findTheGap.js";
 
 const angleOf = (f) => Math.atan2(f.x, -f.y) * 180 / Math.PI;
+const clear = (field, margin) => Array.from({ length: 360 }, (_, a) => a - 180)
+  .filter((a) => field.every((f) => f.key === "keeper" || Math.abs(((angleOf(f) - a + 540) % 360) - 180) > margin));
 
-test("an over is six real balls with legal fields that mirror for left-handers", () => {
+test("practice overs and chases are six real balls with legal fields that mirror for left-handers", () => {
   for (const seed of ["one", "two", "three"]) {
-    for (const ball of dealOver(seedrandom(seed))) {
+    for (const ball of dealOver(seedrandom(seed)).balls) {
       assert.equal(ball.field.length, 11);
-      const deep = ball.field.filter((f) => f.deep).length;
-      assert.ok(deep <= (ball.over <= 6 ? 2 : 5), `${deep} deep fielders in over ${ball.over}`);
-      assert.ok(ball.batter.name && ball.bowler.name && realOutcome(ball));
+      assert.ok(ball.field.filter((f) => f.deep).length <= (ball.over <= 6 ? 2 : 5));
+      assert.ok(ball.batter.name && ball.bowler.name && ball.length && realOutcome(ball));
     }
   }
-  assert.equal(dealOver(seedrandom("x")).length, BALLS);
+  const { chase, balls } = dealChase(seedrandom("chase"));
+  assert.equal(balls.length, BALLS);
+  assert.ok(chase.need >= 4 && chase.wickets >= 2 && chase.result);
+  assert.ok(balls.every((ball) => ball.over === 20 && ball.field.filter((f) => f.deep).length <= 5));
   const ball = { over: 10, kind: "pace", batter: { hand: "R" } };
   const right = setField(ball, seedrandom("m"));
   const left = setField({ ...ball, batter: { hand: "L" } }, seedrandom("m"));
@@ -24,19 +28,38 @@ test("an over is six real balls with legal fields that mirror for left-handers",
   assert.equal(pace("Left arm Fast medium"), "medium");
 });
 
-test("timing and aim decide the shot: pure finds six unless a deep fielder is right there", () => {
-  const ball = { kind: "pace", window: 0.08, out: "", over: 10, batter: { hand: "R" } };
+test("shot type, timing, length and the field decide each ball, and the batter can read the danger first", () => {
+  const ball = { kind: "pace", out: "", over: 10, side: 1, length: "full", batter: { hand: "R" } };
   ball.field = setField(ball, seedrandom("field"));
+  const gap = clear(ball.field, 20)[0];
   const deep = ball.field.find((f) => f.deep);
   const ring = ball.field.find((f) => !f.deep && f.key !== "keeper");
-  const gaps = Array.from({ length: 360 }, (_, a) => a - 180)
-    .filter((a) => ball.field.every((f) => Math.abs(((angleOf(f) - a + 540) % 360) - 180) > 20));
-  assert.ok(gaps.length, "the field leaves a gap");
-  assert.equal(playShot(ball, gaps[0], 0.72).runs, 6);
-  assert.equal(playShot(ball, angleOf(deep), 0.72).out, "caught");
-  assert.equal(playShot(ball, gaps[0], 0.72 + 0.05).runs, 4);
-  assert.ok(playShot(ball, angleOf(ring), 0.72 + 0.05).runs <= 1);
-  assert.equal(playShot(ball, gaps[0], null).runs, 0);
-  assert.equal(playShot({ ...ball, out: "bowled" }, gaps[0], null).out, "bowled");
-  assert.equal(playShot(ball, gaps[0], 0.99, () => 0).out, "caught");
+  assert.ok(gap !== undefined, "the field leaves a gap");
+  assert.equal(playShot(ball, gap, PURE, "lofted").runs, 6);
+  assert.equal(playShot(ball, angleOf(deep), PURE, "lofted").out, "caught");
+  assert.equal(readShot(ball, angleOf(deep), "lofted").tone, "bad");
+  assert.equal(playShot(ball, gap, PURE + 0.04, "ground").runs, 4);
+  assert.ok(playShot(ball, angleOf(ring), PURE + 0.04, "ground").runs <= 1);
+  assert.equal(readShot(ball, angleOf(ring), "ground").tone, "bad");
+  assert.ok(playShot(ball, gap, PURE, "defend").runs <= 1);
+  assert.equal(playShot(ball, gap, null).runs, 0);
+  assert.equal(playShot({ ...ball, out: "bowled" }, gap, null).out, "bowled");
+  assert.equal(playShot(ball, gap, 0.99, "ground", "normal", () => 0).out, "caught");
+  assert.equal(playShot({ ...ball, length: "yorker" }, gap, PURE + 0.12, "lofted").out, "bowled");
+  assert.ok(suits(ball, 0) && !suits({ ...ball, length: "short" }, 0));
+  assert.ok(suits({ ...ball, length: "short", side: -1 }, 90), "a left-hander pulls to the other side");
+});
+
+test("chases end on the target, the last wicket or the sixth ball, and records keep bests", () => {
+  const chase = { need: 10, wickets: 2, bat: "CSK" };
+  const r = (runs, out = "") => ({ runs, out });
+  assert.equal(chaseState(chase, [r(6), r(4)]), "won");
+  assert.equal(chaseState(chase, [r(0, "caught"), r(0, "bowled")]), "lost");
+  assert.equal(chaseState(chase, [r(4), r(1)]), "on");
+  assert.equal(chaseState(chase, [r(4), r(4), r(1), r(0), r(0), r(0)]), "tied");
+  assert.match(shareText({ mode: "chase", chase }, [r(6), r(4)]), /needed 10 off 6\. I won it \(10\/0\)\.\n6 4/);
+  let records = recordOver({}, { mode: "practice", runs: 14 });
+  records = recordOver(records, { mode: "practice", runs: 9 });
+  records = recordOver(records, { mode: "chase", runs: 12, state: "won" });
+  assert.deepEqual([records.best, records.chasesPlayed, records.chasesWon, records.history.length], [14, 1, 1, 3]);
 });

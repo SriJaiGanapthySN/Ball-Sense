@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Music, Square, Volume2 } from 'lucide-react';
 
-function tone(context, output, frequency, start, duration, type = 'sine') {
+export function tone(context, output, frequency, start, duration, type = 'sine') {
   const voice = context.createOscillator();
   const envelope = context.createGain();
   voice.type = type;

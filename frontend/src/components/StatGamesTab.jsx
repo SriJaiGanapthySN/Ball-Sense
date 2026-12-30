@@ -434,7 +434,7 @@ export default function StatGamesTab({ mode, active }) {
       {online ? <BingoOnline /> : <Game key={state.round} initial={state.initial} active={active} onNewRound={restart} />}
       <footer className="sg-footer">
         <span>IPL records through {through} / Cricsheet (ODC-BY)</span>
-        {mode !== "blind" && !online && <button className="btn btn-secondary" onClick={() => restart()}><RotateCcw size={15} />New round</button>}
+        {!["blind", "gap"].includes(mode) && !online && <button className="btn btn-secondary" onClick={() => restart()}><RotateCcw size={15} />New round</button>}
       </footer>
     </section>
   );
