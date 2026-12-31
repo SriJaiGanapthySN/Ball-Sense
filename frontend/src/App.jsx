@@ -48,7 +48,7 @@ const PAGES = {
 const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream", "auction", "chase", ...STAT_GAMES.map(({ id }) => id)];
 
 // A shared page link (?tab=bingo) opens that page, with any room invite on it; a bare room invite opens Hand Cricket.
-const firstTab = () => linkedTab(window.location.search, PAGES) || (inviteCode(window.location.search) ? "handcricket" : "home");
+const firstTab = () => linkedTab(window.location.search, PAGES, window.location.pathname) || (inviteCode(window.location.search) ? "handcricket" : "home");
 
 export default function App() {
   const [tab, updateTab] = useState(firstTab);

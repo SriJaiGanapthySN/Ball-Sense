@@ -1,7 +1,10 @@
+import seedrandom from "seedrandom";
 import { int } from "./dreamFormat.js";
 import { imgUrl } from "./dreamModel.js";
 import data from "../../../data/ipl_stats.json" with { type: "json" };
 import { shuffleArray } from "./fours.js";
+import { roomInviteUrl } from "./handMultiplayer.js";
+import { bingoPath, bingoPreview } from "./siteLinks.js";
 
 export const STATS = {
   runs: "Runs", sixes: "Sixes", wickets: "Wickets", fours: "Fours",
@@ -87,6 +90,33 @@ export function dealBingo(random = Math.random) {
   const tiles = shuffleArray([...eight(clubs), ...eight(milestones)], random);
   if (tiles.length !== 16) throw new Error("Not enough IPL clues for a complete bingo card.");
   return drawBingo(tiles, shuffleArray(regulars, random), 3);
+}
+
+/** A shared card repeats the deal, not the sender's moves. New rounds get a new seed. */
+export function bingoRound(location) {
+  const seed = new URLSearchParams(location?.search).get("card") ?? Math.floor(Math.random() * 2 ** 32).toString(36);
+  if (!/^[a-z0-9]{1,7}$/.test(seed)) throw new Error("Invalid Bingo card link. Try again for a fresh card.");
+  const preview = bingoPreview(location?.pathname);
+  return { ...dealBingo(seedrandom(seed)), seed, target: typeof preview === "number" ? preview : null };
+}
+
+export function bingoShare(location, { seed, board, lines, room }) {
+  if (room) {
+    const url = roomInviteUrl(new URL(bingoPath("race"), location.href), room);
+    return { url, text: `Join my Cricket Bingo race on Ballsense! First line wins.\nRoom ${room}\n${url}` };
+  }
+  const filled = board?.filter(Boolean).length;
+  const link = new URL(bingoPath(filled ?? "play"), location.href);
+  if (seed) link.searchParams.set("card", seed);
+  const url = link.href;
+  if (!board) return { url, text: `Play my Cricket Bingo card on Ballsense! Can you fill all 16 tiles?\n${url}` };
+
+  const gold = new Set(lines.flat());
+  const squares = board.map((hit, i) => gold.has(i) ? "\u{1F7E8}" : hit ? "\u{1F7E9}" : "\u2B1B");
+  const grid = [0, 4, 8, 12].map((start) => squares.slice(start, start + 4).join(""));
+  const score = `Ballsense Cricket Bingo: ${filled}/16 - ${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
+  const challenge = filled === 16 ? "Can you match my full card?" : "Can you beat my score?";
+  return { url, text: [score, ...grid, challenge, url].join("\n") };
 }
 
 export function playBingo({ tiles, deck, lives, player }, index) {

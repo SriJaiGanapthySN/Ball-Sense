@@ -14,3 +14,12 @@ test("only real pages open from a link", () => {
   assert.equal(linkedTab("?tab=toString", pages), null);
   assert.equal(linkedTab("", pages), null);
 });
+
+test("Bingo previews open Bingo and do not follow the user to other tabs", () => {
+  const pages = { bingo: {}, guess: {} };
+  const invite = new URL("https://cricket.example/bingo/race/?room=ABC234");
+  assert.equal(linkedTab(invite.search, pages, invite.pathname), "bingo");
+  assert.equal(linkedTab("?card=cover", pages, "/bingo/0/"), "bingo");
+  assert.equal(linkedTab("", pages, "/bingo/17/"), null);
+  assert.equal(pageLink(invite, "guess"), "https://cricket.example/?tab=guess");
+});

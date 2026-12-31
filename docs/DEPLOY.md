@@ -89,6 +89,10 @@ Cricket Fours and Guess the Player normally call the configured API directly. If
 
 The workflow sets the rewrite's `serviceId` and `region` from the same variables as the API deployment. For a manual deployment with non-default settings, update those fields in `firebase.json` first. Deploy the API before Hosting, and publish the Hosting configuration as well as the frontend build.
 
+### Cricket Bingo link previews
+
+The site build generates static pages and 1200 x 630 PNGs under `/bingo/` for card links, race invites and scores from 0 to 16. Hosting serves these files before the app rewrite. The workflow sets `VITE_SITE_URL` to the public Firebase site so chat apps can fetch the preview image without running JavaScript. For manual builds, set it to the public HTTPS origin before building. Local preview images use the default Vite preview address when unset.
+
 ---
 
 ## How the API is configured on Cloud Run
@@ -115,6 +119,7 @@ most recent versions".
 gcloud run deploy ballsense-api --source . --region asia-south1 --allow-unauthenticated --max-instances 1 `
   --memory 1Gi --timeout 3600 --session-affinity --set-env-vars "^@^CORS_ORIGINS=https://$PROJECT.web.app,https://$PROJECT.firebaseapp.com"
 $env:VITE_API_BASE = "$(gcloud run services describe ballsense-api --region asia-south1 --format 'value(status.url)')/api"
+$env:VITE_SITE_URL = "https://$PROJECT.web.app"
 npm --prefix frontend run build
 npx firebase-tools deploy --only hosting --project $PROJECT
 ```

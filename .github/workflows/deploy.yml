@@ -104,6 +104,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_API_BASE: ${{ needs.deploy-api.outputs.url }}/api
+          VITE_SITE_URL: https://${{ env.PROJECT_ID }}.web.app
         run: |
           npm ci
           npm run build

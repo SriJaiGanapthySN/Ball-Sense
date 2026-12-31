@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import seedrandom from "seedrandom";
 import { loadFixture } from "./dreamFixtures.js";
 import { findPlayers } from "./guessPlayer.js";
-import { bingoLines, dealBingo, dealHunt, placeRank, playBingo, players, RANK_COUNT, rankingResult, statDeck, STATS } from "./statGames.js";
+import { bingoLines, bingoRound, bingoShare, dealBingo, dealHunt, placeRank, playBingo, players, RANK_COUNT, rankingResult, statDeck, STATS } from "./statGames.js";
 
 test("every comparison and blind ranking has enough distinct, unambiguous scores", () => {
   for (const [i, key] of Object.keys(STATS).entries()) {
@@ -77,6 +77,44 @@ test("three wrong bingo choices end play without awarding a tile", () => {
   for (let i = 0; i < 3; i++) game = playBingo(game, game.tiles.findIndex((t) => !t.fits(game.player)));
   assert.equal(game.player, null);
   assert.ok(game.tiles.every((tile) => !tile.player));
+});
+
+test("a Bingo challenge replays the deal with a clean card and a spoiler-free score grid", () => {
+  const location = new URL("https://cricket.example/bingo/play/?card=stumps&room=ABC234#old");
+  const game = bingoRound(location);
+  const board = game.tiles.map((_, i) => [0, 5, 8, 10, 15].includes(i));
+  const lines = bingoLines(board.map((player) => ({ player })));
+  const { text, url } = bingoShare(location, { seed: game.seed, board, lines });
+  assert.equal(url, "https://cricket.example/bingo/5/?card=stumps");
+  assert.equal(text, [
+    "Ballsense Cricket Bingo: 5/16 - 1 line",
+    "🟨⬛⬛⬛", "⬛🟨⬛⬛", "🟩⬛🟨⬛", "⬛⬛⬛🟨",
+    "Can you beat my score?", url,
+  ].join("\n"));
+  const replay = bingoRound(new URL(url));
+  assert.equal(replay.target, 5);
+  assert.deepEqual(replay.tiles, game.tiles);
+  assert.deepEqual([replay.player, ...replay.deck], [game.player, ...game.deck]);
+  assert.equal(replay.lives, 3);
+  assert.throws(() => bingoRound(new URL(`${url}!`)), /Invalid Bingo card/);
+});
+
+test("Bingo separates unplayed cards, zero scores, full cards and room invites", () => {
+  const location = new URL("https://cricket.example/?tab=bingo&room=OLD234#old");
+  const seed = "cover";
+  assert.equal(bingoShare(location, { seed }).url, "https://cricket.example/bingo/play/?card=cover");
+  const empty = bingoShare(location, { seed, board: Array(16).fill(false), lines: [] });
+  assert.equal(bingoRound(new URL(empty.url)).target, 0);
+  assert.match(empty.text, /0\/16 - 0 lines/);
+  const board = Array(16).fill("player-id");
+  const full = bingoShare(location, { board, lines: bingoLines(board.map((player) => ({ player }))) });
+  assert.equal(full.url, "https://cricket.example/bingo/16/");
+  assert.match(full.text, /16\/16 - 10 lines/);
+  assert.match(full.text, /match my full card/);
+  assert.doesNotMatch(full.text, /player-id|room=/);
+  const invite = bingoShare(location, { room: "ABC234" });
+  assert.equal(invite.url, "https://cricket.example/bingo/race/?room=ABC234");
+  assert.ok(invite.text.endsWith(invite.url));
 });
 
 test("Stat Hunt accepts all eligible players, using club appearances and full-career totals", () => {

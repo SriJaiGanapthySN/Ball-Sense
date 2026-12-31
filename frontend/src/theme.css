@@ -88,16 +88,10 @@ body::before {
 .rail::-webkit-scrollbar { display: none; }
 .rail-brand { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 9px; border: 0; border-radius: 14px; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .rail-mark {
-  position: relative;
   flex: 0 0 34px;
   height: 34px;
-  border-radius: 50%;
-  overflow: hidden;
-  transform: rotate(-28deg);
-  background: radial-gradient(circle at 34% 28%, #f39a86, #c9412f 46%, #7c1c13 100%);
-  box-shadow: 0 8px 18px -8px rgba(var(--ball-rgb), .9), inset 0 0 0 1px rgba(255, 255, 255, .14);
+  background: url("/ballsense.svg") center / contain no-repeat;
 }
-.rail-mark::after { content: ""; position: absolute; left: 39%; top: -10%; width: 22%; height: 120%; border-inline: 1.5px dashed rgba(255, 240, 226, .78); }
 .rail-wordmark { font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: 1; white-space: nowrap; }
 .rail-wordmark span { color: var(--accent); font-weight: 700; }
 .rail-find {

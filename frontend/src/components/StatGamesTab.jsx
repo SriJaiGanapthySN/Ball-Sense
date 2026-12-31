@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, Link2, Play, RotateCcw, Trophy, Users, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, Link2, Play, RotateCcw, Share2, Trophy, Users, X } from "lucide-react";
 import useGameRoom from "../hooks/useGameRoom.js";
 import { int, ROLE_LABEL } from "../lib/dreamFormat.js";
 import { findPlayers } from "../lib/guessPlayer.js";
-import { inviteCode, readRoomSession, roomInviteUrl } from "../lib/handMultiplayer.js";
-import { bingoLines, bingoTile, dealBingo, dealHunt, playBingo, playerById, players, statDeck, STATS, through } from "../lib/statGames.js";
+import { inviteCode, readRoomSession } from "../lib/handMultiplayer.js";
+import { bingoPreview, pageLink } from "../lib/siteLinks.js";
+import { bingoLines, bingoRound, bingoShare, bingoTile, dealHunt, playBingo, playerById, players, statDeck, STATS, through } from "../lib/statGames.js";
 import { Avatar } from "./DreamPrimitives.jsx";
 import StatRanking from "./StatRanking.jsx";
 import FindTheGap from "./FindTheGap.jsx";
@@ -132,6 +133,52 @@ function HigherLower({ initial: { stat, deck }, active, onNewRound }) {
   );
 }
 
+function BingoShare({ seed, board, lines, room }) {
+  const { url, text } = bingoShare(window.location, { seed, board, lines, room });
+  const subject = room ? "invite" : board ? "score" : "card";
+  const [notice, setNotice] = useState("");
+  const [manual, setManual] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 2500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  async function share(linkOnly) {
+    setManual("");
+    setNotice("");
+    if (!linkOnly && navigator.share) {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        // If the share sheet is blocked, the clipboard can still be available.
+      }
+    }
+    const value = linkOnly ? url : text;
+    try {
+      await navigator.clipboard.writeText(value);
+      setNotice(linkOnly ? "Link copied" : "Message and link copied");
+    } catch {
+      setManual(value);
+    }
+  }
+
+  return (
+    <div className="sg-share">
+      <button type="button" className="btn" onClick={() => share(false)}><Share2 size={16} />Share {subject}</button>
+      <button type="button" className="btn btn-secondary" onClick={() => share(true)}>
+        <Link2 size={16} />Copy {subject} link
+      </button>
+      {notice && <small role="status">{notice}</small>}
+      {manual && <label role="alert">Clipboard unavailable. Select and copy below.
+        <textarea readOnly rows={manual === url ? 2 : 8} value={manual} onFocus={(event) => event.target.select()} />
+      </label>}
+    </div>
+  );
+}
+
 function CricketBingo({ initial }) {
   const [card, setCard] = useState(initial);
   const { tiles, player, lives, message, last } = card;
@@ -142,6 +189,7 @@ function CricketBingo({ initial }) {
   return (
     <>
       <Heading title={player ? "Make a line" : lives ? "Full card!" : "Out of lives"} progress={`${filled} / 16 filled`}>
+        {initial.target !== null && <strong>Score to {initial.target === 16 ? "match" : "beat"}: {initial.target}/16. </strong>}
         Each player fits at least one open tile. Match a club or an IPL milestone. Three misses end the game.
       </Heading>
       <div className="sg-board sg-bingo">
@@ -159,6 +207,7 @@ function CricketBingo({ initial }) {
             {message || "Complete a row, column or diagonal. Keep playing for the full card."}
             {lastTile?.stat && <> Actual: <b><StatNumber value={last.player[lastTile.stat]} /> {STATS[lastTile.stat].toLowerCase()}</b>.</>}
           </p>
+          <BingoShare key={`share-${last?.player.id}`} seed={initial.seed} board={last && tiles.map((tile) => !!tile.player)} lines={lines} />
         </div>
         <div className="sg-grid" role="group" aria-label="Bingo card">
           {tiles.map((tile, i) => (
@@ -279,7 +328,6 @@ function BingoOnline() {
   const { room, session, connection, error, busy, send, leave, create, join, reconnect } = useGameRoom("bingo");
   const [name, setName] = useState("");
   const [code, setCode] = useState(() => inviteCode(window.location.search));
-  const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState(null);
   useEffect(() => setPending(null), [error]);
 
@@ -343,9 +391,8 @@ function BingoOnline() {
             ))}
           </ul>
           <div className="sg-room-actions">
-            <button className="btn btn-secondary" onClick={() => navigator.clipboard?.writeText(roomInviteUrl(window.location, room.code))?.then(() => setCopied(true), () => {})}>
-              <Link2 size={16} />{copied ? "Link copied" : "Copy invite link"}
-            </button>
+            {finished && room.card && <BingoShare board={room.card.tiles} lines={room.card.lines} />}
+            <BingoShare room={room.code} />
             {room.seat === room.host
               ? <button className="btn" disabled={!ready} onClick={() => send("START")}><Play size={16} />{finished ? "Rematch" : "Start race"}</button>
               : <span>Waiting for the host to start.</span>}
@@ -404,23 +451,28 @@ function BingoOnline() {
 }
 
 function hasBingoRoom() {
+  const preview = bingoPreview(window.location.pathname);
+  if (preview !== undefined) return preview === "race";
   try { return Boolean(inviteCode(window.location.search) || readRoomSession(window.sessionStorage, BINGO_ROOM_KEY)); } catch { return false; }
 }
 
 const GAMES = {
   blind: [(stat) => statDeck(Math.random, stat), StatRanking], higherlower: [statDeck, HigherLower],
-  bingo: [dealBingo, CricketBingo], stathunt: [dealHunt, StatHunt], gap: [() => dealOver(), FindTheGap],
+  bingo: [bingoRound, CricketBingo], stathunt: [dealHunt, StatHunt], gap: [() => dealOver(), FindTheGap],
 };
 
 export default function StatGamesTab({ mode, active }) {
   const [deal, Game] = GAMES[mode];
-  function start(round, stat) {
-    try { return { round, initial: deal(stat) }; }
+  function start(round, option) {
+    try { return { round, initial: deal(option) }; }
     catch (error) { return { round, error: error.message }; }
   }
-  const [state, setState] = useState(() => start(0));
+  const [state, setState] = useState(() => start(0, mode === "bingo" ? window.location : undefined));
   const [online, setOnline] = useState(() => mode === "bingo" && hasBingoRoom());
-  const restart = (stat) => setState(start(state.round + 1, stat));
+  function restart(stat) {
+    if (mode === "bingo") window.history.replaceState(window.history.state, "", pageLink(window.location, "bingo"));
+    setState(start(state.round + 1, stat));
+  }
   if (state.error) return <div className="error-banner" role="alert">{state.error}<button className="text-button" onClick={() => restart()}>Try again</button></div>;
   return (
     <section className={`sg sg-${mode}`}>
