@@ -3,8 +3,8 @@ import { int } from "./dreamFormat.js";
 import { imgUrl } from "./dreamModel.js";
 import data from "../../../data/ipl_stats.json" with { type: "json" };
 import { shuffleArray } from "./fours.js";
-import { roomInviteUrl } from "./handMultiplayer.js";
-import { bingoPath, bingoPreview } from "./siteLinks.js";
+import { bingoPreview } from "./siteLinks.js";
+import { gameShare, roundSeed, scoreSquares } from "./gameShare.js";
 
 export const STATS = {
   runs: "Runs", sixes: "Sixes", wickets: "Wickets", fours: "Fours",
@@ -25,10 +25,14 @@ const milestones = data.milestones.map(([stat, minimum]) => ({
   fits: (player) => player[stat] >= minimum,
 }));
 
+function randomStat(random) {
+  const keys = Object.keys(STATS);
+  return keys[Math.floor(random() * keys.length)];
+}
+
 /** A tied value would make either a locked rank or a higher/lower call ambiguous. */
 export function statDeck(random = Math.random, selected) {
-  const keys = Object.keys(STATS);
-  const stat = selected ?? keys[Math.floor(random() * keys.length)];
+  const stat = selected ?? randomStat(random);
   if (!Object.hasOwn(STATS, stat)) throw new Error("Choose a valid IPL stat.");
   const seen = new Set();
   const deck = shuffleArray(statPool(stat), random).filter((p) => {
@@ -38,6 +42,16 @@ export function statDeck(random = Math.random, selected) {
   });
   if (deck.length < RANK_COUNT) throw new Error("Not enough distinct IPL scores for a ranking.");
   return { stat, deck };
+}
+
+export function statRound(mode, search, category) {
+  const params = new URLSearchParams(search);
+  const seed = roundSeed(params);
+  const random = seedrandom(seed);
+  if (mode === "stathunt") return { seed, questions: dealHunt(random) };
+  // Choosing a surprise stat must not advance the shuffle used by the recipient.
+  const stat = category ?? params.get("stat") ?? randomStat(Math.random);
+  return { seed, ...statDeck(random, stat) };
 }
 
 /** Puts a player on a rank. Whoever held that rank takes the player's old rank, or goes back to the pool. */
@@ -94,29 +108,22 @@ export function dealBingo(random = Math.random) {
 
 /** A shared card repeats the deal, not the sender's moves. New rounds get a new seed. */
 export function bingoRound(location) {
-  const seed = new URLSearchParams(location?.search).get("card") ?? Math.floor(Math.random() * 2 ** 32).toString(36);
-  if (!/^[a-z0-9]{1,7}$/.test(seed)) throw new Error("Invalid Bingo card link. Try again for a fresh card.");
+  const seed = roundSeed(new URLSearchParams(location?.search), "card");
   const preview = bingoPreview(location?.pathname);
   return { ...dealBingo(seedrandom(seed)), seed, target: typeof preview === "number" ? preview : null };
 }
 
 export function bingoShare(location, { seed, board, lines, room }) {
-  if (room) {
-    const url = roomInviteUrl(new URL(bingoPath("race"), location.href), room);
-    return { url, text: `Join my Cricket Bingo race on Ballsense! First line wins.\nRoom ${room}\n${url}` };
-  }
-  const filled = board?.filter(Boolean).length;
-  const link = new URL(bingoPath(filled ?? "play"), location.href);
-  if (seed) link.searchParams.set("card", seed);
-  const url = link.href;
-  if (!board) return { url, text: `Play my Cricket Bingo card on Ballsense! Can you fill all 16 tiles?\n${url}` };
+  const share = { game: "bingo", settings: { card: seed }, room };
+  if (!board) return gameShare(location, { ...share, text: "Play my Cricket Bingo card on Ballsense! Can you fill all 16 tiles?" });
 
+  const filled = board.filter(Boolean).length;
   const gold = new Set(lines.flat());
-  const squares = board.map((hit, i) => gold.has(i) ? "\u{1F7E8}" : hit ? "\u{1F7E9}" : "\u2B1B");
-  const grid = [0, 4, 8, 12].map((start) => squares.slice(start, start + 4).join(""));
+  const squares = board.map((hit, i) => gold.has(i) ? "gold" : !!hit);
+  const grid = [0, 4, 8, 12].map((start) => scoreSquares(squares.slice(start, start + 4)));
   const score = `Ballsense Cricket Bingo: ${filled}/16 - ${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
   const challenge = filled === 16 ? "Can you match my full card?" : "Can you beat my score?";
-  return { url, text: [score, ...grid, challenge, url].join("\n") };
+  return gameShare(location, { ...share, result: filled, text: [score, ...grid, challenge].join("\n") });
 }
 
 export function playBingo({ tiles, deck, lives, player }, index) {

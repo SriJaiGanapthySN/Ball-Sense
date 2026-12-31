@@ -1,8 +1,9 @@
 import { lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Check, LayoutGrid, Maximize, Minimize, Play, RotateCcw } from "lucide-react";
 import ArenaScoreStrip from "./ArenaScoreStrip.jsx";
-import IplMatchup from "./IplMatchup.jsx";
-import { defaultMatch, grounds, inningsPlayers, isSpinner, matchTeams } from "../lib/iplGame.js";
+import IplMatchup, { sharedMatch } from "./IplMatchup.jsx";
+import GameShare from "./GameShare.jsx";
+import { grounds, inningsPlayers, isSpinner, matchTeams } from "../lib/iplGame.js";
 import { applyChaseBall, CHASE_SCENARIOS, createChaseState, nextBowlerLength, resolveChaseBall, SHOT_MODES } from "../lib/chaseGame.js";
 import { formatOvers } from "../lib/cricketGames.js";
 import { BATTER_HOME, bowlingFrame, bowlingPlan, fieldForBall, deliveryShotPlan } from "../lib/cricketPresentation.js";
@@ -40,9 +41,13 @@ function calloutFor(ball) {
   return { title: `${ball.runs} RUN${ball.runs === 1 ? "" : "S"}`, cls: "" };
 }
 
+const scenarios = Object.values(CHASE_SCENARIOS).flat();
+
 export default function ChaseTab({ active = true }) {
-  const [scenario, setScenario] = useState(() => CHASE_SCENARIOS.medium[0]);
-  const [match, setMatch] = useState(defaultMatch);
+  const [shared] = useState(() => sharedMatch(window.location.search, { scenario: scenarios.map((item) => item.id) }));
+  const [scenario, setScenario] = useState(() => scenarios.find((item) => item.id === shared.scenario) ?? CHASE_SCENARIOS.medium[0]);
+  const [match, setMatch] = useState(shared.match);
+  const settings = { ...match, scenario: scenario.id };
   const teams = matchTeams(match);
   const ground = grounds[match.venue];
   const tier = scenario.difficulty;
@@ -122,6 +127,8 @@ export default function ChaseTab({ active = true }) {
           <button type="button" className="cc-play-now" onClick={launchScenario}>
             <Play size={20} fill="currentColor" /> Play now <span>{scenario.title}</span>
           </button>
+          {shared.warning && <p role="alert">{shared.warning}</p>}
+          <GameShare game="chase" settings={settings} />
         </div>
         <div className="cc-picker">
           <IplMatchup match={match} onChange={setMatch} />
@@ -233,6 +240,8 @@ export default function ChaseTab({ active = true }) {
               <button type="button" className="cc-shot-btn big" onClick={launchScenario}>Play Again</button>
               <button type="button" className="cc-shot-btn" onClick={() => setGame(null)}>Change Scenario</button>
             </div>
+            <GameShare game="chase" settings={settings} result={game.won ? "won" : "lost"}
+              text={`Ballsense Chase Challenge: ${scenario.title}\n${teams.you.code} ${game.runs}/${game.wickets} chasing ${scenario.target}. ${game.won ? "I won!" : "I fell short."}\nCan you finish this chase?`} />
           </div>
         ) : (
           <div className="cc-hud-bottom">

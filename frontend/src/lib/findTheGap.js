@@ -1,6 +1,8 @@
+import seedrandom from "seedrandom";
 import data from "../../../data/ipl_deliveries.json" with { type: "json" };
 import { imgUrl } from "./dreamModel.js";
 import { shuffleArray } from "./fours.js";
+import { roundSeed } from "./gameShare.js";
 
 export const BALLS = 6;
 export const PURE = 0.72;
@@ -119,6 +121,18 @@ export function dealChase(random = Math.random) {
     mode: "chase", chase,
     balls: real.balls.map((row, i) => prepare({ ...Object.fromEntries(data.chaseFields.map((f, j) => [f, row[j]])), year: real.year, match: chase.match, over: 20, ball: i + 1 }, random)),
   };
+}
+
+export function gapRound(search, nextMode) {
+  const params = new URLSearchParams(search);
+  const seed = roundSeed(params);
+  const mode = nextMode ?? params.get("mode") ?? "practice";
+  const level = params.get("level");
+  if (!["practice", "chase"].includes(mode) || (level !== null && !Object.hasOwn(LEVELS, level))) {
+    throw new Error("Invalid Find the Gap challenge. Try again for a new over.");
+  }
+  const deal = mode === "chase" ? dealChase : dealOver;
+  return { ...deal(seedrandom(seed)), seed, level };
 }
 
 /** Does a shot aimed at this screen angle suit the ball's length? */

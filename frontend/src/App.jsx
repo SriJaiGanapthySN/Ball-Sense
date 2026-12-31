@@ -9,7 +9,7 @@ import useLiveMatches from "./hooks/useLiveMatches.js";
 import { matchState } from "./lib/liveMatches.js";
 import { scenarioFromMatch } from "./lib/chaseScenario.js";
 import { inviteCode } from "./lib/handMultiplayer.js";
-import { linkedTab, pageLink } from "./lib/siteLinks.js";
+import { GAME_LINKS, linkedTab, pageLink } from "./lib/siteLinks.js";
 
 const LiveTab = lazy(() => import("./components/LiveTab.jsx"));
 const MatchDetail = lazy(() => import("./components/LiveTab.jsx").then((module) => ({ default: module.MatchDetail })));
@@ -33,16 +33,8 @@ const PAGES = {
   live: { title: "Live Matches", category: "Match Centre" },
   compare: { title: "Player Comparison", category: "Intelligence" },
   dashboard: { title: "Analytics", category: "Intelligence" },
-  handcricket: { title: "Hand Cricket", category: "The Pavilion" },
-  bookcricket: { title: "Book Cricket", category: "The Pavilion" },
-  whatif: { title: "What If Lab", category: "The Pavilion" },
-  dream: { title: "Dream XI Season Sim", category: "The Pavilion" },
-  auction: { title: "IPL Auction", category: "The Pavilion" },
-  guess: { title: "Guess the Player", category: "The Pavilion" },
-  fours: { title: "Cricket Fours", category: "The Pavilion" },
-  akinator: { title: "Cricket Akinator", category: "The Pavilion" },
-  chase: { title: "Chase Challenge", category: "The Pavilion" },
-  ...Object.fromEntries(STAT_GAMES.map(({ id, title }) => [id, { title, category: "IPL quick games" }])),
+  ...Object.fromEntries(Object.entries(GAME_LINKS).map(([id, { title }]) =>
+    [id, { title, category: STAT_GAMES.some((game) => game.id === id) ? "IPL quick games" : "The Pavilion" }])),
 };
 
 const GAME_TABS = ["handcricket", "bookcricket", "whatif", "dream", "auction", "chase", ...STAT_GAMES.map(({ id }) => id)];

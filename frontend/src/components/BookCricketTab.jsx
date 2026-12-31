@@ -4,6 +4,8 @@ import { ArrowRight, Book, BookOpen, Camera, Check, Monitor, Pause, Play, Refres
 import { BOOKS, BOOK_OVERS, BOOK_WICKETS, bookCricketMachine, sampleBookPage } from "../lib/bookCricket.js";
 import { formatOvers } from "../lib/cricketGames.js";
 import BookCricketScene, { BookCover } from "./BookCricketScene.jsx";
+import { matchShare, sharedSettings } from "../lib/gameShare.js";
+import GameShare from "./GameShare.jsx";
 import "./BookCricket.css";
 
 function BookScorebook({ context }) {
@@ -36,11 +38,14 @@ function BookScorebook({ context }) {
 
 export default function BookCricketTab({ active = true }) {
   const [snapshot, send] = useMachine(bookCricketMachine);
-  const [bookId, setBookId] = useState(BOOKS[0].id);
-  const [mode, setMode] = useState("solo");
-  const [overs, setOvers] = useState(2);
-  const [wicketLimit, setWicketLimit] = useState(3);
-  const [battingFirst, setBattingFirst] = useState("you");
+  const [shared] = useState(() => sharedSettings(window.location.search, {
+    book: BOOKS.map((b) => b.id), mode: ["solo", "local"], overs: BOOK_OVERS, wickets: BOOK_WICKETS, first: ["you", "opponent"],
+  }));
+  const [bookId, setBookId] = useState(shared.book ?? BOOKS[0].id);
+  const [mode, setMode] = useState(shared.mode ?? "solo");
+  const [overs, setOvers] = useState(shared.overs ?? 2);
+  const [wicketLimit, setWicketLimit] = useState(shared.wickets ?? 3);
+  const [battingFirst, setBattingFirst] = useState(shared.first ?? "you");
   const [youName, setYouName] = useState("Player 1");
   const [opponentName, setOpponentName] = useState("Player 2");
   const [paused, setPaused] = useState(false);
@@ -128,6 +133,7 @@ export default function BookCricketTab({ active = true }) {
   if (finished) { statusTitle = resultTitle; statusDetail = context.result.winner === "tie" ? "Scores level" : `By ${context.result.margin}`; }
 
   return <section ref={matchRef} className="book-game" data-phase={phase} data-batting={context.batting} data-book={book.id}>
+    {setup && shared.warning && <p className="hint-banner" role="alert">{shared.warning}</p>}
     <div className="book-topbar">
       <div className="segmented-control" role="group" aria-label="Book cricket mode"><button disabled={!setup} className={mode === "solo" ? "selected" : ""} aria-pressed={mode === "solo"} onClick={() => setMode("solo")}><Monitor size={16} />Solo</button><button disabled={!setup} className={mode === "local" ? "selected" : ""} aria-pressed={mode === "local"} onClick={() => setMode("local")}><Users size={16} />Local 1v1</button></div>
       <div className="book-top-actions">{!setup && !finished && phase !== "inningsBreak" && <button className="square-button" title={paused ? "Resume match" : "Pause match"} aria-label={paused ? "Resume match" : "Pause match"} aria-pressed={paused} onClick={() => setPaused((value) => !value)}>{paused ? <Play size={17} /> : <Pause size={17} />}</button>}<button className="square-button" title="New match" aria-label="New match" onClick={resetMatch}><RefreshCw size={17} /></button></div>
@@ -144,6 +150,8 @@ export default function BookCricketTab({ active = true }) {
         <div className={`book-actionbar ${finished ? "finished" : ""}`}><div>{finished && <Trophy size={22} />}<div><strong>{statusTitle}</strong><span>{statusDetail}</span></div></div>
           {setup ? <button className="btn book-primary" onClick={startMatch}><Play size={17} />Start match</button> : finished ? <button className="btn book-primary" onClick={startMatch}><RefreshCw size={17} />Play again</button> : phase === "inningsBreak" ? <button className="btn book-primary" onClick={() => { setPaused(false); setCover(false); send({ type: "NEXT_INNINGS" }); }}><ArrowRight size={17} />Start chase</button> : paused ? <button className="btn book-primary" onClick={() => setPaused(false)}><Play size={17} />Resume</button> : <button className="btn book-primary" disabled={!running || flipping || computerTurn} onClick={openPage}><BookOpen size={17} />{flipping ? "Opening..." : computerTurn ? "Computer's turn" : "Open a page"}</button>}
         </div>
+        {(setup || finished) && <GameShare {...(finished ? matchShare(context) : { game: "bookcricket" })}
+          settings={{ book: bookId, mode, overs, wickets: wicketLimit, first: battingFirst }} />}
         <p className="book-sr-only" role="status" aria-live="polite" aria-atomic="true">{finished ? `${resultTitle}. ${statusDetail}.` : lastBall && !flipping ? `Page ${lastBall.page}, last digit ${lastBall.digit}: ${lastBall.wicket ? "out" : `${lastBall.runs} runs`}. ${names[lastBall.batting]} ${context.scores[lastBall.batting].runs} for ${context.scores[lastBall.batting].wickets}. ${statusDetail}.` : statusTitle}</p>
       </div>
       <aside className="book-sidebar">

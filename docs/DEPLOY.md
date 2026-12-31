@@ -89,9 +89,9 @@ Cricket Fours and Guess the Player normally call the configured API directly. If
 
 The workflow sets the rewrite's `serviceId` and `region` from the same variables as the API deployment. For a manual deployment with non-default settings, update those fields in `firebase.json` first. Deploy the API before Hosting, and publish the Hosting configuration as well as the frontend build.
 
-### Cricket Bingo link previews
+### Game link previews
 
-The site build generates static pages and 1200 x 630 PNGs under `/bingo/` for card links, race invites and scores from 0 to 16. Hosting serves these files before the app rewrite. The workflow sets `VITE_SITE_URL` to the public Firebase site so chat apps can fetch the preview image without running JavaScript. For manual builds, set it to the public HTTPS origin before building. Local preview images use the default Vite preview address when unset.
+The site build generates static pages and 1200 x 630 PNGs for all Pavilion games, including scores, match outcomes and private invitations. Hosting must serve these files before the app rewrite. A link like `/guess/3/` has its own artwork and title before JavaScript runs. Challenge settings and room codes stay in the query string, not the artwork. The workflow sets `VITE_SITE_URL` to the public Firebase site so chat apps can fetch the preview images. For manual builds, set it to the public HTTPS origin before building. Local preview images use the default Vite preview address when unset.
 
 ---
 

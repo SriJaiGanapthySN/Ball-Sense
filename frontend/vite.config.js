@@ -1,9 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { bingoPreviews } from "./scripts/bingoPreviews.js";
+import { gamePreviews } from "./scripts/gamePreviews.js";
 
 export default defineConfig({
-  plugins: [react(), bingoPreviews()],
+  plugins: [react(), gamePreviews()],
   // The Dream XI worker lazy-loads one JSON file per competition, which needs code-splitting (not possible in iife workers).
   worker: { format: "es" },
   build: {

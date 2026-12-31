@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, Link2, Play, RotateCcw, Share2, Trophy, Users, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Heart, Play, RotateCcw, Trophy, Users, X } from "lucide-react";
 import useGameRoom from "../hooks/useGameRoom.js";
 import { int, ROLE_LABEL } from "../lib/dreamFormat.js";
 import { findPlayers } from "../lib/guessPlayer.js";
 import { inviteCode, readRoomSession } from "../lib/handMultiplayer.js";
 import { bingoPreview, pageLink } from "../lib/siteLinks.js";
-import { bingoLines, bingoRound, bingoShare, bingoTile, dealHunt, playBingo, playerById, players, statDeck, STATS, through } from "../lib/statGames.js";
+import { bingoLines, bingoRound, bingoShare, bingoTile, playBingo, playerById, players, statRound, STATS, through } from "../lib/statGames.js";
+import { scoreSquares } from "../lib/gameShare.js";
+import GameShare, { ShareButtons } from "./GameShare.jsx";
 import { Avatar } from "./DreamPrimitives.jsx";
 import StatRanking from "./StatRanking.jsx";
 import FindTheGap from "./FindTheGap.jsx";
-import { dealOver } from "../lib/findTheGap.js";
+import { gapRound } from "../lib/findTheGap.js";
 import { ScoreBurst, StatBar, StatNumber } from "./StatMotion.jsx";
 import "./StatGames.css";
 
@@ -84,7 +86,7 @@ function StreakOver({ streak, perfect, run, label, onReplay }) {
   );
 }
 
-function HigherLower({ initial: { stat, deck }, active, onNewRound }) {
+function HigherLower({ initial: { stat, deck, seed }, active, onNewRound }) {
   const [index, setIndex] = useState(0);
   const [call, setCall] = useState(null);
   const left = deck[index], right = deck[index + 1];
@@ -92,6 +94,8 @@ function HigherLower({ initial: { stat, deck }, active, onNewRound }) {
   const higher = right[stat] > left[stat];
   const correct = call === higher;
   const finished = revealed && (!correct || index === deck.length - 2);
+  const streak = index + Number(correct);
+  const run = finished ? deck.slice(1, index + 2).map((player, i) => ({ player, hit: i < index || correct })) : [];
   const maximum = revealed ? Math.max(left[stat], right[stat]) : null;
 
   useEffect(() => {
@@ -105,7 +109,7 @@ function HigherLower({ initial: { stat, deck }, active, onNewRound }) {
 
   return (
     <>
-      <Heading title={`IPL ${STATS[stat].toLowerCase()}`} progress={`Streak: ${index + Number(correct)}`}>
+      <Heading title={`IPL ${STATS[stat].toLowerCase()}`} progress={`Streak: ${streak}`}>
         Is {right.name}'s number higher or lower than {left.name}'s? A miss ends the streak.
       </Heading>
       <div className="sg-duel" data-verdict={!revealed ? undefined : correct ? "hit" : "miss"}>
@@ -126,57 +130,17 @@ function HigherLower({ initial: { stat, deck }, active, onNewRound }) {
         </div>
       )}
       {finished && (
-        <StreakOver streak={index + Number(correct)} perfect={correct} label={STATS[stat].toLowerCase()} onReplay={() => onNewRound()}
-          run={deck.slice(1, index + 2).map((player, i) => ({ player, hit: i < index || correct }))} />
+        <StreakOver streak={streak} perfect={correct} label={STATS[stat].toLowerCase()} onReplay={() => onNewRound()} run={run} />
       )}
+      <GameShare game="higherlower" settings={{ seed, stat }} result={finished ? (streak >= 100 ? "century" : streak) : undefined}
+        text={finished ? `Ballsense Higher or Lower: ${streak} in a row on IPL ${STATS[stat].toLowerCase()}\n${scoreSquares(run.slice(-TRAIL).map((entry) => entry.hit))}\n${correct ? "Can you clear the deck?" : "Can you beat my streak?"}` : undefined} />
     </>
   );
 }
 
 function BingoShare({ seed, board, lines, room }) {
-  const { url, text } = bingoShare(window.location, { seed, board, lines, room });
   const subject = room ? "invite" : board ? "score" : "card";
-  const [notice, setNotice] = useState("");
-  const [manual, setManual] = useState("");
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 2500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
-  async function share(linkOnly) {
-    setManual("");
-    setNotice("");
-    if (!linkOnly && navigator.share) {
-      try {
-        await navigator.share({ text });
-        return;
-      } catch (error) {
-        if (error.name === "AbortError") return;
-        // If the share sheet is blocked, the clipboard can still be available.
-      }
-    }
-    const value = linkOnly ? url : text;
-    try {
-      await navigator.clipboard.writeText(value);
-      setNotice(linkOnly ? "Link copied" : "Message and link copied");
-    } catch {
-      setManual(value);
-    }
-  }
-
-  return (
-    <div className="sg-share">
-      <button type="button" className="btn" onClick={() => share(false)}><Share2 size={16} />Share {subject}</button>
-      <button type="button" className="btn btn-secondary" onClick={() => share(true)}>
-        <Link2 size={16} />Copy {subject} link
-      </button>
-      {notice && <small role="status">{notice}</small>}
-      {manual && <label role="alert">Clipboard unavailable. Select and copy below.
-        <textarea readOnly rows={manual === url ? 2 : 8} value={manual} onFocus={(event) => event.target.select()} />
-      </label>}
-    </div>
-  );
+  return <ShareButtons subject={subject} {...bingoShare(window.location, { seed, board, lines, room })} />;
 }
 
 function CricketBingo({ initial }) {
@@ -237,7 +201,7 @@ function CricketBingo({ initial }) {
   );
 }
 
-function StatHunt({ initial: questions }) {
+function StatHunt({ initial: { questions, seed } }) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [query, setQuery] = useState("");
@@ -302,6 +266,8 @@ function StatHunt({ initial: questions }) {
           <button className="text-button" onClick={() => pick(null)}>Skip and reveal answers</button>
         </div>
       )}
+      <GameShare game="stathunt" settings={{ seed }} result={finished ? score : undefined}
+        text={finished ? `Ballsense Stat Hunt: ${score}/${questions.length}\n${scoreSquares(answers.map((answer) => answer.correct))}\nCan you solve all six clues?` : undefined} />
     </>
   );
 }
@@ -456,21 +422,23 @@ function hasBingoRoom() {
   try { return Boolean(inviteCode(window.location.search) || readRoomSession(window.sessionStorage, BINGO_ROOM_KEY)); } catch { return false; }
 }
 
-const GAMES = {
-  blind: [(stat) => statDeck(Math.random, stat), StatRanking], higherlower: [statDeck, HigherLower],
-  bingo: [bingoRound, CricketBingo], stathunt: [dealHunt, StatHunt], gap: [() => dealOver(), FindTheGap],
-};
+const GAMES = { blind: StatRanking, higherlower: HigherLower, bingo: CricketBingo, stathunt: StatHunt, gap: FindTheGap };
 
 export default function StatGamesTab({ mode, active }) {
-  const [deal, Game] = GAMES[mode];
-  function start(round, option) {
-    try { return { round, initial: deal(option) }; }
+  const Game = GAMES[mode];
+  function start(round, stat) {
+    const location = round === 0 ? window.location : undefined;
+    try {
+      const initial = mode === "bingo" ? bingoRound(location) : mode === "gap" ? gapRound(location?.search)
+        : statRound(mode, location?.search, stat);
+      return { round, initial };
+    }
     catch (error) { return { round, error: error.message }; }
   }
-  const [state, setState] = useState(() => start(0, mode === "bingo" ? window.location : undefined));
+  const [state, setState] = useState(() => start(0));
   const [online, setOnline] = useState(() => mode === "bingo" && hasBingoRoom());
   function restart(stat) {
-    if (mode === "bingo") window.history.replaceState(window.history.state, "", pageLink(window.location, "bingo"));
+    window.history.replaceState(window.history.state, "", pageLink(window.location, mode));
     setState(start(state.round + 1, stat));
   }
   if (state.error) return <div className="error-banner" role="alert">{state.error}<button className="text-button" onClick={() => restart()}>Try again</button></div>;

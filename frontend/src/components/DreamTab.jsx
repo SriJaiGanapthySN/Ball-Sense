@@ -5,6 +5,8 @@ import { draftCards, draftRules, emptyDraft } from "../lib/dreamDraft.js";
 import { validateXI } from "../lib/dreamRules.js";
 import { createDreamClient } from "../lib/dreamClient.js";
 import { guideFor, joinList, stillNeeds } from "../lib/dreamGuide.js";
+import { sharedSettings } from "../lib/gameShare.js";
+import GameShare from "./GameShare.jsx";
 import { Loading } from "./DreamPrimitives.jsx";
 import DreamCaptain from "./DreamCaptain.jsx";
 import DreamDraft from "./DreamDraft.jsx";
@@ -27,7 +29,8 @@ const EXPLORE = [
 ];
 
 export default function DreamTab() {
-  const [competition, setCompetition] = useState("ipl");
+  const [shared] = useState(() => sharedSettings(window.location.search, { league: COMPETITIONS.map(({ id }) => id) }));
+  const [competition, setCompetition] = useState(shared.league ?? "ipl");
   const [models, setModels] = useState({});
   const [loadError, setLoadError] = useState(null);
   const [section, setSection] = useState("draft");
@@ -96,7 +99,9 @@ export default function DreamTab() {
           <p className="dr-intro">Build an eleven from real players, name a captain, then watch them play a whole season against the real teams.</p>
         </div>
         <span className="simulation-tag">SIMULATION / NOT A FORECAST</span>
+        {!played && <GameShare game="dream" settings={{ league: competition }} />}
       </header>
+      {shared.warning && <p className="hint-banner" role="alert">{shared.warning}</p>}
 
       <span className="dr-label">League</span>
       <div className="dr-competitions" role="radiogroup" aria-label="League">

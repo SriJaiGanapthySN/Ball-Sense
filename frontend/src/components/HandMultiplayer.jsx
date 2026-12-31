@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Camera, Check, Clapperboard, Clock3, Coins, Copy, Crosshair, Hand, Link, LogOut, Maximize, Minimize, Pause, Play, RotateCcw, Shirt, Target, Users, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
+import { ArrowRight, Camera, Check, Clapperboard, Clock3, Coins, Copy, Crosshair, Hand, LogOut, Maximize, Minimize, Pause, Play, RotateCcw, Shirt, Target, Users, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
 import useGameRoom from "../hooks/useGameRoom.js";
 import { handMatchInsights, handInningsLimits, initialHandContext } from "../lib/cricketGames.js";
 import { DELIVERY_MS } from "../lib/cricketOpponent.js";
 import { deliveryLabel, matchSummary } from "../lib/cricketPresentation.js";
-import { inviteCode, multiplayerToss, roomInviteUrl, secondsLeft } from "../lib/handMultiplayer.js";
+import { inviteCode, multiplayerToss, secondsLeft } from "../lib/handMultiplayer.js";
+import { matchShare } from "../lib/gameShare.js";
+import GameShare from "./GameShare.jsx";
 import CricketArena from "./CricketArena.jsx";
 import IplMatchup, { PlayerPicker, TossLineups } from "./IplMatchup.jsx";
 import { HandScoreStrip } from "./ArenaScoreStrip.jsx";
@@ -187,7 +189,11 @@ export default function HandMultiplayer({ active, HandSign }) {
         <button className="btn room-enter" disabled={multiplayer.busy || !name.trim() || lobbyMode === "join" && code.length !== 6}><Users size={17} />{multiplayer.busy ? "Connecting..." : lobbyMode === "create" ? "Create private room" : "Join match"}<ArrowRight size={17} /></button>
       </fieldset>
     </form>}
-    <div className="room-connection"><span className={connection === "connected" ? "room-online" : ""}>{connection === "connected" ? <Wifi size={15} /> : <WifiOff size={15} />}{statusText}</span>{session && <div className="room-invite"><span>ROOM <strong aria-label="Room code">{session.code}</strong></span><button className="square-button" aria-label="Copy room code" title="Copy room code" onClick={() => copy(session.code, "Room code")}><Copy size={15} /></button><button className="square-button" aria-label="Copy invite link" title="Copy invite link" onClick={() => copy(roomInviteUrl(window.location, session.code), "Invite link")}><Link size={15} /></button></div>}</div>
+    <div className="room-connection">
+      <span className={connection === "connected" ? "room-online" : ""}>{connection === "connected" ? <Wifi size={15} /> : <WifiOff size={15} />}{statusText}</span>
+      {session && <div className="room-invite"><span>ROOM <strong aria-label="Room code">{session.code}</strong></span><button className="square-button" aria-label="Copy room code" title="Copy room code" onClick={() => copy(session.code, "Room code")}><Copy size={15} /></button></div>}
+      {phase === "lobby" && <GameShare game="handcricket" room={session.code} />}
+    </div>
     {room && <div className="room-captains" aria-label="Match captains">{["you", "computer"].map((side) => {
       const player = room.players[side];
       const playerReady = room.ready.includes(side);
@@ -224,6 +230,8 @@ export default function HandMultiplayer({ active, HandSign }) {
           {["playing", "reveal"].includes(phase) && <><div className="hand-pick-label"><span>{fieldBusy || phase === "reveal" ? "BALL IN THE FIELD" : locked ? "NUMBER LOCKED" : context.batting === seat ? "LOCK IN YOUR SHOT" : "LOCK IN YOUR DELIVERY"}</span><span>{bothConnected ? names[opponent] : "Opponent disconnected"}{bothConnected && remaining != null && ` / ${remaining}s`}</span></div><div className="number-picks">{[1, 2, 3, 4, 5, 6].map((value) => <button key={value} disabled={!canPick} onClick={() => play(value)} aria-label={`Play ${value}`} aria-keyshortcuts={String(value)} title={`Play ${value}`} className={selected === value ? "last-picked" : ""}><HandSign value={value} /><strong>{value}</strong></button>)}</div></>}
           {phase === "finished" && <div className="choice-actions"><button className="btn" disabled={!bothConnected || room.rematch.includes(seat)} onClick={() => multiplayer.send("REMATCH")}><RotateCcw size={17} />{room.rematch.includes(seat) ? "Rematch requested" : room.rematch.includes(opponent) ? "Accept rematch" : "Rematch"}</button><button className="btn btn-secondary" onClick={multiplayer.leave}><LogOut size={17} />Leave room</button></div>}
         </div>
+        {phase === "finished" && context.result && <GameShare {...matchShare(context, seat)}
+          settings={{ you: match[seat], computer: match[opponent], venue: match.venue, overs: context.overs, wickets: context.wicketLimit }} />}
         <HandScorecard teams={teams} key={`${room.matchId}-${context.superOver || 0}`} context={context} summary={summary} phase={arenaPhase} overs={context.overs} awardVisible={ceremony === "award"} names={names} />
         <div className="room-match-details"><div><span className="eyebrow">YOUR MATCH</span><h3>{names[seat]}</h3></div><div><span>Boundaries</span><strong>{insights.boundaries}</strong></div><div><span>Wickets taken</span><strong>{insights.wicketsTaken}</strong></div><div><span>Best scoring streak</span><strong>{insights.bestStreak} balls</strong></div></div>
       </>}

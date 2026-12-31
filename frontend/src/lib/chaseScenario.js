@@ -20,6 +20,41 @@ export function validateScenario(scenario) {
   return null;
 }
 
+export const SCENARIO_CHANGES = [
+  { key: "runs", label: "Runs on the board", min: -24, max: 24 },
+  { key: "wickets", label: "Wickets lost", min: -3, max: 3 },
+  { key: "balls", label: "Balls remaining", min: -12, max: 12 },
+];
+
+export function alternateScenario(scenario, changes) {
+  return { ...scenario, runs: Number(scenario.runs) + changes.runs, wickets: Number(scenario.wickets) + changes.wickets,
+    ballsBowled: Number(scenario.ballsBowled) - changes.balls, approach: changes.approach, pitch: changes.pitch };
+}
+
+export function scenarioSettings(scenario, changes) {
+  return { team: scenario.team, opponent: scenario.opponent, format: scenario.format, overs: scenario.totalOvers,
+    target: scenario.target, runs: scenario.runs, wickets: scenario.wickets, balls: scenario.ballsBowled,
+    add: changes.runs, loss: changes.wickets, extra: changes.balls, approach: changes.approach, pitch: changes.pitch };
+}
+
+export function sharedScenario(search) {
+  const params = new URLSearchParams(search);
+  if (!params.has("target")) return {};
+  const number = (key) => Number(params.get(key) || NaN);
+  const scenario = {
+    id: "custom", team: params.get("team"), opponent: params.get("opponent"), format: params.get("format"),
+    totalOvers: number("overs"), target: number("target"), runs: number("runs"), wickets: number("wickets"),
+    ballsBowled: number("balls"), approach: "balanced", pitch: "balanced",
+  };
+  const changes = { runs: number("add"), wickets: number("loss"), balls: number("extra"), approach: params.get("approach"), pitch: params.get("pitch") };
+  if (validateScenario(scenario) || validateScenario(alternateScenario(scenario, changes)) ||
+      !changes.approach || !changes.pitch || SCENARIO_CHANGES.some(({ key, min, max }) => changes[key] < min || changes[key] > max) ||
+      [scenario.team, scenario.opponent].some((name) => name.length > 80 || /[\r\n]/.test(name))) {
+    return { error: "Invalid shared scenario. The default preset is shown instead." };
+  }
+  return { scenario, changes };
+}
+
 export function scenarioFromMatch(match) {
   const format = { t20: "T20", t20i: "T20", odi: "ODI" }[match.match_type?.toLowerCase()];
   if (!format || matchState(match) !== "live" || match.score?.length !== 2 || match.teams?.length !== 2 || /dls|d\/l|duckworth|revised|reduced|rain|shortened/i.test(`${match.name} ${match.status}`)) return null;

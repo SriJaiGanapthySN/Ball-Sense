@@ -26,6 +26,7 @@
     var(--ground-photo) center 60% / cover;
 }
 .cc-intro { container-type: inline-size; }
+.cc-intro .game-share { margin-top: 18px; order: 2; }
 .cc-intro p { margin: 20px 0 28px; max-width: 40ch; color: #d9e4ec; line-height: 1.5; }
 .cc-kicker, .cc-bowler-card small {
   font-size: 11px;
@@ -152,7 +153,7 @@
   13%, 75% { opacity: 1; transform: translate(-50%, -50%); }
   100% { opacity: 0; transform: translate(-50%, -60%); }
 }
-.cc-result-modal { top: 56%; width: min(390px, 94%); background: var(--glass); border: 1px solid var(--gold); padding: 22px; border-radius: 14px; display: grid; gap: 12px; }
+.cc-result-modal { top: 50%; width: min(390px, 94%); max-height: 94%; overflow: auto; background: var(--glass); border: 1px solid var(--gold); padding: 22px; border-radius: 14px; display: grid; gap: 12px; }
 .cc-stage:has([data-ceremony="victory"]) .cc-result-modal { top: auto; bottom: 3%; transform: translateX(-50%); }
 .cc-result-modal strong { font: italic 900 36px/1 var(--font-display); color: var(--gold); text-transform: uppercase; }
 .cc-result-actions { display: flex; justify-content: center; gap: 10px; }

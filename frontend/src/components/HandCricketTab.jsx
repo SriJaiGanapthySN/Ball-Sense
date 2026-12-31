@@ -3,9 +3,12 @@ import { useMachine } from "@xstate/react";
 import { ArrowRight, Camera, Check, Clapperboard, Coins, Crosshair, Hand, Info, Maximize, Minimize, Pause, Play, RotateCcw, Target, Trophy, Users, Volume2, VolumeX, Zap } from "lucide-react";
 import { formatOvers, handCricketMachine, handMatchInsights, handInningsLimits } from "../lib/cricketGames.js";
 import CricketArena from "./CricketArena.jsx";
-import IplMatchup, { PlayerPicker, TossLineups } from "./IplMatchup.jsx";
+import IplMatchup, { PlayerPicker, sharedMatch, TossLineups } from "./IplMatchup.jsx";
+import GameShare from "./GameShare.jsx";
+import { matchShare } from "../lib/gameShare.js";
+import { GAME_PREVIEWS } from "../lib/siteLinks.js";
 import { HandScoreStrip } from "./ArenaScoreStrip.jsx";
-import { defaultMatch, grounds, handPlayers, handSelection, isSpinner, matchTeams, selectHandPlayers } from "../lib/iplGame.js";
+import { grounds, handPlayers, handSelection, isSpinner, matchTeams, selectHandPlayers } from "../lib/iplGame.js";
 import HandScorecard from "./HandScorecard.jsx";
 import HandMultiplayer from "./HandMultiplayer.jsx";
 import { inviteCode, readRoomSession } from "../lib/handMultiplayer.js";
@@ -39,6 +42,7 @@ function HandSign({ value, className = "" }) {
 export default function HandCricketTab({ active = true }) {
   const [mode, setMode] = useState(() => {
     if (inviteCode(window.location.search)) return "friends";
+    if (GAME_PREVIEWS.get(window.location.pathname)?.game === "handcricket") return "solo";
     try { return readRoomSession(window.sessionStorage) ? "friends" : "solo"; } catch { return "solo"; }
   });
   const [opened, setOpened] = useState([mode]);
@@ -55,10 +59,11 @@ export default function HandCricketTab({ active = true }) {
 
 function SoloHandCricket({ active = true }) {
   const [snapshot, send] = useMachine(handCricketMachine);
-  const [match, setMatch] = useState(defaultMatch);
+  const [shared] = useState(() => sharedMatch(window.location.search, { overs: [1, 2, 5], wickets: [1, 3, 5] }));
+  const [match, setMatch] = useState(shared.match);
   const teams = matchTeams(match);
-  const [overs, setOvers] = useState(2);
-  const [wicketLimit, setWicketLimit] = useState(3);
+  const [overs, setOvers] = useState(shared.overs ?? 2);
+  const [wicketLimit, setWicketLimit] = useState(shared.wickets ?? 3);
   const [toss, setToss] = useState(null);
   const tossTimer = useRef(null);
   const tossLocked = useRef(false);
@@ -80,7 +85,7 @@ function SoloHandCricket({ active = true }) {
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [sound, setSound] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [arenaNotice, setArenaNotice] = useState("");
+  const [arenaNotice, setArenaNotice] = useState(shared.warning ?? "");
   const matchRef = useRef(null);
   const audioRef = useRef(null);
   const heardBall = useRef(null);
@@ -317,6 +322,9 @@ function SoloHandCricket({ active = true }) {
             {phase === "finished" && <button className="btn" onClick={reset}><RotateCcw size={16} />Play again</button>}
             {isPlaying && <><div className="hand-pick-label"><span>{recovering ? "BALL IN THE FIELD" : context.batting === "you" ? "LOCK IN YOUR SHOT" : "LOCK IN YOUR DELIVERY"}</span><span>{insights.ballsLeft} balls left{context.target != null ? ` / ${Math.max(0, context.target - current.runs)} to win` : ""}</span></div><div className="number-picks">{[1, 2, 3, 4, 5, 6].map((value) => <button key={value} disabled={revealing || recovering} onClick={() => play(value)} aria-label={`Play ${value}`} aria-keyshortcuts={String(value)} title={`Play ${value}`} className={selected === value ? "last-picked" : ""}><HandSign value={value} /><strong>{value}</strong></button>)}</div></>}
           </div>
+          {((phase === "setup" && !toss) || phase === "finished") && (
+            <GameShare {...(phase === "finished" ? matchShare(context) : { game: "handcricket" })} settings={{ ...match, overs, wickets: wicketLimit }} />
+          )}
           <HandScorecard teams={teams} key={`${context.tossWinner || "setup"}-${context.superOver}`} context={phase === "setup" ? { ...context, overs, wicketLimit } : context} summary={summary} phase={phase} overs={phase === "setup" ? overs : context.overs} awardVisible={ceremony === "award"} />
         </div>
         <aside className="game-aside">

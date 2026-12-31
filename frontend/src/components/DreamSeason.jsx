@@ -7,6 +7,7 @@ import { Badge, Person, XiStrip } from "./DreamPrimitives.jsx";
 import Odds from "./DreamOdds.jsx";
 import Scorecard, { outcome, sideScore } from "./DreamScorecard.jsx";
 import Table, { QUALIFIERS, TeamName } from "./DreamTable.jsx";
+import GameShare from "./GameShare.jsx";
 
 const STORE = "ballsense-dream-season-v1";
 const TABS = [["table", "Table"], ["results", "Results"], ["playoffs", "Playoffs"], ["awards", "Awards"], ["records", "Records"], ["squad", "My XI"]];
@@ -83,13 +84,15 @@ function Strength({ model, client, year, slot, ids }) {
 /** End index of every "next round" step: a league round, or one playoff match. */
 const stepEnds = (matches) => matches.flatMap((match, index) => (!matches[index + 1] || match.round === 0 || matches[index + 1].round !== match.round ? [index + 1] : []));
 
-export function Banner({ model, result, onNew }) {
+export function Banner({ model, result, onNew, game }) {
   const champion = result.teams[result.champion];
   const me = result.teams.findIndex((team) => team.user);
   const position = result.table.findIndex((row) => row.index === me) + 1;
   const mine = result.table[position - 1];
   const final = result.matches[result.matches.length - 1];
   const draws = mine.t + mine.n;
+  const record = `${mine.w}-${mine.l}${draws ? `-${draws}` : ""}`;
+  const competition = game === "auction" ? "IPL Auction" : `Dream XI ${model.id.toUpperCase()}`;
   return (
     <section className={`dr-se-champion ${champion.user ? "mine" : ""}`} aria-label="Champions">
       <Trophy size={46} className="dr-gold" aria-hidden="true" />
@@ -98,11 +101,13 @@ export function Banner({ model, result, onNew }) {
         <h3>{champion.user ? "Your XI won the title!" : <TeamName model={model} team={champion} size={34} />}</h3>
         <p>Final: {outcome(final, result.teams)}.</p>
         <p className="dr-muted">{seasonStory(result)}</p>
+        <GameShare game={game} settings={{ league: model.id }} result={champion.user ? "champions" : "season"}
+          text={`Ballsense ${competition} ${result.year}: ${champion.user ? "My XI won the title!" : "Season complete!"}\nLeague: ${ordinal(position)} of ${result.teams.length}, ${record}, ${mine.pts} points.\nCan you win the title?`} />
         {onNew && <button type="button" className="btn dr-se-new" onClick={onNew}><RotateCcw size={16} aria-hidden="true" />Draft a new team</button>}
       </div>
       <dl className="dr-tiles">
         <div className="dr-tile"><dt>League finish</dt><dd>{ordinal(position)}</dd><small>of {result.teams.length} teams</small></div>
-        <div className="dr-tile"><dt>Record</dt><dd>{mine.w}-{mine.l}{draws ? `-${draws}` : ""}</dd><small>won-lost{draws ? "-drawn" : ""}</small></div>
+        <div className="dr-tile"><dt>Record</dt><dd>{record}</dd><small>won-lost{draws ? "-drawn" : ""}</small></div>
         <div className="dr-tile"><dt>Points</dt><dd>{mine.pts}</dd><small>{result.overs ? `NRR ${signed(mine.nrr)}` : "WTC points"}</small></div>
       </dl>
     </section>
@@ -406,7 +411,7 @@ export function Squad({ model, result }) {
 /** A simulated season: reveal controls, live table, results, bracket, awards, records and the user's player lines.
  * By default the reveal is local. An auction season passes `played` (matches the server has played) and, for the host
  * only, `onPlay(target)`; played matches cannot be hidden again. */
-export function Results({ model, result, onOpen, restored = false, onNew, children, played, onPlay }) {
+export function Results({ model, result, onOpen, restored = false, onNew, children, played, onPlay, game = "dream" }) {
   const idPrefix = useId();
   const total = result.matches.length;
   const controlled = played !== undefined;
@@ -458,7 +463,7 @@ export function Results({ model, result, onOpen, restored = false, onNew, childr
         <div className="dr-progress" role="progressbar" aria-label="Season progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={shown}><span style={{ width: `${(shown / total) * 100}%` }} /></div>
         <span className="dr-sub" aria-live="polite">{status}</span>
       </div>
-      {done && <Banner model={model} result={result} onNew={onNew} />}
+      {done && <Banner model={model} result={result} onNew={onNew} game={game} />}
       {done && children}
       <div className="dr-tabs" role="tablist" aria-label="Season views" onKeyDown={onTabKey}>
         {TABS.map(([id, label]) => (

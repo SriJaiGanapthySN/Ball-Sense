@@ -123,11 +123,6 @@
 .sg-lives svg:last-child { margin-right: 5px; }
 .sg-lives svg[data-lost="true"] { color: #ffffff32; }
 .sg-bingo-call { display: block; color: var(--accent-strong); font: 800 24px/1.2 var(--font-display); text-transform: uppercase; }
-.sg-share { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.sg .sg-share .btn { flex: 1 0 auto; padding: 8px 10px; border-radius: 12px; }
-.sg-share small, .sg-share label { flex-basis: 100%; min-width: 0; font-size: 13px; color: var(--accent-2); }
-.sg-share label { color: var(--warning); }
-.sg-share textarea { display: block; width: 100%; margin-top: 6px; color: var(--text); background: var(--bg); font: 14px/1.4 var(--font-body); }
 .sg-note > b { color: var(--accent-strong); }
 .sg-innings { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .sg-innings span { display: grid; place-items: center; height: 28px; border-radius: 8px; background: #ffffff08; color: var(--muted); font-weight: 700; font-size: 12px; }

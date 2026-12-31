@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Crosshair, History, RotateCcw, Share2, Shield, Target, Trophy, Volume2, VolumeX, Wind, Zap } from "lucide-react";
+import { Crosshair, History, RotateCcw, Shield, Target, Trophy, Volume2, VolumeX, Wind, Zap } from "lucide-react";
 import {
-  BALLS, chaseState, dealChase, dealOver, LENGTHS, LEVELS, mark, playShot, PURE, readShot, realOutcome, recordOver,
+  BALLS, chaseState, gapRound, LENGTHS, LEVELS, mark, playShot, PURE, readShot, realOutcome, recordOver,
   shareText, SHOTS, spot, sweetWindow,
 } from "../lib/findTheGap.js";
+import { pageLink } from "../lib/siteLinks.js";
 import { Avatar } from "./DreamPrimitives.jsx";
+import GameShare from "./GameShare.jsx";
 import { tone } from "./MatchAudio.jsx";
 import { ScoreBurst } from "./StatMotion.jsx";
 import "./FindTheGap.css";
@@ -217,10 +219,10 @@ function Meter({ ball, aim, shot, level, stage, t, swingAt, quality }) {
 
 export default function FindTheGap({ initial }) {
   const [store, setStore] = useState(loadStore);
-  const [mode, setMode] = useState("practice");
-  const [level, setLevel] = useState(() => (LEVELS[store.level] ? store.level : "normal"));
+  const [level, setLevel] = useState(() => initial.level ?? (LEVELS[store.level] ? store.level : "normal"));
   const [sound, setSound] = useState(() => store.sound ?? true);
   const [over, setOver] = useState(initial);
+  const { mode, seed } = over;
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState([]);
   const [stage, setStage] = useState("aim");
@@ -228,7 +230,6 @@ export default function FindTheGap({ initial }) {
   const [aim, setAim] = useState(null);
   const [preview, setPreview] = useState(null);
   const [swingAt, setSwingAt] = useState(null);
-  const [shared, setShared] = useState("");
   const [bestBefore, setBestBefore] = useState(() => store.best || 0);
   const play = useSound(sound);
   const ball = over.balls[index];
@@ -277,14 +278,13 @@ export default function FindTheGap({ initial }) {
   }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function newOver(nextMode = mode) {
-    setMode(nextMode);
-    setOver(nextMode === "chase" ? dealChase() : dealOver());
+    window.history.replaceState(window.history.state, "", pageLink(window.location, "gap"));
+    setOver(gapRound(undefined, nextMode));
     setIndex(0);
     setResults([]);
     setStage("aim");
     setAim(null);
     setSwingAt(null);
-    setShared("");
     setBestBefore(store.best || 0);
   }
 
@@ -321,15 +321,6 @@ export default function FindTheGap({ initial }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-
-  async function share() {
-    const text = shareText(over, results);
-    try {
-      if (navigator.share) await navigator.share({ text, url: window.location.href });
-      else await navigator.clipboard.writeText(`${text}\n${window.location.href}`);
-      setShared(navigator.share ? "Shared!" : "Copied to clipboard");
-    } catch { /* share cancelled */ }
-  }
 
   const left = BALLS - results.length;
   const need = chase ? Math.max(0, chase.need - runs) : 0;
@@ -455,12 +446,13 @@ export default function FindTheGap({ initial }) {
             {!chase && <small>{runs > realRuns ? "You out-batted the real thing!" : runs === realRuns ? "Level with the pros." : "The pros still have the edge."}</small>}
           </div>
           <div className="fg-summary-actions">
-            <button className="btn btn-secondary" onClick={share}><Share2 size={16} />{shared || "Share"}</button>
+            <GameShare game="gap" settings={{ seed, mode, level }} result={runs} text={`${shareText(over, results)}\nTry the same over on Ballsense!`} />
             <button className="btn" onClick={() => newOver()}><RotateCcw size={16} />{chase ? "New chase" : "New over"}</button>
           </div>
         </section>
       )}
 
+      {!finished && stage === "aim" && <GameShare game="gap" settings={{ seed, mode, level }} />}
       <footer className="fg-records">
         <span><Trophy size={15} />Best over: <b>{store.best || 0}</b></span>
         <span>Chases won: <b>{store.chasesWon || 0}/{store.chasesPlayed || 0}</b></span>

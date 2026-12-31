@@ -3,6 +3,8 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, FlaskConical, Info, Lo
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import TeamSelect from "./TeamSelect.jsx";
 import TeamBadge from "./TeamBadge.jsx";
+import GameShare from "./GameShare.jsx";
+import { alternateScenario, SCENARIO_CHANGES, scenarioSettings, sharedScenario } from "../lib/chaseScenario.js";
 import { formatOvers, SCENARIO_PRESETS, validateScenario, SIMULATION_TRIALS, CHASE_MODEL_INFO } from "../lib/cricketGames.js";
 
 const TEAMS = ["Afghanistan", "Australia", "Bangladesh", "England", "India", "Ireland", "Netherlands", "New Zealand", "Pakistan", "South Africa", "Sri Lanka", "West Indies", "Zimbabwe"];
@@ -29,11 +31,12 @@ function ProbabilityResult({ label, result, alternate = false }) {
 }
 
 export default function WhatIfTab({ importedScenario, active = true }) {
-  const [scenario, setScenario] = useState(() => ({ ...SCENARIO_PRESETS[0], approach: "balanced", pitch: "balanced" }));
-  const [changes, setChanges] = useState(defaultChanges);
+  const [shared] = useState(() => sharedScenario(window.location.search));
+  const [scenario, setScenario] = useState(() => shared.scenario ?? { ...SCENARIO_PRESETS[0], approach: "balanced", pitch: "balanced" });
+  const [changes, setChanges] = useState(() => shared.changes ?? defaultChanges());
   const [result, setResult] = useState(null);
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(shared.error ?? null);
   const [version, setVersion] = useState(0);
   const [challengePick, setChallengePick] = useState(null);
   const [challengeScore, setChallengeScore] = useState({ correct: 0, attempts: 0 });
@@ -89,7 +92,8 @@ export default function WhatIfTab({ importedScenario, active = true }) {
     setChallengePick(null);
   }
 
-  const alternative = { ...scenario, runs: Number(scenario.runs) + changes.runs, wickets: Number(scenario.wickets) + changes.wickets, ballsBowled: Number(scenario.ballsBowled) - changes.balls, approach: changes.approach, pitch: changes.pitch };
+  const alternative = alternateScenario(scenario, changes);
+  const current = result?.version === version ? result : null;
   const validation = validateScenario(scenario) || validateScenario(alternative);
   const remaining = Number(scenario.totalOvers) * 6 - Number(scenario.ballsBowled);
   const required = Math.max(0, Number(scenario.target) - Number(scenario.runs));
@@ -157,16 +161,14 @@ export default function WhatIfTab({ importedScenario, active = true }) {
           <div className="scenario-numbers"><div><label htmlFor="scenario-format">Format</label><select id="scenario-format" value={scenario.format} onChange={(event) => { const format = event.target.value; const totalOvers = format === "T20" ? 20 : 50; setScenario((previous) => ({ ...previous, format, totalOvers, ballsBowled: Math.min(Number(previous.ballsBowled), totalOvers * 6), id: "custom" })); setVersion((value) => value + 1); }}><option>T20</option><option>ODI</option></select></div><NumericField id="scenario-overs" label="Innings overs" value={scenario.totalOvers} min={1} max={scenario.format === "T20" ? 20 : 50} onChange={(value) => changeField("totalOvers", value)} /><NumericField id="scenario-runs" label="Current runs" value={scenario.runs} min={0} max={1000} onChange={(value) => changeField("runs", value)} /><NumericField id="scenario-wickets" label="Wickets lost" value={scenario.wickets} min={0} max={10} onChange={(value) => changeField("wickets", value)} /><NumericField id="scenario-balls" label="Balls bowled" value={scenario.ballsBowled} min={0} max={Number(scenario.totalOvers) * 6} onChange={(value) => changeField("ballsBowled", value)} /><NumericField id="scenario-target" label="Target to win" value={scenario.target} min={1} max={1000} onChange={(value) => changeField("target", value)} /></div>
           <div className="scenario-equation"><Target size={19} /><strong>{required}</strong><span>from</span><strong>{Math.max(0, remaining)}</strong><span>balls</span><small>RRR {remaining > 0 ? (required * 6 / remaining).toFixed(2) : required ? "--" : "0.00"}</small></div>
           <div className="scenario-changes"><div className="aside-heading"><h3>What changes?</h3><button className="text-button" onClick={() => { setChanges(defaultChanges()); setVersion((value) => value + 1); setChallengePick(null); }} title="Reset changes" aria-label="Reset changes"><RotateCcw size={15} /></button></div>
-            {[
-              { key: "runs", label: "Runs on the board", min: -24, max: 24 },
-              { key: "wickets", label: "Wickets lost", min: -3, max: 3 },
-              { key: "balls", label: "Balls remaining", min: -12, max: 12 },
-            ].map(({ key, label, min, max }) => <div className="scenario-slider" key={key}><label htmlFor={`change-${key}`}>{label}<output>{changes[key] > 0 ? "+" : ""}{changes[key]}</output></label><input id={`change-${key}`} type="range" min={min} max={max} step="1" value={changes[key]} onChange={(event) => changeAlternative(key, Number(event.target.value))} /></div>)}
+            {SCENARIO_CHANGES.map(({ key, label, min, max }) => <div className="scenario-slider" key={key}><label htmlFor={`change-${key}`}>{label}<output>{changes[key] > 0 ? "+" : ""}{changes[key]}</output></label><input id={`change-${key}`} type="range" min={min} max={max} step="1" value={changes[key]} onChange={(event) => changeAlternative(key, Number(event.target.value))} /></div>)}
             <div className="scenario-numbers"><div><label htmlFor="approach">Batting approach</label><select id="approach" value={changes.approach} onChange={(event) => changeAlternative("approach", event.target.value)}><option value="cautious">Cautious</option><option value="balanced">Balanced</option><option value="attacking">Attacking</option></select></div><div><label htmlFor="pitch">Pitch</label><select id="pitch" value={changes.pitch} onChange={(event) => changeAlternative("pitch", event.target.value)}><option value="balanced">Balanced</option><option value="batting">Batting-friendly</option><option value="bowling">Bowling-friendly</option></select></div></div>
           </div>
           {validation && <div className="error-banner" role="alert">{validation}</div>}
           {error && <div className="error-banner" role="alert">{error}</div>}
           <button className="btn run-simulation" onClick={runSimulation} disabled={!!validation || running}>{running ? <Loader2 size={17} className="spin" /> : <Play size={17} />}{running ? `Simulating ${SIMULATION_TRIALS.toLocaleString()} chases...` : "Run the scenario"}{!running && <ArrowRight size={17} />}</button>
+          {!validation && <GameShare game="whatif" settings={scenarioSettings(scenario, changes)} result={current?.outcome}
+            text={current ? `Ballsense What If Lab: ${scenario.format} chase\nSimulated win rate: ${(current.baseline.winProbability * 100).toFixed(1)}% to ${(current.alternate.winProbability * 100).toFixed(1)}%.\nTry my scenario!` : "Try my chase scenario in the Ballsense What If Lab!"} />}
         </div>
         <div className="lab-results" aria-busy={running}>
           <div className="scenario-scoreline"><TeamBadge name={scenario.team} size={36} showLabel={false} /><div><span>{scenario.team} chasing {scenario.target || "--"}</span><strong>{scenario.runs === "" ? "--" : scenario.runs}<small>/{scenario.wickets === "" ? "--" : scenario.wickets}</small><em>{formatOvers(Number(scenario.ballsBowled))} overs</em></strong></div><span className="scoreline-format">{scenario.format}</span></div>

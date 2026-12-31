@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getGuessPlayers, getGuessPuzzle, submitGuess } from "../api.js";
 import { currentStreak, findPlayers, formatCountdown, GUESS_STORAGE_KEY, initials, loadGuessRecord, msUntilNextPuzzle, puzzleDay, recordGuess, shareText } from "../lib/guessPlayer.js";
-import { pageLink } from "../lib/siteLinks.js";
+import GameShare from "./GameShare.jsx";
 import "./GuessPlayer.css";
 
 function readRecord() {
@@ -119,7 +119,6 @@ export default function GuessPlayerTab() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [copied, setCopied] = useState(false);
   const [party, setParty] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const howRef = useRef(null);
@@ -200,19 +199,6 @@ export default function GuessPlayerTab() {
     getGuessPuzzle().then(setPuzzle).catch((failure) => setError(failure.message));
   }
 
-  async function share() {
-    const text = shareText(puzzle.number, game, maxGuesses, pageLink(window.location, "guess"));
-    // Phones get the share sheet (WhatsApp and friends); elsewhere the result is copied.
-    if (navigator.share && window.matchMedia?.("(pointer: coarse)").matches) {
-      try { await navigator.share({ text }); return; } catch (failure) { if (failure?.name === "AbortError") return; }
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch { /* clipboard blocked */ }
-  }
-
   const answer = game?.answer;
   const streak = currentStreak(record, today);
   const most = Math.max(1, ...Object.values(record.distribution));
@@ -256,6 +242,7 @@ export default function GuessPlayerTab() {
           {error} {!puzzle && <button type="button" className="gtp-how-link" onClick={() => setLoadAttempt((value) => value + 1)}>Try again</button>}
         </p>}
 
+        {!finished && <GameShare game="guess" />}
         {finished && (
           <section className={`gtp-stage gtp-done ${game.won ? "won" : "lost"}`} aria-live="polite">
             {answer && (
@@ -269,7 +256,8 @@ export default function GuessPlayerTab() {
               </div>
             )}
             <div className="gtp-after">
-              <button type="button" className="gtp-pill" onClick={share}>{copied ? "Copied" : "Share"}</button>
+              <GameShare game="guess" result={game.won ? guesses.length : "miss"}
+                text={`${shareText(puzzle.number, game, maxGuesses)}\nCan you guess the cricketer?`} />
               {newPlayerReady
                 ? <button type="button" className="gtp-pill lit" onClick={playToday}>Play today's player</button>
                 : <p className="gtp-dim">Next player in <strong>{formatCountdown(msUntilNextPuzzle(now))}</strong></p>}

@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Eye, RotateCcw, Shuffle, Trophy, X } from "lucide-react";
 import { ROLE_LABEL } from "../lib/dreamFormat.js";
 import { clubs, placeRank, RANK_COUNT, rankingResult, STATS } from "../lib/statGames.js";
+import { scoreSquares } from "../lib/gameShare.js";
 import { Avatar, TeamChip } from "./DreamPrimitives.jsx";
+import GameShare from "./GameShare.jsx";
 import { ScoreBurst, StatBar, StatNumber } from "./StatMotion.jsx";
 import "./StatRanking.css";
 
@@ -26,7 +28,7 @@ function PlayerChip({ player, rank, selected, onSelect }) {
   );
 }
 
-function RoundResults({ places, stat, onReplay, onChoose }) {
+function RoundResults({ places, stat, seed, onReplay, onChoose }) {
   const [order, setOrder] = useState("Actual order");
   const heading = useRef(null);
   const body = useRef(null);
@@ -35,6 +37,7 @@ function RoundResults({ places, stat, onReplay, onChoose }) {
   const ordered = order === "Your order" ? rows.slice().sort((a, b) => a.picked - b.picked) : rows;
   const exact = rows.filter((row) => row.points === 10).length;
   const close = rows.filter((row) => row.points === 5).length;
+  const squares = scoreSquares(rows.map(({ points }) => points === 5 ? "gold" : points === 10));
 
   useEffect(() => { heading.current.focus(); }, []);
 
@@ -86,6 +89,8 @@ function RoundResults({ places, stat, onReplay, onChoose }) {
           <button className="text-button" onClick={onChoose}>Choose a stat</button>
         </div>
       </div>
+      <GameShare game="blind" settings={{ seed, stat }} result={score}
+        text={`Ballsense Stat Ranking: ${score}/${maxScore} on IPL ${STATS[stat].toLowerCase()}\n${squares}\nCan you get the perfect order?`} />
       <div className="br-order segmented-control" role="group" aria-label="Sort results">
         {["Actual order", "Your order"].map((label) => (
           <button key={label} aria-pressed={order === label} className={order === label ? "selected" : ""}
@@ -111,7 +116,7 @@ function RoundResults({ places, stat, onReplay, onChoose }) {
   );
 }
 
-export default function StatRanking({ initial: { stat, deck }, active, onNewRound }) {
+export default function StatRanking({ initial: { stat, deck, seed }, active, onNewRound }) {
   const round = deck.slice(0, RANK_COUNT);
   const [places, setPlaces] = useState(() => Array(RANK_COUNT).fill(null));
   const [selected, setSelected] = useState(() => round[0]);
@@ -154,7 +159,7 @@ export default function StatRanking({ initial: { stat, deck }, active, onNewRoun
   return (
     <>
       {revealed ? (
-        <RoundResults places={places} stat={stat} onReplay={() => start()} onChoose={() => picker.current.showModal()} />
+        <RoundResults places={places} stat={stat} seed={seed} onReplay={() => start()} onChoose={() => picker.current.showModal()} />
       ) : (
         <>
           <header className="br-header">
@@ -194,6 +199,7 @@ export default function StatRanking({ initial: { stat, deck }, active, onNewRoun
               </button>
             </div>
           </div>
+          <GameShare game="blind" settings={{ seed, stat }} />
         </>
       )}
       <dialog className="br-picker" ref={picker} aria-labelledby="br-pick-title"

@@ -62,6 +62,10 @@ Ballsense goes beyond static stat tables by combining data science, live data, a
 ### 7. IPL quick games
 Open a game from **The Pavilion** or use **Find a page** (Ctrl+K or Cmd+K). Rounds stay in progress when you switch tabs within the site. The games use IPL match lineups and career totals, not the auction squads. Renamed franchises count as the same club. Ranking, comparisons and Bingo draw from players with at least 25 appearances.
 
+**Sharing across all Pavilion games:** Use **Share game** before playing or **Share score** after a round. Chat apps that support link previews can show a Ballsense card with the score or outcome. **Copy** gives you the link alone. If the share menu is unavailable, the full message is copied or shown for manual copying. Hand Cricket, IPL Auction and Bingo have separate **Share invite** links that prefill the room code; score links never include private room details.
+
+Quick-game links replay the deal, not the answers. Shared Fours puzzles are practice copies that leave your own round and streak alone. Guess the Player always opens the current daily puzzle. Stadium games and What If Lab reopen the chosen setup; Dream XI and auction results invite friends to build their own teams rather than revealing a private draft.
+
 Stats count up on reveal, not while you are guessing. Stat Ranking moves your picks into their actual order, Higher or Lower compares both totals with bars, Bingo traces completed lines, and Stat Hunt marks the target on the player's bar. Turn on reduced motion in your device settings to see the final values immediately. No animation changes a score or delays the next action.
 
 * **Stat Ranking**: Start with a surprise stat or use **New round** to choose one of eight stats. All six players are shown at once. Tap a player, then a rank (or press **1-6**). No. 1 is highest. Tap a ranked player to move or swap them; the numbers stay hidden until you press **Reveal the order**. Earn 10 points per exact rank and 5 if one place away, for a maximum of 60. Compare **Actual order** and **Your order**, then replay the category or choose another.

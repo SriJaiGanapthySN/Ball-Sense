@@ -1,15 +1,15 @@
 export const FOURS_STORAGE_KEY = "ballsense-fours-v1";
-const empty = () => ({ round: 1, games: {}, played: 0, won: 0, streak: 0, best: 0 });
+export const emptyFoursRecord = (round = 1) => ({ round, games: {}, played: 0, won: 0, streak: 0, best: 0 });
 
 export function loadFoursRecord(storage) {
   try {
     const saved = JSON.parse(storage.getItem(FOURS_STORAGE_KEY) || "null");
     if (saved && typeof saved === "object" && saved.games && typeof saved.games === "object") {
       const round = Number.isSafeInteger(saved.round) && saved.round > 0 ? saved.round : 1;
-      return { ...empty(), ...saved, round };
+      return { ...emptyFoursRecord(), ...saved, round };
     }
   } catch { /* ignore */ }
-  return empty();
+  return emptyFoursRecord();
 }
 
 export function splitPlayerName(name) {
@@ -48,7 +48,13 @@ export function recordFoursResult(record, number, { solvedGroups, misses, histor
 const TIER_SQUARES = ["🟨", "🟩", "🟦", "🟪"];
 
 export function foursShareText(number, game, link, difficulty = "classic") {
-  const rows = (game.history || []).map((row) => row.map((tier) => TIER_SQUARES[tier] ?? "⬜").join(""));
+  // Misses have no colours until the server reveals all four groups at the end.
+  const tiers = new Map((game.allGroups || []).flatMap((group) => group.players.map(({ id }) => [String(id), group.tier])));
+  const rows = (game.history || []).map((row, index) => {
+    const guess = game.guesses?.[index];
+    const colors = guess && tiers.size ? guess.split(",").map((id) => tiers.get(id)) : row;
+    return colors.map((tier) => TIER_SQUARES[tier] ?? "⬜").join("");
+  });
   return [`Ballsense Cricket Fours #${number} (${difficulty})`, ...rows, link].filter(Boolean).join("\n");
 }
 

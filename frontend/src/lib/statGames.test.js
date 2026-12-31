@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import seedrandom from "seedrandom";
 import { loadFixture } from "./dreamFixtures.js";
 import { findPlayers } from "./guessPlayer.js";
-import { bingoLines, bingoRound, bingoShare, dealBingo, dealHunt, placeRank, playBingo, players, RANK_COUNT, rankingResult, statDeck, STATS } from "./statGames.js";
+import { bingoLines, bingoRound, bingoShare, dealBingo, dealHunt, placeRank, playBingo, players, RANK_COUNT, rankingResult, statDeck, statRound, STATS } from "./statGames.js";
+import { gameLink } from "./siteLinks.js";
 
 test("every comparison and blind ranking has enough distinct, unambiguous scores", () => {
   for (const [i, key] of Object.keys(STATS).entries()) {
@@ -97,6 +98,17 @@ test("a Bingo challenge replays the deal with a clean card and a spoiler-free sc
   assert.deepEqual([replay.player, ...replay.deck], [game.player, ...game.deck]);
   assert.equal(replay.lives, 3);
   assert.throws(() => bingoRound(new URL(`${url}!`)), /Invalid Bingo card/);
+});
+
+test("a shared stat round reproduces the entire deck or hunt without publishing the answers", () => {
+  const site = new URL("https://cricket.example/");
+  for (const mode of ["blind", "higherlower", "stathunt"]) {
+    const original = statRound(mode, "?seed=bat", mode === "blind" ? "catches" : undefined);
+    const link = new URL(gameLink(site, mode, 0, original));
+    assert.doesNotMatch(link.search, /deck|questions|answers/);
+    assert.deepEqual(statRound(mode, link.search), original);
+  }
+  assert.throws(() => statRound("higherlower", "?seed=bat&stat=invalid"), /valid IPL stat/);
 });
 
 test("Bingo separates unplayed cards, zero scores, full cards and room invites", () => {

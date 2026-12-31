@@ -2,10 +2,21 @@ import { useState } from "react";
 import { Check, Coins } from "lucide-react";
 import { Avatar } from "./DreamPrimitives.jsx";
 import leagues from "../../../data/leagues.json" with { type: "json" };
-import { arenaPlayers, arenaTeams, grounds, isSpinner } from "../lib/iplGame.js";
+import { arenaPlayers, arenaTeams, defaultMatch, grounds, isSpinner } from "../lib/iplGame.js";
+import { sharedSettings } from "../lib/gameShare.js";
 import "./IplMatchup.css";
 
 const clubsFor = (league) => Object.values(arenaTeams).filter((team) => team.league === league);
+
+export function sharedMatch(search, choices) {
+  const teams = Object.keys(arenaTeams);
+  const settings = sharedSettings(search, { you: teams, computer: teams, venue: Object.keys(grounds), ...choices });
+  const { you, computer, venue } = { ...defaultMatch, ...settings };
+  if (you === computer || arenaTeams[you].league !== arenaTeams[computer].league) {
+    return { match: defaultMatch, warning: "Invalid shared matchup. Using the default teams." };
+  }
+  return { ...settings, match: { you, computer, venue } };
+}
 
 export default function IplMatchup({ match, onChange, online = false }) {
   const { league, year } = arenaTeams[match.you];

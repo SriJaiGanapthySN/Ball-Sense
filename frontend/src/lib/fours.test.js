@@ -7,7 +7,16 @@ test("Fours remembers a tried four in any order so it cannot cost a second miss"
   const record = recordFoursResult(loadFoursRecord({ getItem: () => null }), 1, {
     solvedGroups: [], misses: 1, history: [[0, 0, 1, 2]], won: false, allGroups: null, guesses: [guessKey(["b", "a", "d", "c"])],
   });
+
   assert.ok(record.games[1].guesses.includes(guessKey(["d", "c", "b", "a"])));
+});
+
+test("the spoiler-free Fours grid uses the final reveal for earlier misses", () => {
+  const game = {
+    history: [[0, 0, 0, 0]], guesses: [guessKey(["a", "b", "c", "d"])],
+    allGroups: ["a", "b", "c", "d"].map((id, tier) => ({ tier, players: [{ id, name: "Hidden" }] })),
+  };
+  assert.equal(foursShareText(7, game), "Ballsense Cricket Fours #7 (classic)\n🟨🟩🟦🟪");
 });
 
 test("Fours recovers from a direct API 404 without sending a JSON preflight on GET", async (t) => {

@@ -1,7 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import seedrandom from "seedrandom";
-import { BALLS, chaseState, dealChase, dealOver, pace, playShot, PURE, readShot, realOutcome, recordOver, setField, shareText, suits } from "./findTheGap.js";
+import { BALLS, chaseState, dealChase, dealOver, gapRound, pace, playShot, PURE, readShot, realOutcome, recordOver, setField, shareText, suits } from "./findTheGap.js";
+import { gameLink } from "./siteLinks.js";
+
+test("a shared over repeats the deliveries, field and difficulty in either mode", () => {
+  for (const mode of ["practice", "chase"]) {
+    const original = gapRound(`?seed=slip&level=hard&mode=${mode}`);
+    const link = new URL(gameLink(new URL("https://cricket.example/?room=ABC234"), "gap", 6, original));
+    assert.deepEqual(gapRound(link.search), original);
+    assert.doesNotMatch(link.search, /room|balls|field/);
+  }
+  assert.throws(() => gapRound("?level=toString"), /Invalid/);
+});
 
 const angleOf = (f) => Math.atan2(f.x, -f.y) * 180 / Math.PI;
 const clear = (field, margin) => Array.from({ length: 360 }, (_, a) => a - 180)

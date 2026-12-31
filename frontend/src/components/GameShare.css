@@ -1,0 +1,9 @@
+.game-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; width: min(100%, 390px); }
+.content .game-share .btn { flex: 1 0 auto; justify-content: center; min-height: 42px; padding: 8px 10px; border-radius: 12px; }
+.game-share small, .game-share label { flex-basis: 100%; min-width: 0; font-size: 13px; color: var(--accent-2); }
+.game-share label { color: var(--warning); }
+.game-share textarea { display: block; width: 100%; margin-top: 6px; color: var(--text); background: var(--bg); font: 14px/1.4 var(--font-body); }
+.gtp .game-share, .fours .game-share { padding: 8px; border-radius: 16px; background: #0c2419; }
+.gtp-wrap > .game-share, .fours-wrap > .game-share { margin: 16px auto; }
+.hand-main > .game-share, .book-main > .game-share, .ak-game > .game-share { margin: 12px auto; }
+.room-connection:has(.game-share) { flex-wrap: wrap; }

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { AuctionAudio } from './MatchAudio.jsx';
 import { ArrowRight, Check, Clock3, Copy, Crown, FastForward, Gavel, LogOut, Trophy, Users } from "lucide-react";
 import useGameRoom from "../hooks/useGameRoom.js";
-import { secondsLeft } from "../lib/handMultiplayer.js";
+import { inviteCode, secondsLeft } from "../lib/handMultiplayer.js";
+import { sharedSettings } from "../lib/gameShare.js";
+import GameShare from "./GameShare.jsx";
 import { auctionPlayer, franchises, IPL } from "../lib/iplGame.js";
 import miniAuctions from "../../../data/mini_auctions.json" with { type: "json" };
 import { loadModel } from "../lib/dreamData.js";
@@ -77,13 +79,14 @@ function PlayerList({ room, ids, title = "Player pool", contracts }) {
 }
 
 function AuctionSetup({ model, game }) {
-  const [mode, setMode] = useState("solo");
-  const [year, setYear] = useState("");
+  const [shared] = useState(() => sharedSettings(window.location.search, { year: years }));
+  const [code, setCode] = useState(() => inviteCode(window.location.search));
+  const [mode, setMode] = useState(code ? "join" : "solo");
+  const [year, setYear] = useState(shared.year ?? "");
   const season = IPL.auctions[year];
   const mini = miniAuctions[year];
   const [team, setTeam] = useState("mi");
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
   const joining = mode === "join";
   const solo = mode === "solo";
   const preview = mini ? { mode: "mini", year, miniPreset: true, carry: mini.pool } : { mode: season?.type ?? "scratch", year };
@@ -107,6 +110,8 @@ function AuctionSetup({ model, game }) {
         ids={Object.keys(mini.squads[team])} title={`${franchises[team].code} retained players`} />}
       {!joining && <PlayerList key={year} room={preview} title={mini ? "Auction shortlist" : "Player pool"} />}
       <Instructions />
+      {shared.warning && <p role="alert">{shared.warning}</p>}
+      {!joining && <GameShare game="auction" settings={{ year }} />}
     </div>
     <fieldset disabled={game.busy} className="dr-stack">
       <div className="segmented-control" role="group" aria-label="Auction mode">
@@ -153,7 +158,8 @@ function Lobby({ game, connected }) {
     <h2>Invite the other owners</h2>
     <div className="dr-actions"><strong aria-label="Auction room code">{room.code}</strong><button className="square-button" onClick={copy} aria-label="Copy room code"><Copy size={17} /></button></div>
     {notice && <span role="status">{notice}</span>}
-    <p>Ask friends to open IPL Auction, select Join room and enter this code. Unclaimed teams go to computer owners.</p>
+    <p>Share the invite link or room code. Unclaimed teams go to computer owners.</p>
+    <GameShare game="auction" room={room.code} />
     {room.host === room.seat
       ? <button className="btn" disabled={!connected || !ready} onClick={() => game.send("START")}><Gavel size={16} />Start auction</button>
       : <p role="status">Waiting for {room.players[room.host].name} to start the auction.</p>}
@@ -433,7 +439,7 @@ function AuctionSeason({ model, room, game }) {
     {error && <div role="alert" className="error-banner">{error}</div>}
     {!over && <TeamSheet key={JSON.stringify(sheets[seat].at(-1))} game={game} />}
     {result ? <>
-      <Results model={model} result={result} onOpen={setMatch} played={room.played} onPlay={host ? play : undefined}><Retentions game={game} /></Results>
+      <Results game="auction" model={model} result={result} onOpen={setMatch} played={room.played} onPlay={host ? play : undefined}><Retentions game={game} /></Results>
       <Scorecard model={model} match={match} teams={result.teams} onClose={() => setMatch(null)} />
     </> : !error && <Loading label="Preparing the season" />}
     <Squads room={room} model={model} />

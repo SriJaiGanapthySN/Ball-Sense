@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Brain, RotateCcw, Trophy, Undo2, UserRound } from "lucide-react";
 import { getAkinatorPlayers } from "../api.js";
 import { closeMatches, nextQuestion } from "../lib/akinator.js";
+import GameShare from "./GameShare.jsx";
 import "./Akinator.css";
 
 function PlayerStats({ id }) {
@@ -76,5 +77,7 @@ export default function AkinatorTab() {
       <button className="text-button" onClick={() => setHistory(history.slice(0, -1))}><Undo2 size={16} /> Undo</button>
       <button className="text-button" onClick={() => setHistory(history.slice(0, 1))}><RotateCcw size={16} /> Play again</button>
     </div>}
+    <GameShare game="akinator" result={won ? "found" : !guess ? "stumped" : undefined}
+      text={won || !guess ? `Ballsense Cricket Akinator: ${won ? "It guessed my player" : "I fooled it"} after ${history.length - 1} answers.\nCan you stump it?` : undefined} />
   </section>;
 }

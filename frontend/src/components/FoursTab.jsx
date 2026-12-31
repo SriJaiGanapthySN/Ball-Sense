@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Copy, HelpCircle, Shuffle } from "lucide-react";
+import { ArrowRight, HelpCircle, Shuffle } from "lucide-react";
 import { getFoursPuzzle, submitFoursGuess } from "../api.js";
-import { FOURS_STORAGE_KEY, foursShareText, guessKey, loadFoursRecord, recordFoursResult, shuffleArray, splitPlayerName } from "../lib/fours.js";
+import { emptyFoursRecord, FOURS_STORAGE_KEY, foursShareText, guessKey, loadFoursRecord, recordFoursResult, shuffleArray, splitPlayerName } from "../lib/fours.js";
 import { pageLink } from "../lib/siteLinks.js";
+import GameShare from "./GameShare.jsx";
 import "./Fours.css";
 
 const levels = {
@@ -16,6 +17,10 @@ const levelKey = `${FOURS_STORAGE_KEY}-level`;
 const BUST_LETTERS = ["B", "U", "S", "T"];
 
 export default function FoursTab() {
+  const [challenge, setChallenge] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.has("round") ? { round: Number(params.get("round")), level: params.get("level") } : null;
+  });
   const [difficulty, setDifficulty] = useState(() => {
     try {
       const saved = localStorage.getItem(levelKey);
@@ -23,20 +28,29 @@ export default function FoursTab() {
       return localStorage.getItem(FOURS_STORAGE_KEY) ? "classic" : "hard";
     } catch { return "hard"; }
   });
-  return <FoursRound key={difficulty} difficulty={difficulty} setDifficulty={setDifficulty} />;
+  function choose(level) {
+    if (challenge) window.history.replaceState(window.history.state, "", pageLink(window.location, "fours"));
+    setChallenge(null);
+    setDifficulty(level);
+  }
+  const resume = () => choose(difficulty);
+  if (challenge && (!Number.isSafeInteger(challenge.round) || challenge.round < 1 || !Object.hasOwn(levels, challenge.level))) {
+    return <div className="error-banner" role="alert">Invalid Fours challenge. <button className="text-button" onClick={resume}>Open my puzzles</button></div>;
+  }
+  return <FoursRound key={challenge ? "challenge" : difficulty} difficulty={challenge?.level ?? difficulty} setDifficulty={choose}
+    sharedRound={challenge?.round} onResume={resume} />;
 }
 
-function FoursRound({ difficulty, setDifficulty }) {
+function FoursRound({ difficulty, setDifficulty, sharedRound, onResume }) {
   const storageKey = difficulty === "classic" ? FOURS_STORAGE_KEY : `${FOURS_STORAGE_KEY}-${difficulty}`;
   const [puzzle, setPuzzle] = useState(null);
-  const [record, setRecord] = useState(() => loadFoursRecord({ getItem: () => localStorage.getItem(storageKey) }));
+  const [record, setRecord] = useState(() => sharedRound ? emptyFoursRecord(sharedRound) : loadFoursRecord({ getItem: () => localStorage.getItem(storageKey) }));
   const [order, setOrder] = useState([]);
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [error, setError] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [copied, setCopied] = useState(false);
   const howRef = useRef(null);
 
   useEffect(() => {
@@ -54,11 +68,12 @@ function FoursRound({ difficulty, setDifficulty }) {
   }, [loadAttempt, record.round, difficulty]);
 
   useEffect(() => {
+    if (sharedRound) return;
     try {
       localStorage.setItem(levelKey, difficulty);
       localStorage.setItem(storageKey, JSON.stringify(record));
     } catch { /* ignore */ }
-  }, [record, storageKey, difficulty]);
+  }, [record, storageKey, difficulty, sharedRound]);
 
   const saved = puzzle ? record.games[puzzle.number] : null;
   const savedGroups = saved?.finished && saved.allGroups ? saved.allGroups : saved?.solvedGroups;
@@ -73,7 +88,6 @@ function FoursRound({ difficulty, setDifficulty }) {
     setPuzzle(null);
     setSelected([]);
     setToast(null);
-    setCopied(false);
     setRecord((prev) => ({ ...prev, round: prev.round + 1 }));
   }
 
@@ -154,16 +168,8 @@ function FoursRound({ difficulty, setDifficulty }) {
     }
   }
 
-  async function share() {
-    const text = foursShareText(puzzle.number, game, pageLink(window.location, "fours"), difficulty);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch { /* ignore */ }
-  }
-
   const displayedGroups = sameBoard ? savedGroups : [];
+  const settings = { round: record.round, level: difficulty };
 
   return (
     <div className="fours">
@@ -187,6 +193,7 @@ function FoursRound({ difficulty, setDifficulty }) {
           </button>)}
         </div>
         <p className="fours-subtitle">{levels[difficulty]}</p>
+        {sharedRound && <p className="fours-subtitle">Shared puzzle. Your saved round and streak are unchanged.</p>}
 
         {toast && <div className="fours-toast" role="status">{toast}</div>}
         {error && <div className="error-banner" role="alert">
@@ -252,22 +259,22 @@ function FoursRound({ difficulty, setDifficulty }) {
           </>
         )}
 
+        {!finished && <GameShare game="fours" settings={settings} />}
         {finished && (
           <div className="fours-done">
             <strong role="status">{game.won ? "Solved!" : "BUST"}</strong>
-            <button type="button" className="fours-btn" onClick={share}>
-              {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Share"}
-            </button>
-            <button type="button" className="fours-btn submit" onClick={nextPuzzle}>Next puzzle <ArrowRight size={15} /></button>
+            <GameShare game="fours" result={solvedGroups.length} settings={settings}
+              text={`${foursShareText(puzzle.number, game, undefined, difficulty)}\n${solvedGroups.length}/4 groups, ${misses} ${misses === 1 ? "miss" : "misses"}. Can you solve it?`} />
+            {!sharedRound && <button type="button" className="fours-btn submit" onClick={nextPuzzle}>Next puzzle <ArrowRight size={15} /></button>}
           </div>
         )}
 
-        <dl className="fours-record" aria-label="Your Fours record">
+        {sharedRound ? <button type="button" className="fours-btn" onClick={onResume}>Back to my puzzles</button> : <dl className="fours-record" aria-label="Your Fours record">
           <div><dt>Played</dt><dd>{record.played}</dd></div>
           <div><dt>Won</dt><dd>{record.played ? `${Math.round((record.won / record.played) * 100)}%` : "–"}</dd></div>
           <div><dt>Streak</dt><dd>{record.streak}</dd></div>
           <div><dt>Best</dt><dd>{record.best}</dd></div>
-        </dl>
+        </dl>}
 
         <section className="fours-guide" ref={howRef} aria-labelledby="fours-how-head">
           <h3 id="fours-how-head">How to play</h3>
